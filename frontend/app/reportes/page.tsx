@@ -49,6 +49,11 @@ const grupos = [
     reportes: [
       { href: "/reportes/agencias", nombre: "Reporte de agencias", texto: "Directorio con totales de guías." },
       {
+        href: "/reportes/desempeno-agencias",
+        nombre: "Desempeño de agencias",
+        texto: "Ventas, cobros y deuda pendiente por agencia.",
+      },
+      {
         href: "/reportes/ranking-agencias-venta",
         nombre: "Ranking de agencias por % de venta",
         texto: "Qué agencias venden más y cuáles devuelven más.",

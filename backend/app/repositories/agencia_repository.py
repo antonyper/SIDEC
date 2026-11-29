@@ -1,5 +1,7 @@
 from sqlalchemy.orm import Session
+from app.enums.estado_guia import EstadoGuia
 from app.models.agencia import Agencia
+from app.models.guia import Guia
 from sqlalchemy import select
 
 class AgenciaRepository:
@@ -11,7 +13,7 @@ class AgenciaRepository:
         propietario: str | None = None,
         estado: str | None = None,
     ) -> list[Agencia]:
-        statement = select(Agencia)
+        statement = select(Agencia).where(Agencia.eliminado.is_(False))
         if nombre:
             statement = statement.where(
                 Agencia.nombre.ilike(f"%{nombre}%"))
@@ -43,6 +45,23 @@ class AgenciaRepository:
         self.db.commit()
         self.db.refresh(agencia)
         return agencia
+
+    def eliminar(self, agencia: Agencia) -> None:
+        agencia.eliminado = True
+        self.db.commit()
+
+    def numeros_guias_activas(self, agencia_id: int) -> list[str]:
+        statement = (
+            select(Guia.numero_guia)
+            .where(
+                Guia.agencia_id == agencia_id,
+                Guia.estado.in_(
+                    [EstadoGuia.EN_VENTA, EstadoGuia.PENDIENTE_LIQUIDACION, EstadoGuia.PARCIALMENTE_LIQUIDADA]
+                ),
+            )
+            .order_by(Guia.numero_guia)
+        )
+        return list(self.db.scalars(statement))
 
     def generar_codigo(self) -> str:
         statement = (

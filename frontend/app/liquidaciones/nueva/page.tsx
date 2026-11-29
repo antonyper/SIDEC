@@ -34,6 +34,7 @@ function NuevaLiquidacionForm() {
   const [guiaInfo, setGuiaInfo] = useState<GuiaParaLiquidar | null>(null);
   const [devoluciones, setDevoluciones] = useState<Record<number, string>>({});
   const [precios, setPrecios] = useState<Record<number, string>>({});
+  const [porcentajesCobro, setPorcentajesCobro] = useState<Record<number, string>>({});
   const [excluidos, setExcluidos] = useState<Set<number>>(new Set());
   const [fecha, setFecha] = useState(hoy());
   const [observacion, setObservacion] = useState("");
@@ -70,6 +71,9 @@ function NuevaLiquidacionForm() {
         setGuiaInfo(info);
         setDevoluciones(Object.fromEntries(info.detalles.map((d) => [d.detalle_guia_id, "0"])));
         setPrecios(Object.fromEntries(info.detalles.map((d) => [d.detalle_guia_id, String(d.precio_a_liquidar)])));
+        setPorcentajesCobro(
+          Object.fromEntries(info.detalles.map((d) => [d.detalle_guia_id, String(d.porcentaje_cobro)]))
+        );
         setExcluidos(new Set());
       })
       .catch((err) => {
@@ -99,6 +103,15 @@ function NuevaLiquidacionForm() {
 
   function quitarLinea(detalleGuiaId: number) {
     setExcluidos((prev) => new Set(prev).add(detalleGuiaId));
+  }
+
+  function handlePorcentajeCobroChange(d: { detalle_guia_id: number; precio: number }, valor: string) {
+    setPorcentajesCobro((prev) => ({ ...prev, [d.detalle_guia_id]: valor }));
+    const pct = Number(valor);
+    if (Number.isFinite(pct)) {
+      const nuevoPrecio = (d.precio * pct) / 100;
+      setPrecios((prev) => ({ ...prev, [d.detalle_guia_id]: nuevoPrecio.toFixed(2) }));
+    }
   }
 
   async function handleSubmit(event: React.FormEvent) {
@@ -139,7 +152,7 @@ function NuevaLiquidacionForm() {
   return (
     <>
       <PageHeader title="Nueva liquidación" subtitle="Liquidaciones" />
-      <div className="page">
+      <div className="page" style={{ width: "min(1480px, 100%)" }}>
         <div className="card">
           {error && <p className="error-banner">{error}</p>}
           <form onSubmit={handleSubmit}>
@@ -183,8 +196,18 @@ function NuevaLiquidacionForm() {
                           <th className="num">Entregado</th>
                           <th style={{ textAlign: "center" }}>Devoluciones</th>
                           <th className="num">Vendido</th>
-                          <th className="num">% Venta</th>
-                          <th className="num">Precio a liquidar</th>
+                          <th className="num" style={{ whiteSpace: "nowrap" }}>
+                            % Venta
+                          </th>
+                          <th className="num" style={{ whiteSpace: "nowrap" }}>
+                            Precio
+                          </th>
+                          <th className="num" style={{ whiteSpace: "nowrap" }}>
+                            % Cobro agencia
+                          </th>
+                          <th className="num" style={{ whiteSpace: "nowrap", minWidth: 140 }}>
+                            Precio a liquidar
+                          </th>
                           <th className="num">Subtotal</th>
                           <th></th>
                         </tr>
@@ -213,6 +236,9 @@ function NuevaLiquidacionForm() {
                               <td className="num">
                                 {d.cantidad > 0 ? `${(((fila?.vendida ?? 0) / d.cantidad) * 100).toFixed(0)}%` : "—"}
                               </td>
+                              <td className="num" style={{ whiteSpace: "nowrap" }}>
+                                S/ {d.precio.toFixed(2)}
+                              </td>
                               <td>
                                 <input
                                   className="input"
@@ -220,11 +246,25 @@ function NuevaLiquidacionForm() {
                                   step="0.01"
                                   min="0"
                                   style={{ textAlign: "right", width: "100%", minHeight: 38 }}
-                                  value={precios[d.detalle_guia_id] ?? String(d.precio_a_liquidar)}
-                                  onChange={(e) =>
-                                    setPrecios((prev) => ({ ...prev, [d.detalle_guia_id]: e.target.value }))
-                                  }
+                                  value={porcentajesCobro[d.detalle_guia_id] ?? String(d.porcentaje_cobro)}
+                                  onChange={(e) => handlePorcentajeCobroChange(d, e.target.value)}
                                 />
+                              </td>
+                              <td style={{ minWidth: 140 }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                                  <span style={{ whiteSpace: "nowrap", color: "var(--muted)" }}>S/</span>
+                                  <input
+                                    className="input"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    style={{ textAlign: "right", width: "100%", minWidth: 90, minHeight: 38 }}
+                                    value={precios[d.detalle_guia_id] ?? String(d.precio_a_liquidar)}
+                                    onChange={(e) =>
+                                      setPrecios((prev) => ({ ...prev, [d.detalle_guia_id]: e.target.value }))
+                                    }
+                                  />
+                                </div>
                               </td>
                               <td className="num">S/ {(fila?.total ?? 0).toFixed(2)}</td>
                               <td>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/ui/PageHeader";
+import SearchSelect from "@/components/ui/SearchSelect";
 import { ApiError } from "@/lib/http";
 import { crearGuia, obtenerSiguienteNumeroGuia, type DetalleGuiaInput } from "@/lib/guias";
 import { listarAgencias, type AgenciaListItem } from "@/lib/agencias";
@@ -111,11 +112,11 @@ export default function NuevaGuiaPage() {
   return (
     <>
       <PageHeader title="Nueva guía" subtitle="Guías" />
-      <div className="page">
+      <div className="page" style={{ width: "min(1480px, 100%)" }}>
         <div className="card">
           {error && <p className="error-banner">{error}</p>}
           <form onSubmit={handleSubmit}>
-            <div style={{ maxWidth: 920, margin: "0 auto" }}>
+            <div style={{ maxWidth: 1180, margin: "0 auto" }}>
             <div className="form-grid cols-2" style={{ marginBottom: 24, maxWidth: "none" }}>
               <label className="field">
                 N° de guía *
@@ -132,14 +133,15 @@ export default function NuevaGuiaPage() {
               </label>
               <label className="field">
                 Agencia *
-                <select className="input" value={agenciaId} onChange={(e) => setAgenciaId(e.target.value)} required>
-                  <option value="">Selecciona una agencia</option>
-                  {agencias.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.nombre}
-                    </option>
-                  ))}
-                </select>
+                <SearchSelect
+                  items={agencias}
+                  value={agenciaId}
+                  onChange={setAgenciaId}
+                  getId={(a) => String(a.id)}
+                  getLabel={(a) => a.nombre}
+                  placeholder="Escribe para buscar una agencia…"
+                  required
+                />
               </label>
             </div>
 
@@ -148,17 +150,17 @@ export default function NuevaGuiaPage() {
                 <table className="lineas-table" style={{ tableLayout: "fixed", width: "100%" }}>
                   <thead>
                     <tr>
-                      <th style={{ width: 260 }}>Producto</th>
-                      <th className="num" style={{ width: 90 }}>
+                      <th style={{ width: 240 }}>Producto</th>
+                      <th className="num" style={{ width: 90, whiteSpace: "nowrap" }}>
                         Cantidad
                       </th>
-                      <th className="num" style={{ width: 105 }}>
+                      <th className="num" style={{ width: 135, whiteSpace: "nowrap" }}>
                         Precio público
                       </th>
-                      <th className="num" style={{ width: 140 }}>
+                      <th className="num" style={{ width: 150, whiteSpace: "nowrap" }}>
                         % Cobro agencia
                       </th>
-                      <th className="num" style={{ width: 130 }}>
+                      <th className="num" style={{ width: 150, whiteSpace: "nowrap" }}>
                         Precio agencia
                       </th>
                       <th style={{ width: 90 }}></th>
@@ -173,19 +175,15 @@ export default function NuevaGuiaPage() {
                       return (
                         <tr key={index}>
                           <td>
-                            <select
-                              className="input"
+                            <SearchSelect
+                              items={productos}
                               value={linea.producto_id}
-                              onChange={(e) => seleccionarProducto(index, e.target.value)}
+                              onChange={(id) => seleccionarProducto(index, id)}
+                              getId={(p) => String(p.id)}
+                              getLabel={(p) => p.nombre}
+                              placeholder="Escribe para buscar…"
                               required
-                            >
-                              <option value="">Selecciona…</option>
-                              {productos.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                  {p.nombre}
-                                </option>
-                              ))}
-                            </select>
+                            />
                           </td>
                           <td>
                             <input
@@ -198,15 +196,19 @@ export default function NuevaGuiaPage() {
                             />
                           </td>
                           <td>
-                            <input
-                              className="input"
-                              type="number"
-                              step="0.01"
-                              min="0"
-                              value={linea.precio}
-                              onChange={(e) => actualizarLinea(index, { precio: e.target.value })}
-                              required
-                            />
+                            <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                              <span style={{ whiteSpace: "nowrap", color: "var(--muted)" }}>S/</span>
+                              <input
+                                className="input"
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                style={{ width: "100%", minWidth: 80 }}
+                                value={linea.precio}
+                                onChange={(e) => actualizarLinea(index, { precio: e.target.value })}
+                                required
+                              />
+                            </div>
                           </td>
                           <td>
                             <input
@@ -221,7 +223,9 @@ export default function NuevaGuiaPage() {
                               required
                             />
                           </td>
-                          <td className="num">{precioAgencia != null ? `S/ ${precioAgencia.toFixed(2)}` : "—"}</td>
+                          <td className="num" style={{ whiteSpace: "nowrap" }}>
+                            {precioAgencia != null ? `S/ ${precioAgencia.toFixed(2)}` : "—"}
+                          </td>
                           <td>
                             {lineas.length > 1 && (
                               <button

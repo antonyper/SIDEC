@@ -1,4 +1,5 @@
-import { apiGet, apiSend } from "./http";
+import { apiGet, apiSend, ApiError, getToken } from "./http";
+import { imprimirPdfBlob } from "./pdf";
 
 export { ApiError } from "./http";
 
@@ -6,7 +7,7 @@ export type EstadoLiquidacion = "LIQUIDADO" | "ANULADA";
 
 export type DetalleLiquidacion = {
   id: number;
-  detalle_guia_id: number;
+  detalle_guia_id: number | null;
   cantidad_vendida: number;
   cantidad_devuelta: number;
   total: number;
@@ -82,6 +83,35 @@ export function crearLiquidacion(data: LiquidacionCreateInput): Promise<Liquidac
 
 export function anularLiquidacion(id: number): Promise<Liquidacion> {
   return apiSend("PATCH", `/liquidaciones/${id}/anular`);
+}
+
+export async function descargarLiquidacionPdf(id: number): Promise<void> {
+  const token = getToken();
+  const res = await fetch(`/api/liquidaciones/${id}/pdf`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  if (!res.ok) {
+    throw new ApiError("No se pudo generar el PDF.");
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = `liquidacion-${id}.pdf`;
+  enlace.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function imprimirLiquidacionPdf(id: number): Promise<void> {
+  const token = getToken();
+  const res = await fetch(`/api/liquidaciones/${id}/pdf`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  if (!res.ok) {
+    throw new ApiError("No se pudo generar el PDF.");
+  }
+  const blob = await res.blob();
+  imprimirPdfBlob(blob);
 }
 
 export const ESTADO_LIQUIDACION_BADGE: Record<EstadoLiquidacion, string> = {

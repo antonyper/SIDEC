@@ -14,9 +14,9 @@ class DetalleLiquidacion(BaseModel):
         nullable=False
     )
 
-    detalle_guia_id: Mapped[int] = mapped_column(
-        ForeignKey("detalle_guia.id"),
-        nullable=False
+    detalle_guia_id: Mapped[int | None] = mapped_column(
+        ForeignKey("detalle_guia.id", ondelete="SET NULL"),
+        nullable=True
     )
 
     cantidad_vendida: Mapped[int] = mapped_column(

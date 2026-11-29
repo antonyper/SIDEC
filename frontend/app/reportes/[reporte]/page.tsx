@@ -8,7 +8,10 @@ import {
   reporteAgencias,
   reporteCobranzasPorPeriodo,
   reporteDesempenoAgencias,
+  descargarAgenciasPdf,
+  descargarDesempenoAgenciasPdf,
   descargarDetallePorAgenciaPdf,
+  descargarPorProductoPdf,
   reporteDetallePorAgencia,
   reporteDeudaPendiente,
   reporteDistribucion,
@@ -57,6 +60,9 @@ const CON_FILTRO_FECHA = new Set([
 ]);
 
 const CON_FILTRO_PRODUCTO = new Set(["kardex-inventario", "distribucion"]);
+
+const CON_BUSQUEDA = new Set(["por-producto", "desempeno-agencias", "agencias"]);
+const CON_FILTRO_ESTADO_AGENCIA = new Set(["desempeno-agencias", "agencias"]);
 
 const ESTADO_GUIA_LABEL_CORTO: Record<EstadoGuia, string> = {
   EN_VENTA: "En venta",
@@ -149,12 +155,50 @@ export default function ReportePage({ params }: { params: Promise<{ reporte: str
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [descargandoPdf, setDescargandoPdf] = useState(false);
+  const [busqueda, setBusqueda] = useState("");
+  const [estadoAgenciaFiltro, setEstadoAgenciaFiltro] = useState<"TODAS" | "ACTIVO" | "INACTIVO">("TODAS");
 
   async function handleDescargarPdf() {
     setDescargandoPdf(true);
     setError("");
     try {
       await descargarDetallePorAgenciaPdf(rango);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo generar el PDF.");
+    } finally {
+      setDescargandoPdf(false);
+    }
+  }
+
+  async function handleDescargarPdfPorProducto() {
+    setDescargandoPdf(true);
+    setError("");
+    try {
+      await descargarPorProductoPdf();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo generar el PDF.");
+    } finally {
+      setDescargandoPdf(false);
+    }
+  }
+
+  async function handleDescargarPdfAgencias() {
+    setDescargandoPdf(true);
+    setError("");
+    try {
+      await descargarAgenciasPdf();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo generar el PDF.");
+    } finally {
+      setDescargandoPdf(false);
+    }
+  }
+
+  async function handleDescargarPdfDesempeno() {
+    setDescargandoPdf(true);
+    setError("");
+    try {
+      await descargarDesempenoAgenciasPdf(rango);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo generar el PDF.");
     } finally {
@@ -250,6 +294,21 @@ export default function ReportePage({ params }: { params: Promise<{ reporte: str
                 {descargandoPdf ? "Generando PDF…" : "Descargar PDF"}
               </button>
             )}
+            {reporte === "por-producto" && (
+              <button type="button" className="btn" onClick={handleDescargarPdfPorProducto} disabled={descargandoPdf}>
+                {descargandoPdf ? "Generando PDF…" : "Descargar PDF"}
+              </button>
+            )}
+            {reporte === "agencias" && (
+              <button type="button" className="btn" onClick={handleDescargarPdfAgencias} disabled={descargandoPdf}>
+                {descargandoPdf ? "Generando PDF…" : "Descargar PDF"}
+              </button>
+            )}
+            {reporte === "desempeno-agencias" && (
+              <button type="button" className="btn" onClick={handleDescargarPdfDesempeno} disabled={descargandoPdf}>
+                {descargandoPdf ? "Generando PDF…" : "Descargar PDF"}
+              </button>
+            )}
           </>
         }
       />
@@ -297,19 +356,57 @@ export default function ReportePage({ params }: { params: Promise<{ reporte: str
             </div>
           </div>
         )}
+        {CON_BUSQUEDA.has(reporte) && (
+          <div className="toolbar">
+            <input
+              className="input"
+              type="text"
+              placeholder={reporte === "por-producto" ? "Buscar por código o producto…" : "Buscar por agencia…"}
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+            />
+            {CON_FILTRO_ESTADO_AGENCIA.has(reporte) && (
+              <select
+                className="input"
+                style={{ flex: "0 0 auto" }}
+                value={estadoAgenciaFiltro}
+                onChange={(e) => setEstadoAgenciaFiltro(e.target.value as "TODAS" | "ACTIVO" | "INACTIVO")}
+              >
+                <option value="TODAS">Todos los estados</option>
+                <option value="ACTIVO">Solo activas</option>
+                <option value="INACTIVO">Solo inactivas</option>
+              </select>
+            )}
+          </div>
+        )}
         {CON_FILTRO_FECHA.has(reporte) && <DateRangeFilter rango={rango} onChange={setRango} />}
         {error && <p className="error-banner">{error}</p>}
         {cargando ? (
           <p className="empty-state">Cargando reporte…</p>
         ) : (
-          <ReporteContenido reporte={reporte} data={data} />
+          <ReporteContenido
+            reporte={reporte}
+            data={data}
+            busqueda={busqueda}
+            estadoAgenciaFiltro={estadoAgenciaFiltro}
+          />
         )}
       </div>
     </>
   );
 }
 
-function ReporteContenido({ reporte, data }: { reporte: string; data: unknown }) {
+function ReporteContenido({
+  reporte,
+  data,
+  busqueda,
+  estadoAgenciaFiltro,
+}: {
+  reporte: string;
+  data: unknown;
+  busqueda: string;
+  estadoAgenciaFiltro: "TODAS" | "ACTIVO" | "INACTIVO";
+}) {
   switch (reporte) {
     case "cobranzas-por-periodo":
       return <TablaCobranzasPorPeriodo data={data as Awaited<ReturnType<typeof reporteCobranzasPorPeriodo>>} />;
@@ -319,13 +416,25 @@ function ReporteContenido({ reporte, data }: { reporte: string; data: unknown })
     case "resumen-guias":
       return <ResumenGuias data={data as Awaited<ReturnType<typeof reporteResumenGuias>>} />;
     case "desempeno-agencias":
-      return <TablaDesempenoAgencias data={data as Awaited<ReturnType<typeof reporteDesempenoAgencias>>} />;
+      return (
+        <TablaDesempenoAgencias
+          data={data as Awaited<ReturnType<typeof reporteDesempenoAgencias>>}
+          busqueda={busqueda}
+          estadoFiltro={estadoAgenciaFiltro}
+        />
+      );
     case "deuda-pendiente":
       return <TablaDeudaPendiente data={data as Awaited<ReturnType<typeof reporteDeudaPendiente>>} />;
     case "por-producto":
-      return <TablaPorProducto data={data as Awaited<ReturnType<typeof reportePorProducto>>} />;
+      return <TablaPorProducto data={data as Awaited<ReturnType<typeof reportePorProducto>>} busqueda={busqueda} />;
     case "agencias":
-      return <TablaAgencias data={data as Awaited<ReturnType<typeof reporteAgencias>>} />;
+      return (
+        <TablaAgencias
+          data={data as Awaited<ReturnType<typeof reporteAgencias>>}
+          busqueda={busqueda}
+          estadoFiltro={estadoAgenciaFiltro}
+        />
+      );
     case "resumen-periodo":
       return <ResumenPeriodo data={data as Awaited<ReturnType<typeof reporteResumenPeriodo>>} />;
     case "kardex-inventario":
@@ -447,13 +556,32 @@ function ResumenGuias({ data }: { data: Awaited<ReturnType<typeof reporteResumen
   );
 }
 
-function TablaDesempenoAgencias({ data }: { data: Awaited<ReturnType<typeof reporteDesempenoAgencias>> }) {
+function TablaDesempenoAgencias({
+  data,
+  busqueda,
+  estadoFiltro,
+}: {
+  data: Awaited<ReturnType<typeof reporteDesempenoAgencias>>;
+  busqueda: string;
+  estadoFiltro: "TODAS" | "ACTIVO" | "INACTIVO";
+}) {
   if (!data?.length) return <p className="empty-state">Sin datos.</p>;
+
+  const filtro = busqueda.trim().toLowerCase();
+  const filas = data.filter(
+    (row) =>
+      (!filtro || row.agencia.toLowerCase().includes(filtro) || row.codigo.toLowerCase().includes(filtro)) &&
+      (estadoFiltro === "TODAS" || row.estado === estadoFiltro)
+  );
+
+  if (!filas.length) return <p className="empty-state">Ninguna agencia coincide con los filtros.</p>;
+
   return (
     <div className="table-wrap">
       <table>
         <thead>
           <tr>
+            <th>Código</th>
             <th>Agencia</th>
             <th>Estado</th>
             <th className="num">Guías</th>
@@ -463,8 +591,9 @@ function TablaDesempenoAgencias({ data }: { data: Awaited<ReturnType<typeof repo
           </tr>
         </thead>
         <tbody>
-          {data.map((row) => (
+          {filas.map((row) => (
             <tr key={row.agencia_id}>
+              <td>{row.codigo}</td>
               <td>{row.agencia}</td>
               <td>
                 <span className={`badge ${row.estado === "ACTIVO" ? "badge-ok" : "badge-off"}`}>
@@ -557,8 +686,24 @@ function TablaDeudaPendiente({ data }: { data: Awaited<ReturnType<typeof reporte
   );
 }
 
-function TablaPorProducto({ data }: { data: Awaited<ReturnType<typeof reportePorProducto>> }) {
+function TablaPorProducto({
+  data,
+  busqueda,
+}: {
+  data: Awaited<ReturnType<typeof reportePorProducto>>;
+  busqueda: string;
+}) {
   if (!data?.length) return <p className="empty-state">Sin datos.</p>;
+
+  const filtro = busqueda.trim().toLowerCase();
+  const filas = filtro
+    ? data.filter(
+        (row) => row.codigo.toLowerCase().includes(filtro) || row.producto.toLowerCase().includes(filtro)
+      )
+    : data;
+
+  if (!filas.length) return <p className="empty-state">Ningún producto coincide con la búsqueda.</p>;
+
   return (
     <div className="table-wrap">
       <table>
@@ -574,7 +719,7 @@ function TablaPorProducto({ data }: { data: Awaited<ReturnType<typeof reportePor
           </tr>
         </thead>
         <tbody>
-          {data.map((row) => (
+          {filas.map((row) => (
             <tr key={row.producto_id}>
               <td>{row.codigo}</td>
               <td>{row.producto}</td>
@@ -597,8 +742,26 @@ function TablaPorProducto({ data }: { data: Awaited<ReturnType<typeof reportePor
   );
 }
 
-function TablaAgencias({ data }: { data: Awaited<ReturnType<typeof reporteAgencias>> }) {
+function TablaAgencias({
+  data,
+  busqueda,
+  estadoFiltro,
+}: {
+  data: Awaited<ReturnType<typeof reporteAgencias>>;
+  busqueda: string;
+  estadoFiltro: "TODAS" | "ACTIVO" | "INACTIVO";
+}) {
   if (!data?.length) return <p className="empty-state">Sin datos.</p>;
+
+  const filtro = busqueda.trim().toLowerCase();
+  const filas = data.filter(
+    (row) =>
+      (!filtro || row.agencia.toLowerCase().includes(filtro) || row.codigo.toLowerCase().includes(filtro)) &&
+      (estadoFiltro === "TODAS" || row.estado === estadoFiltro)
+  );
+
+  if (!filas.length) return <p className="empty-state">Ninguna agencia coincide con los filtros.</p>;
+
   return (
     <div className="table-wrap">
       <table>
@@ -614,7 +777,7 @@ function TablaAgencias({ data }: { data: Awaited<ReturnType<typeof reporteAgenci
           </tr>
         </thead>
         <tbody>
-          {data.map((row) => (
+          {filas.map((row) => (
             <tr key={row.agencia_id}>
               <td>{row.codigo}</td>
               <td>{row.agencia}</td>
@@ -823,7 +986,9 @@ function TablaDetallePorAgencia({ data }: { data: Awaited<ReturnType<typeof repo
       {data.grupos.map((grupo) => (
         <div className="card" key={grupo.agencia_id} style={{ marginBottom: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-            <h2>{grupo.agencia}</h2>
+            <h2>
+              {grupo.agencia_codigo} — {grupo.agencia}
+            </h2>
             <span style={{ color: "var(--muted)" }}>
               Total entregado: <strong style={{ color: "var(--ink)" }}>{money(grupo.total_entregado)}</strong>
             </span>

@@ -36,6 +36,7 @@ class ResumenGuiasResponse(BaseSchema):
 
 class DesempenoAgenciaItem(BaseSchema):
     agencia_id: int
+    codigo: str
     agencia: str
     estado: str
     total_guias: int
@@ -154,6 +155,7 @@ class DetalleAgenciaItem(BaseSchema):
 
 class DetalleAgenciaGrupo(BaseSchema):
     agencia_id: int
+    agencia_codigo: str
     agencia: str
     detalles: list[DetalleAgenciaItem]
     total_entregado: Decimal

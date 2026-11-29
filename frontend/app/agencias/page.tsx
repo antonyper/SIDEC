@@ -10,6 +10,7 @@ import {
   ApiError,
   crearAgencia,
   darDeBajaAgencia,
+  eliminarAgencia,
   listarAgencias,
   reactivarAgencia,
   type AgenciaInput,
@@ -42,6 +43,7 @@ export default function AgenciasPage() {
   const [form, setForm] = useState<AgenciaInput>(FORM_VACIO);
   const [guardando, setGuardando] = useState(false);
   const [accionEnCurso, setAccionEnCurso] = useState<AgenciaListItem | null>(null);
+  const [agenciaAEliminar, setAgenciaAEliminar] = useState<AgenciaListItem | null>(null);
 
   async function cargarAgencias() {
     setCargando(true);
@@ -126,6 +128,19 @@ export default function AgenciasPage() {
       await cargarAgencias();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo actualizar el estado.");
+    }
+  }
+
+  async function confirmarEliminar() {
+    const agencia = agenciaAEliminar;
+    if (!agencia) return;
+    setAgenciaAEliminar(null);
+    setError("");
+    try {
+      await eliminarAgencia(agencia.id);
+      await cargarAgencias();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo eliminar la agencia.");
     }
   }
 
@@ -278,6 +293,14 @@ export default function AgenciasPage() {
                       >
                         {agencia.estado === "ACTIVO" ? "Dar de baja" : "Reactivar"}
                       </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        title="Eliminar agencia"
+                        onClick={() => setAgenciaAEliminar(agencia)}
+                      >
+                        🗑️ Eliminar
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -303,6 +326,16 @@ export default function AgenciasPage() {
         danger={accionEnCurso?.estado === "ACTIVO"}
         onConfirm={confirmarToggleEstado}
         onCancel={() => setAccionEnCurso(null)}
+      />
+
+      <ConfirmDialog
+        open={agenciaAEliminar !== null}
+        title={`¿Eliminar "${agenciaAEliminar?.nombre}"?`}
+        description="La agencia dejará de aparecer en el sistema, pero se conserva en el historial de guías y liquidaciones. Esta acción no se puede deshacer desde la web."
+        confirmLabel="Eliminar"
+        danger
+        onConfirm={confirmarEliminar}
+        onCancel={() => setAgenciaAEliminar(null)}
       />
     </>
   );

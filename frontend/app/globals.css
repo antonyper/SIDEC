@@ -217,6 +217,7 @@ p { margin: 0; }
 .btn-danger:hover { background: #fbdada; }
 .btn-ghost { background: transparent; color: var(--blue); padding: 10px 12px; min-height: auto; }
 .btn-sm { padding: 8px 12px; min-height: 38px; font-size: 14px; }
+.btn-icon { padding: 0; width: 38px; min-height: 38px; flex: 0 0 auto; }
 .btn-back { background: var(--blue-light); color: var(--blue); border-radius: 10px; font-weight: 700; padding: 10px 14px; margin-bottom: 20px; }
 
 /* ==========================================================
@@ -247,6 +248,7 @@ textarea.input { min-height: 90px; resize: vertical; }
    Cards / banners
    ========================================================== */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+.search-select-opcion:hover { background: var(--blue-light); }
 .error-banner { background: var(--off-bg); color: var(--off-fg); border: 1px solid #f5c6c6; border-radius: var(--radius-sm); padding: 12px 16px; margin-bottom: 16px; font-size: 15px; font-weight: 600; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); font-size: 16px; }
 

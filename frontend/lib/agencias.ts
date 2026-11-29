@@ -57,3 +57,7 @@ export function darDeBajaAgencia(id: number): Promise<Agencia> {
 export function reactivarAgencia(id: number): Promise<Agencia> {
   return apiSend("PATCH", `/agencias/${id}/reactivar`);
 }
+
+export function eliminarAgencia(id: number): Promise<{ message: string }> {
+  return apiSend("DELETE", `/agencias/${id}`);
+}

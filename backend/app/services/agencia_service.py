@@ -1,7 +1,11 @@
 from app.models.agencia import Agencia
 from app.repositories.agencia_repository import AgenciaRepository
 from app.schemas.agencia_schema import AgenciaCreate, AgenciaResponse, AgenciaListResponse, AgenciaUpdate
-from app.domain.exceptions.agencia_exception import AgenciaNotFoundException, AgenciaCodigoDuplicadoException
+from app.domain.exceptions.agencia_exception import (
+    AgenciaCodigoDuplicadoException,
+    AgenciaConGuiaActivaException,
+    AgenciaNotFoundException,
+)
 from app.enums.estado import Estado
 
 class AgenciaService:
@@ -97,7 +101,18 @@ class AgenciaService:
         agencia = self.repository.get_by_id(agencia_id)
         if not agencia:
             raise AgenciaNotFoundException()
-        
+
         agencia.estado = Estado.ACTIVO
         agencia = self.repository.update(agencia)
-        return AgenciaResponse.model_validate(agencia) 
+        return AgenciaResponse.model_validate(agencia)
+
+    def eliminar(self, agencia_id: int) -> None:
+        agencia = self.repository.get_by_id(agencia_id)
+        if not agencia:
+            raise AgenciaNotFoundException()
+
+        numeros_guia = self.repository.numeros_guias_activas(agencia_id)
+        if numeros_guia:
+            raise AgenciaConGuiaActivaException(numeros_guia)
+
+        self.repository.eliminar(agencia)

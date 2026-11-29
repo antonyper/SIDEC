@@ -7,7 +7,12 @@ from app.core.auth_dependencies import require_admin
 from app.db.dependencies import get_db
 from app.enums.estado_guia import EstadoGuia
 from app.repositories.reporte_repository import ReporteRepository
-from app.services.pdf_service import generar_pdf_detalle_por_agencia
+from app.services.pdf_service import (
+    generar_pdf_agencias,
+    generar_pdf_desempeno_agencias,
+    generar_pdf_detalle_por_agencia,
+    generar_pdf_por_producto,
+)
 from app.schemas.reporte_schema import (
     CobranzaPeriodoItem,
     DesempenoAgenciaItem,
@@ -88,6 +93,24 @@ def desempeno_agencias(
 
 
 @router.get(
+    "/desempeno-agencias/pdf",
+    description="Descarga el reporte 'Desempeño de agencias' como PDF.",
+)
+def desempeno_agencias_pdf(
+    desde: date | None = None,
+    hasta: date | None = None,
+    repository: ReporteRepository = Depends(get_repository),
+):
+    data = repository.desempeno_agencias(desde, hasta)
+    pdf_bytes = generar_pdf_desempeno_agencias(data)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="desempeno-agencias.pdf"'},
+    )
+
+
+@router.get(
     "/deuda-pendiente",
     response_model=DeudaPendienteResponse,
     description="Cobranzas con saldo pendiente, ordenadas por antigüedad.",
@@ -106,12 +129,40 @@ def reporte_por_producto(repository: ReporteRepository = Depends(get_repository)
 
 
 @router.get(
+    "/por-producto/pdf",
+    description="Descarga el reporte 'Por producto' como PDF.",
+)
+def reporte_por_producto_pdf(repository: ReporteRepository = Depends(get_repository)):
+    data = repository.reporte_por_producto()
+    pdf_bytes = generar_pdf_por_producto(data)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="reporte-por-producto.pdf"'},
+    )
+
+
+@router.get(
     "/agencias",
     response_model=list[ReporteAgenciaItem],
     description="Directorio de agencias con totales de guías.",
 )
 def reporte_agencias(repository: ReporteRepository = Depends(get_repository)):
     return repository.reporte_agencias()
+
+
+@router.get(
+    "/agencias/pdf",
+    description="Descarga el reporte 'Reporte de agencias' como PDF.",
+)
+def reporte_agencias_pdf(repository: ReporteRepository = Depends(get_repository)):
+    data = repository.reporte_agencias()
+    pdf_bytes = generar_pdf_agencias(data)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="reporte-agencias.pdf"'},
+    )
 
 
 @router.get(

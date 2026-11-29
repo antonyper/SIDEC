@@ -46,6 +46,13 @@ class GuiaService:
     def update(self, guia_id: int, guia_data: GuiaUpdate):
         guia = self.get_by_id(guia_id)
 
+        if guia_data.estado is not None and guia_data.estado != guia.estado:
+            if guia_data.estado == EstadoGuia.ANULADA or guia.estado == EstadoGuia.ANULADA:
+                raise ValueError(
+                    "El estado 'Anulada' no se cambia editando la guía: usa el botón "
+                    "Anular o Reactivar."
+                )
+
         return self.repository.update(
             guia,
             guia_data
@@ -60,9 +67,31 @@ class GuiaService:
         ):
             raise ValueError("No se puede eliminar una guía que este liquidada.")
 
+        if guia.estado == EstadoGuia.ANULADA:
+            raise ValueError("La guía ya está anulada.")
+
         guia.estado = EstadoGuia.ANULADA
 
-        return self.repository.update(
+        guia = self.repository.update(
             guia,
             GuiaUpdate()
         )
+        self.repository.registrar_devolucion_por_anulacion(guia)
+
+        return guia
+
+    def reactivar(self, guia_id: int):
+        guia = self.get_by_id(guia_id)
+
+        if guia.estado != EstadoGuia.ANULADA:
+            raise ValueError("Solo se puede reactivar una guía anulada.")
+
+        guia.estado = EstadoGuia.EN_VENTA
+
+        guia = self.repository.update(
+            guia,
+            GuiaUpdate()
+        )
+        self.repository.registrar_salida_por_reactivacion(guia)
+
+        return guia

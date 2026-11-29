@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 from sqlalchemy import select, delete, func, update
 from sqlalchemy.orm import Session, selectinload
@@ -225,12 +225,40 @@ class GuiaRepository:
 
                     continue
 
+                producto_id_anterior = detalle.producto_id
+                cantidad_anterior = detalle.cantidad
+
                 detalle.producto_id = detalle_data.producto_id
                 detalle.cantidad = detalle_data.cantidad
                 detalle.precio = detalle_data.precio
                 detalle.porcentaje_cobro = (
                     detalle_data.porcentaje_cobro
                 )
+
+                if (
+                    producto_id_anterior != detalle.producto_id
+                    or cantidad_anterior != detalle.cantidad
+                ):
+                    self.db.add(
+                        MovimientoInventario(
+                            producto_id=producto_id_anterior,
+                            tipo=TipoMovimientoInventario.DEVOLUCION,
+                            cantidad=cantidad_anterior,
+                            fecha=guia.fecha,
+                            observacion="Ajuste por edición de guía",
+                            detalle_guia_id=detalle.id,
+                        )
+                    )
+                    self.db.add(
+                        MovimientoInventario(
+                            producto_id=detalle.producto_id,
+                            tipo=TipoMovimientoInventario.SALIDA_GUIA,
+                            cantidad=detalle.cantidad,
+                            fecha=guia.fecha,
+                            observacion="Ajuste por edición de guía",
+                            detalle_guia_id=detalle.id,
+                        )
+                    )
 
             # Detalles que existían pero ya no vienen en el request
             for detalle_id, detalle in detalles_actuales.items():
@@ -248,6 +276,18 @@ class GuiaRepository:
                             f"No se puede eliminar el detalle de guía "
                             f"{detalle_id} porque tiene una liquidación activa."
                         )
+
+                    self.db.add(
+                        MovimientoInventario(
+                            producto_id=detalle.producto_id,
+                            tipo=TipoMovimientoInventario.DEVOLUCION,
+                            cantidad=detalle.cantidad,
+                            fecha=guia.fecha,
+                            observacion="Línea eliminada de la guía",
+                            detalle_guia_id=detalle.id,
+                        )
+                    )
+                    self.db.flush()
 
                     self.db.delete(detalle)
 
@@ -279,6 +319,38 @@ class GuiaRepository:
         self.db.refresh(guia)
 
         return guia
+
+    def registrar_devolucion_por_anulacion(self, guia: Guia) -> None:
+        """Al anular una guía, todo lo entregado regresa al stock del almacén."""
+        for detalle in guia.detalles:
+            self.db.add(
+                MovimientoInventario(
+                    producto_id=detalle.producto_id,
+                    tipo=TipoMovimientoInventario.DEVOLUCION,
+                    cantidad=detalle.cantidad,
+                    fecha=date.today(),
+                    observacion="Guía anulada",
+                    detalle_guia_id=detalle.id,
+                )
+            )
+
+        self.db.commit()
+
+    def registrar_salida_por_reactivacion(self, guia: Guia) -> None:
+        """Al reactivar una guía anulada, lo que había regresado al stock vuelve a salir."""
+        for detalle in guia.detalles:
+            self.db.add(
+                MovimientoInventario(
+                    producto_id=detalle.producto_id,
+                    tipo=TipoMovimientoInventario.SALIDA_GUIA,
+                    cantidad=detalle.cantidad,
+                    fecha=date.today(),
+                    observacion="Guía reactivada",
+                    detalle_guia_id=detalle.id,
+                )
+            )
+
+        self.db.commit()
 
     def actualizar_guias_pendientes_vencidas(self) -> int:
         """Marca para liquidación las guías en venta cuya fecha supera los 30 días."""

@@ -5,8 +5,17 @@ import Link from "next/link";
 import PageHeader from "@/components/ui/PageHeader";
 import { useAuth } from "@/components/auth/AuthContext";
 import { ApiError } from "@/lib/http";
-import { ESTADO_GUIA_BADGE, ESTADO_GUIA_LABEL, listarGuias, type EstadoGuia, type Guia } from "@/lib/guias";
+import {
+  descargarGuiaPdf,
+  imprimirGuiaPdf,
+  ESTADO_GUIA_BADGE,
+  ESTADO_GUIA_LABEL,
+  listarGuias,
+  type EstadoGuia,
+  type Guia,
+} from "@/lib/guias";
 import { listarAgencias, type AgenciaListItem } from "@/lib/agencias";
+import { DescargarIcon, ImprimirIcon } from "@/components/ui/icons";
 
 export default function GuiasPage() {
   const { usuario } = useAuth();
@@ -17,6 +26,7 @@ export default function GuiasPage() {
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [filtroEstado, setFiltroEstado] = useState<EstadoGuia | "">("");
+  const [procesandoPdf, setProcesandoPdf] = useState<number | null>(null);
 
   useEffect(() => {
     Promise.all([listarGuias(), listarAgencias()])
@@ -32,6 +42,30 @@ export default function GuiasPage() {
     const map = new Map(agencias.map((a) => [a.id, a.nombre]));
     return (id: number) => map.get(id) ?? `Agencia #${id}`;
   }, [agencias]);
+
+  async function handleDescargar(g: Guia) {
+    setProcesandoPdf(g.id);
+    setError("");
+    try {
+      await descargarGuiaPdf(g.id, g.numero_guia);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo generar el PDF.");
+    } finally {
+      setProcesandoPdf(null);
+    }
+  }
+
+  async function handleImprimir(g: Guia) {
+    setProcesandoPdf(g.id);
+    setError("");
+    try {
+      await imprimirGuiaPdf(g.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo generar el PDF.");
+    } finally {
+      setProcesandoPdf(null);
+    }
+  }
 
   const guiasFiltradas = guias.filter((g) => {
     if (filtroEstado && g.estado !== filtroEstado) return false;
@@ -111,6 +145,26 @@ export default function GuiasPage() {
                       <span className={`badge ${ESTADO_GUIA_BADGE[g.estado]}`}>{ESTADO_GUIA_LABEL[g.estado]}</span>
                     </td>
                     <td className="row-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-icon"
+                        title="Descargar PDF"
+                        aria-label="Descargar PDF"
+                        onClick={() => handleDescargar(g)}
+                        disabled={procesandoPdf === g.id}
+                      >
+                        <DescargarIcon />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-icon"
+                        title="Imprimir"
+                        aria-label="Imprimir"
+                        onClick={() => handleImprimir(g)}
+                        disabled={procesandoPdf === g.id}
+                      >
+                        <ImprimirIcon />
+                      </button>
                       {(g.estado === "EN_VENTA" ||
                         g.estado === "PENDIENTE_LIQUIDACION" ||
                         g.estado === "PARCIALMENTE_LIQUIDADA") && (

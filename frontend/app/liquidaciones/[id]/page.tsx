@@ -7,6 +7,8 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { ApiError } from "@/lib/http";
 import {
   anularLiquidacion,
+  descargarLiquidacionPdf,
+  imprimirLiquidacionPdf,
   ESTADO_LIQUIDACION_BADGE,
   ESTADO_LIQUIDACION_LABEL,
   obtenerLiquidacion,
@@ -27,10 +29,12 @@ export default function LiquidacionDetallePage({ params }: { params: Promise<{ i
   const [liquidacion, setLiquidacion] = useState<Liquidacion | null>(null);
   const [cobranza, setCobranza] = useState<Cobranza | null>(null);
   const [detallesGuia, setDetallesGuia] = useState<Record<number, DetalleGuia>>({});
+  const [numeroGuia, setNumeroGuia] = useState("");
   const [productos, setProductos] = useState<ProductoListItem[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [confirmarAnular, setConfirmarAnular] = useState(false);
+  const [descargandoPdf, setDescargandoPdf] = useState(false);
 
   async function cargar() {
     setCargando(true);
@@ -45,6 +49,7 @@ export default function LiquidacionDetallePage({ params }: { params: Promise<{ i
       }
       const [guia, prods] = await Promise.all([obtenerGuia(l.guia_id), listarProductos()]);
       setDetallesGuia(Object.fromEntries(guia.detalles.map((d) => [d.id, d])));
+      setNumeroGuia(guia.numero_guia);
       setProductos(prods);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo cargar la liquidación.");
@@ -53,12 +58,14 @@ export default function LiquidacionDetallePage({ params }: { params: Promise<{ i
     }
   }
 
-  function nombreProducto(detalleGuiaId: number) {
+  function nombreProducto(detalleGuiaId: number | null) {
+    if (detalleGuiaId == null) return "—";
     const productoId = detallesGuia[detalleGuiaId]?.producto_id;
     return productos.find((p) => p.id === productoId)?.nombre ?? "—";
   }
 
-  function precioAgencia(detalleGuiaId: number) {
+  function precioAgencia(detalleGuiaId: number | null) {
+    if (detalleGuiaId == null) return null;
     const detalle = detallesGuia[detalleGuiaId];
     if (!detalle || detalle.precio == null || detalle.porcentaje_cobro == null) return null;
     return (detalle.precio * detalle.porcentaje_cobro) / 100;
@@ -81,6 +88,29 @@ export default function LiquidacionDetallePage({ params }: { params: Promise<{ i
     }
   }
 
+  async function handleDescargarPdf() {
+    if (!liquidacion) return;
+    setDescargandoPdf(true);
+    setError("");
+    try {
+      await descargarLiquidacionPdf(liquidacion.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo generar el PDF.");
+    } finally {
+      setDescargandoPdf(false);
+    }
+  }
+
+  async function handleImprimir() {
+    if (!liquidacion) return;
+    setError("");
+    try {
+      await imprimirLiquidacionPdf(liquidacion.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo generar el PDF.");
+    }
+  }
+
   return (
     <>
       <PageHeader
@@ -92,8 +122,13 @@ export default function LiquidacionDetallePage({ params }: { params: Promise<{ i
               Volver
             </Link>
             {liquidacion && (
-              <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
+              <button type="button" className="btn btn-secondary" onClick={handleImprimir}>
                 Imprimir
+              </button>
+            )}
+            {liquidacion && (
+              <button type="button" className="btn" onClick={handleDescargarPdf} disabled={descargandoPdf}>
+                {descargandoPdf ? "Generando PDF…" : "Descargar PDF"}
               </button>
             )}
             {liquidacion?.estado === "LIQUIDADO" && (
@@ -120,7 +155,7 @@ export default function LiquidacionDetallePage({ params }: { params: Promise<{ i
               <div className="stat-card">
                 <span>Guía</span>
                 <Link href={`/guias/${liquidacion.guia_id}`} style={{ color: "var(--blue)" }}>
-                  <strong>Ver guía #{liquidacion.guia_id}</strong>
+                  <strong>Ver guía {numeroGuia || `#${liquidacion.guia_id}`}</strong>
                 </Link>
               </div>
               <div className="stat-card">
@@ -179,6 +214,7 @@ export default function LiquidacionDetallePage({ params }: { params: Promise<{ i
                     <th>Producto</th>
                     <th className="num">Precio público</th>
                     <th className="num">Precio agencia</th>
+                    <th className="num">Cantidad entregada</th>
                     <th className="num">Vendido</th>
                     <th className="num">Devoluciones</th>
                     <th className="num">% Venta</th>
@@ -187,7 +223,8 @@ export default function LiquidacionDetallePage({ params }: { params: Promise<{ i
                 </thead>
                 <tbody>
                   {liquidacion.detalles.map((d) => {
-                    const precioPublico = detallesGuia[d.detalle_guia_id]?.precio ?? null;
+                    const precioPublico =
+                      d.detalle_guia_id != null ? detallesGuia[d.detalle_guia_id]?.precio ?? null : null;
                     const precio = precioAgencia(d.detalle_guia_id);
                     const entregado = d.cantidad_vendida + d.cantidad_devuelta;
                     const porcentajeVenta = entregado > 0 ? (d.cantidad_vendida / entregado) * 100 : null;
@@ -196,6 +233,7 @@ export default function LiquidacionDetallePage({ params }: { params: Promise<{ i
                         <td>{nombreProducto(d.detalle_guia_id)}</td>
                         <td className="num">{precioPublico != null ? `S/ ${precioPublico.toFixed(2)}` : "—"}</td>
                         <td className="num">{precio != null ? `S/ ${precio.toFixed(2)}` : "—"}</td>
+                        <td className="num">{entregado}</td>
                         <td className="num">{d.cantidad_vendida}</td>
                         <td className="num">{d.cantidad_devuelta}</td>
                         <td className="num">{porcentajeVenta != null ? `${porcentajeVenta.toFixed(0)}%` : "—"}</td>

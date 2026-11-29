@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from sqlalchemy import Enum, Numeric, String
+from sqlalchemy import Boolean, Enum, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.enums.estado import Estado
 from app.models.base_model import BaseModel
@@ -49,6 +49,11 @@ class Agencia(BaseModel):
         Enum(Estado),
         nullable=False,
         default=Estado.ACTIVO
+    )
+    eliminado: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
     )
     guias: Mapped[list["Guia"]] = relationship(
         back_populates="agencia"

@@ -31,6 +31,7 @@ export type ResumenGuiasResponse = {
 
 export type DesempenoAgenciaItem = {
   agencia_id: number;
+  codigo: string;
   agencia: string;
   estado: string;
   total_guias: number;
@@ -108,6 +109,23 @@ export function reporteDesempenoAgencias(rango: RangoFechas): Promise<DesempenoA
   return apiGet(`/reportes/desempeno-agencias${buildQuery(rango)}`);
 }
 
+export async function descargarDesempenoAgenciasPdf(rango: RangoFechas): Promise<void> {
+  const token = getToken();
+  const res = await fetch(`/api/reportes/desempeno-agencias/pdf${buildQuery(rango)}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  if (!res.ok) {
+    throw new ApiError("No se pudo generar el PDF.");
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = "desempeno-agencias.pdf";
+  enlace.click();
+  URL.revokeObjectURL(url);
+}
+
 export function reporteDeudaPendiente(): Promise<DeudaPendienteResponse> {
   return apiGet(`/reportes/deuda-pendiente`);
 }
@@ -116,8 +134,42 @@ export function reportePorProducto(): Promise<ReporteProductoItem[]> {
   return apiGet(`/reportes/por-producto`);
 }
 
+export async function descargarPorProductoPdf(): Promise<void> {
+  const token = getToken();
+  const res = await fetch(`/api/reportes/por-producto/pdf`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  if (!res.ok) {
+    throw new ApiError("No se pudo generar el PDF.");
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = "reporte-por-producto.pdf";
+  enlace.click();
+  URL.revokeObjectURL(url);
+}
+
 export function reporteAgencias(): Promise<ReporteAgenciaItem[]> {
   return apiGet(`/reportes/agencias`);
+}
+
+export async function descargarAgenciasPdf(): Promise<void> {
+  const token = getToken();
+  const res = await fetch(`/api/reportes/agencias/pdf`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  if (!res.ok) {
+    throw new ApiError("No se pudo generar el PDF.");
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = "reporte-agencias.pdf";
+  enlace.click();
+  URL.revokeObjectURL(url);
 }
 
 export function reporteResumenPeriodo(rango: RangoFechas): Promise<ResumenPeriodoResponse> {
@@ -212,6 +264,7 @@ export type DetalleAgenciaItem = {
 
 export type DetalleAgenciaGrupo = {
   agencia_id: number;
+  agencia_codigo: string;
   agencia: string;
   detalles: DetalleAgenciaItem[];
   total_entregado: number;

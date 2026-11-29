@@ -101,3 +101,16 @@ def reactivar_agencia(
     repository = AgenciaRepository(db)
     service = AgenciaService(repository)
     return service.reactivar(agencia_id)
+
+@router.delete(
+    "/{agencia_id}",
+    description="Elimina una agencia (soft delete): deja de verse en la web pero se conserva en la base de datos.",
+)
+def eliminar_agencia(
+    agencia_id: int,
+    db: Session = Depends(get_db),
+):
+    repository = AgenciaRepository(db)
+    service = AgenciaService(repository)
+    service.eliminar(agencia_id)
+    return {"message": "Agencia eliminada correctamente."}

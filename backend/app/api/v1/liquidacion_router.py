@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.auth_dependencies import get_current_user
@@ -6,6 +7,7 @@ from app.repositories.guia_repository import GuiaRepository
 from app.db.dependencies import get_db
 from app.repositories.liquidacion_repository import LiquidacionRepository
 from app.services.liquidacion_service import LiquidacionService
+from app.services.pdf_service import generar_pdf_liquidacion
 from app.repositories.cobranza_repository import CobranzaRepository
 from app.schemas.liquidacion_schema import (
     LiquidacionCreate,
@@ -113,6 +115,33 @@ def get_by_id(
 
 
 # ==========================
+# GET - PDF de la liquidación
+# ==========================
+
+@router.get("/{liquidacion_id}/pdf")
+def get_pdf(
+    liquidacion_id: int,
+    db: Session = Depends(get_db),
+    service: LiquidacionService = Depends(get_liquidacion_service),
+):
+    try:
+        liquidacion = service.get_by_id(liquidacion_id)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error)
+        )
+
+    cobranza = CobranzaRepository(db).get_by_liquidacion_id(liquidacion_id)
+    pdf_bytes = generar_pdf_liquidacion(liquidacion, cobranza)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="liquidacion-{liquidacion.id}.pdf"'},
+    )
+
+
+# ==========================
 # POST - Crear liquidación
 # ==========================
 
@@ -146,6 +175,7 @@ def create(
 def update(
     liquidacion_id: int,
     liquidacion_data: LiquidacionUpdate,
+    db: Session = Depends(get_db),
     service: LiquidacionService = Depends(get_liquidacion_service)
 ):
     try:
@@ -158,6 +188,12 @@ def update(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(error)
+        )
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No se pudo guardar la liquidación: hay datos relacionados que impiden el cambio.",
         )
 
 

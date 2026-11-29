@@ -1,4 +1,7 @@
 from sqlalchemy.orm import Session
+from app.enums.estado_guia import EstadoGuia
+from app.models.detalle_guia import DetalleGuia
+from app.models.guia import Guia
 from app.models.producto import Producto
 from sqlalchemy import or_, select
 
@@ -59,6 +62,20 @@ class ProductoRepository:
     def eliminar(self, producto: Producto) -> None:
         producto.eliminado = True
         self.db.commit()
+
+    def tiene_guias_activas(self, producto_id: int) -> bool:
+        statement = (
+            select(DetalleGuia.id)
+            .join(Guia, Guia.id == DetalleGuia.guia_id)
+            .where(
+                DetalleGuia.producto_id == producto_id,
+                Guia.estado.in_(
+                    [EstadoGuia.EN_VENTA, EstadoGuia.PENDIENTE_LIQUIDACION, EstadoGuia.PARCIALMENTE_LIQUIDADA]
+                ),
+            )
+            .limit(1)
+        )
+        return self.db.scalar(statement) is not None
     
     def generar_codigo(self) -> str:
         statement = (

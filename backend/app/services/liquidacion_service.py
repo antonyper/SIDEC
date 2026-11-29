@@ -291,6 +291,9 @@ class LiquidacionService:
         if not liquidacion:
             raise ValueError("La liquidación no existe.")
 
+        if liquidacion.estado == EstadoLiquidacion.ANULADA:
+            raise ValueError("No se puede editar una liquidación anulada.")
+
         if liquidacion_data.fecha is not None:
             liquidacion.fecha = liquidacion_data.fecha
 
@@ -371,16 +374,76 @@ class LiquidacionService:
                 detalles_calculados.append(
                     {
                         "detalle_liquidacion": detalle_liquidacion,
+                        "producto_id": detalle_guia.producto_id,
+                        "cantidad_devuelta_anterior": (
+                            detalle_liquidacion.cantidad_devuelta
+                        ),
                         "cantidad_vendida": cantidad_vendida,
                         "cantidad_devuelta": detalle.cantidad_devuelta,
                         "total": total,
                     }
                 )
 
-        return self.repository.update(
+        # ==========================
+        # Validar el cobro ANTES de guardar: si el nuevo total es menor
+        # al monto ya cobrado, hay que ajustar el pago primero.
+        # ==========================
+
+        ids_modificados = {
+            detalle["detalle_liquidacion"].id
+            for detalle in detalles_calculados
+        }
+
+        nuevo_monto = sum(
+            (detalle["total"] for detalle in detalles_calculados),
+            Decimal("0.00"),
+        ) + sum(
+            (
+                detalle_liquidacion.total
+                for detalle_liquidacion in liquidacion.detalles
+                if detalle_liquidacion.id not in ids_modificados
+            ),
+            Decimal("0.00"),
+        )
+
+        cobranza = self.cobranza_repository.get_by_liquidacion_id(
+            liquidacion_id
+        )
+
+        nuevo_monto_pendiente = None
+
+        if cobranza:
+            if cobranza.estado == EstadoCobranza.ANULADA:
+                raise ValueError(
+                    "No se puede editar una liquidación cuya cobranza "
+                    "está anulada."
+                )
+
+            nuevo_monto_pendiente = nuevo_monto - cobranza.monto_pagado
+
+            if nuevo_monto_pendiente < Decimal("0.00"):
+                raise ValueError(
+                    "El nuevo total de la liquidación es menor al monto "
+                    "ya cobrado. Ajusta el pago antes de reducir las "
+                    "cantidades devueltas."
+                )
+
+        liquidacion = self.repository.update(
             liquidacion=liquidacion,
             detalles_calculados=detalles_calculados
         )
+
+        if cobranza:
+            cobranza.monto = nuevo_monto
+            cobranza.monto_pendiente = nuevo_monto_pendiente
+            cobranza.estado = (
+                EstadoCobranza.COBRADO
+                if nuevo_monto_pendiente == Decimal("0.00")
+                else EstadoCobranza.PENDIENTE
+            )
+            self.cobranza_repository.update(cobranza)
+
+        return liquidacion
 
 
     def get_guia_para_liquidar(

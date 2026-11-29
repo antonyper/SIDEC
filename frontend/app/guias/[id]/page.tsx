@@ -9,6 +9,9 @@ import { ApiError } from "@/lib/http";
 import {
   actualizarGuia,
   anularGuia,
+  descargarGuiaPdf,
+  imprimirGuiaPdf,
+  reactivarGuia,
   ESTADO_GUIA_BADGE,
   ESTADO_GUIA_LABEL,
   obtenerGuia,
@@ -38,6 +41,8 @@ export default function GuiaDetallePage({ params }: { params: Promise<{ id: stri
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [confirmarAnular, setConfirmarAnular] = useState(false);
+  const [confirmarReactivar, setConfirmarReactivar] = useState(false);
+  const [descargandoPdf, setDescargandoPdf] = useState(false);
 
   const [editando, setEditando] = useState(false);
   const [numeroGuia, setNumeroGuia] = useState("");
@@ -86,6 +91,40 @@ export default function GuiaDetallePage({ params }: { params: Promise<{ id: stri
       await cargar();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo anular la guía.");
+    }
+  }
+
+  async function confirmarReactivacion() {
+    setConfirmarReactivar(false);
+    if (!guia) return;
+    try {
+      await reactivarGuia(guia.id);
+      await cargar();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo reactivar la guía.");
+    }
+  }
+
+  async function handleDescargarPdf() {
+    if (!guia) return;
+    setDescargandoPdf(true);
+    setError("");
+    try {
+      await descargarGuiaPdf(guia.id, guia.numero_guia);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo generar el PDF.");
+    } finally {
+      setDescargandoPdf(false);
+    }
+  }
+
+  async function handleImprimir() {
+    if (!guia) return;
+    setError("");
+    try {
+      await imprimirGuiaPdf(guia.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo generar el PDF.");
     }
   }
 
@@ -188,7 +227,8 @@ export default function GuiaDetallePage({ params }: { params: Promise<{ id: stri
     guia?.estado === "PENDIENTE_LIQUIDACION" ||
     guia?.estado === "PARCIALMENTE_LIQUIDADA";
   const puedeAnular = guia && guia.estado !== "LIQUIDADA" && guia.estado !== "PARCIALMENTE_LIQUIDADA" && guia.estado !== "ANULADA";
-  const puedeEditar = Boolean(guia);
+  const puedeReactivar = guia?.estado === "ANULADA";
+  const puedeEditar = Boolean(guia) && guia?.estado !== "ANULADA";
 
   if (guia && editando) {
     return (
@@ -227,11 +267,13 @@ export default function GuiaDetallePage({ params }: { params: Promise<{ id: stri
                 <label className="field">
                   Estado *
                   <select className="input" value={estado} onChange={(e) => setEstado(e.target.value as EstadoGuia)} required>
-                    {Object.entries(ESTADO_GUIA_LABEL).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
+                    {Object.entries(ESTADO_GUIA_LABEL)
+                      .filter(([value]) => value !== "ANULADA")
+                      .map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
                   </select>
                 </label>
                 <label className="field" style={{ gridColumn: "1 / -1" }}>
@@ -367,8 +409,13 @@ export default function GuiaDetallePage({ params }: { params: Promise<{ id: stri
               Volver
             </button>
             {guia && (
-              <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
+              <button type="button" className="btn btn-secondary" onClick={handleImprimir}>
                 Imprimir
+              </button>
+            )}
+            {guia && (
+              <button type="button" className="btn" onClick={handleDescargarPdf} disabled={descargandoPdf}>
+                {descargandoPdf ? "Generando PDF…" : "Descargar PDF"}
               </button>
             )}
             {puedeEditar && (
@@ -384,6 +431,11 @@ export default function GuiaDetallePage({ params }: { params: Promise<{ id: stri
             {puedeAnular && (
               <button type="button" className="btn btn-danger" onClick={() => setConfirmarAnular(true)}>
                 Anular
+              </button>
+            )}
+            {puedeReactivar && (
+              <button type="button" className="btn btn-secondary" onClick={() => setConfirmarReactivar(true)}>
+                Reactivar
               </button>
             )}
           </>
@@ -470,11 +522,20 @@ export default function GuiaDetallePage({ params }: { params: Promise<{ id: stri
       <ConfirmDialog
         open={confirmarAnular}
         title={`¿Anular la guía ${guia?.numero_guia}?`}
-        description="Esta acción no se puede deshacer."
+        description="Lo entregado en esta guía regresa al stock del almacén. Puedes reactivarla después si fue un error."
         confirmLabel="Anular guía"
         danger
         onConfirm={confirmarAnulacion}
         onCancel={() => setConfirmarAnular(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmarReactivar}
+        title={`¿Reactivar la guía ${guia?.numero_guia}?`}
+        description="Vuelve a estado 'En venta' y lo que había regresado al stock sale de nuevo."
+        confirmLabel="Reactivar guía"
+        onConfirm={confirmarReactivacion}
+        onCancel={() => setConfirmarReactivar(false)}
       />
     </>
   );

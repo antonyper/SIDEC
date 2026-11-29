@@ -197,6 +197,34 @@ class LiquidacionRepository:
 
             detalle = detalle_data["detalle_liquidacion"]
 
+            diferencia = (
+                detalle_data["cantidad_devuelta"]
+                - detalle_data["cantidad_devuelta_anterior"]
+            )
+
+            if diferencia > 0:
+                self.db.add(
+                    MovimientoInventario(
+                        producto_id=detalle_data["producto_id"],
+                        tipo=TipoMovimientoInventario.DEVOLUCION,
+                        cantidad=diferencia,
+                        fecha=liquidacion.fecha,
+                        observacion="Ajuste por edición de liquidación",
+                        detalle_liquidacion_id=detalle.id,
+                    )
+                )
+            elif diferencia < 0:
+                self.db.add(
+                    MovimientoInventario(
+                        producto_id=detalle_data["producto_id"],
+                        tipo=TipoMovimientoInventario.SALIDA_GUIA,
+                        cantidad=-diferencia,
+                        fecha=liquidacion.fecha,
+                        observacion="Ajuste por edición de liquidación",
+                        detalle_liquidacion_id=detalle.id,
+                    )
+                )
+
             detalle.cantidad_vendida = (
                 detalle_data["cantidad_vendida"]
             )

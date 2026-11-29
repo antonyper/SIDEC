@@ -1,4 +1,5 @@
-import { apiGet, apiSend } from "./http";
+import { apiGet, apiSend, ApiError, getToken } from "./http";
+import { imprimirPdfBlob } from "./pdf";
 
 export { ApiError } from "./http";
 
@@ -88,6 +89,39 @@ export function actualizarGuia(id: number, data: GuiaUpdateInput): Promise<Guia>
 
 export function anularGuia(id: number): Promise<{ message: string }> {
   return apiSend("DELETE", `/guias/${id}`);
+}
+
+export function reactivarGuia(id: number): Promise<Guia> {
+  return apiSend("PATCH", `/guias/${id}/reactivar`);
+}
+
+export async function descargarGuiaPdf(id: number, numeroGuia: string): Promise<void> {
+  const token = getToken();
+  const res = await fetch(`/api/guias/${id}/pdf`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  if (!res.ok) {
+    throw new ApiError("No se pudo generar el PDF.");
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = `guia-${numeroGuia}.pdf`;
+  enlace.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function imprimirGuiaPdf(id: number): Promise<void> {
+  const token = getToken();
+  const res = await fetch(`/api/guias/${id}/pdf`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  if (!res.ok) {
+    throw new ApiError("No se pudo generar el PDF.");
+  }
+  const blob = await res.blob();
+  imprimirPdfBlob(blob);
 }
 
 export const ESTADO_GUIA_LABEL: Record<EstadoGuia, string> = {

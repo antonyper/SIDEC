@@ -22,7 +22,7 @@ class DetalleLiquidacionUpdate(BaseSchema):
 
 class DetalleLiquidacionResponse(BaseSchema):
     id: int
-    detalle_guia_id: int
+    detalle_guia_id: int | None
     cantidad_vendida: int
     cantidad_devuelta: int
     total: Decimal

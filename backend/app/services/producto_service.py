@@ -1,7 +1,11 @@
 from app.models.producto import Producto
 from app.repositories.producto_repository import ProductoRepository
 from app.schemas.producto_schema import ProductoCreate, ProductoResponse, ProductoListResponse, ProductoUpdate
-from app.domain.exceptions.producto_exception import ProductoNotFoundException, ProductoCodigoDuplicadoException
+from app.domain.exceptions.producto_exception import (
+    ProductoCodigoDuplicadoException,
+    ProductoConGuiaActivaException,
+    ProductoNotFoundException,
+)
 from app.enums.estado import Estado
 from decimal import Decimal
 
@@ -88,5 +92,8 @@ class ProductoService:
         producto = self.repository.get_by_id(producto_id)
         if not producto:
             raise ProductoNotFoundException()
+
+        if self.repository.tiene_guias_activas(producto_id):
+            raise ProductoConGuiaActivaException()
 
         self.repository.eliminar(producto)

@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
+from app.enums.estado import Estado
 from app.enums.estado_cobranza import EstadoCobranza
 from app.enums.estado_guia import EstadoGuia
 from app.enums.estado_liquidacion import EstadoLiquidacion
@@ -104,7 +105,7 @@ class ReporteRepository:
     # ==========================
 
     def desempeno_agencias(self, desde: date | None, hasta: date | None):
-        agencias = self.db.execute(select(Agencia).order_by(Agencia.nombre)).scalars().all()
+        agencias = self.db.execute(select(Agencia).where(Agencia.eliminado.is_(False)).order_by(Agencia.nombre)).scalars().all()
 
         resultado = []
         for agencia in agencias:
@@ -155,6 +156,7 @@ class ReporteRepository:
             resultado.append(
                 {
                     "agencia_id": agencia.id,
+                    "codigo": agencia.codigo,
                     "agencia": agencia.nombre,
                     "estado": agencia.estado.value,
                     "total_guias": total_guias,
@@ -201,11 +203,21 @@ class ReporteRepository:
     # ==========================
 
     def reporte_por_producto(self):
-        productos = self.db.execute(select(Producto).order_by(Producto.nombre)).scalars().all()
+        productos = (
+            self.db.execute(
+                select(Producto)
+                .where(Producto.eliminado.is_(False), Producto.estado == Estado.ACTIVO)
+                .order_by(Producto.nombre)
+            )
+            .scalars()
+            .all()
+        )
 
         entregas = dict(
             self.db.execute(
                 select(DetalleGuia.producto_id, func.coalesce(func.sum(DetalleGuia.cantidad), 0))
+                .join(Guia, Guia.id == DetalleGuia.guia_id)
+                .where(Guia.estado != EstadoGuia.ANULADA)
                 .group_by(DetalleGuia.producto_id)
             ).all()
         )
@@ -271,7 +283,7 @@ class ReporteRepository:
     # ==========================
 
     def reporte_agencias(self):
-        agencias = self.db.execute(select(Agencia).order_by(Agencia.nombre)).scalars().all()
+        agencias = self.db.execute(select(Agencia).where(Agencia.eliminado.is_(False)).order_by(Agencia.nombre)).scalars().all()
 
         totales = dict(
             self.db.execute(
@@ -561,6 +573,7 @@ class ReporteRepository:
         statement = (
             select(
                 Agencia.id.label("agencia_id"),
+                Agencia.codigo.label("agencia_codigo"),
                 Agencia.nombre.label("agencia"),
                 Guia.id.label("guia_id"),
                 Guia.numero_guia,
@@ -600,6 +613,7 @@ class ReporteRepository:
 
         for (
             agencia_id,
+            agencia_codigo,
             agencia,
             guia_id,
             numero_guia,
@@ -626,6 +640,7 @@ class ReporteRepository:
                 agencia_id,
                 {
                     "agencia_id": agencia_id,
+                    "agencia_codigo": agencia_codigo,
                     "agencia": agencia,
                     "detalles": [],
                     "total_entregado": Decimal("0.00"),
