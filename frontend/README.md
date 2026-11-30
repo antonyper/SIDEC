@@ -39,7 +39,7 @@ The existing FastAPI endpoints and PostgreSQL records remain available. Other fo
 
 Do not implement calculations or authorization only in the browser. Reuse SIDEC's backend services and preserve their business rules. The Aegis pilot backend migration is additive: it adds resource-version columns, agency access and event-claim tables, and update triggers. It does not drop SIDEC business tables or reset the database volume.
 
-See [the backend data readiness map](../backend/AEGIS-DATA-READINESS.md) for the next read models, permissions, and Aegis limitations.
+See the [Next.js and Aegis view map](../MIGRATION-INVENTORY.md) for every screen and pending form, and [the backend data readiness map](../backend/AEGIS-DATA-READINESS.md) for read models and permissions.
 
 ## Build and run
 
