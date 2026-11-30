@@ -520,6 +520,7 @@ body { margin: 0; background: var(--sidec-bg); }
 .guide-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-block-start: .5rem; border-block-start: 1px solid var(--sidec-line); }
 .guide-product-filter { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .75rem; }
 .guide-product-filter .button { min-block-size: 3rem; }
+.guide-filter-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
 .guide-lines { display: grid; gap: 1rem; }
 .guide-line-card { display: grid; grid-template-columns: minmax(190px, 1.7fr) repeat(3, minmax(100px, 1fr)); gap: 1rem; align-items: end; padding: 1.15rem; border: 1px solid var(--sidec-line); border-radius: 14px; background: #fbfcff; }
 .guide-line-card > div { min-inline-size: 0; }

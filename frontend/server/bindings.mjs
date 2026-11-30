@@ -1153,7 +1153,7 @@ const guideForm = {
         replayed: false, ops: [], navigate: 'guides' };
     }
     if (event.event === 'guide.agency' || event.event === 'guide.add-line' ||
-        event.event === 'guide.find-products' ||
+        event.event === 'guide.find-products' || event.event === 'guide.clear-products' ||
         event.event === 'guide.line-change' || event.event === 'guide.remove-line') {
       const rows = readGuideRows(event.payload.lines);
       if (!rows) return error('VALIDATION', 'Check the product lines.');
@@ -1174,7 +1174,7 @@ const guideForm = {
         if (!prior.has(event.param)) return error('VALIDATION', 'Line unavailable.');
       }
       if (event.event === 'guide.agency' || event.event === 'guide.add-line' ||
-          event.event === 'guide.find-products') {
+          event.event === 'guide.find-products' || event.event === 'guide.clear-products') {
         const payload = event.payload;
         if (['number', 'date', 'agency', 'defaultrate', 'notes', 'productquery'].some((key) =>
           typeof payload[key] !== 'string' || payload[key].length > 512))
@@ -1192,19 +1192,22 @@ const guideForm = {
         return error('VALIDATION', 'A guide can have up to 30 product lines.');
       draft.lines = event.event === 'guide.remove-line' ? rows.filter((line) => line.id !== event.param) : rows;
       if (event.event === 'guide.agency' || event.event === 'guide.add-line' ||
-          event.event === 'guide.find-products') {
+          event.event === 'guide.find-products' || event.event === 'guide.clear-products') {
         const payload = event.payload;
         Object.assign(draft, { number: payload.number, date: payload.date,
           agency: payload.agency, defaultrate: payload.defaultrate,
-          notes: payload.notes, productquery: payload.productquery });
+          notes: payload.notes,
+          productquery: event.event === 'guide.clear-products' ? '' : payload.productquery });
       }
-      if (event.event === 'guide.agency' || event.event === 'guide.find-products') {
+      if (event.event === 'guide.agency' || event.event === 'guide.find-products' ||
+          event.event === 'guide.clear-products') {
         let refreshed;
         try { refreshed = await readView('guide-form', current); }
         catch { return error('INTERNAL', 'Guide choices could not be refreshed.'); }
         current.guideDraftVersion += 1;
         return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
           replayed: false, ops: [
+            { op: 'set', zoneId: 'productquery', state: { value: draft.productquery } },
             { op: 'set', zoneId: 'agency', state: refreshed.zones.agency },
             { op: 'set', zoneId: 'defaultrate', state: refreshed.zones.defaultrate },
             { op: 'set', zoneId: 'lines', state: { ...guideLinesZone(draft), options: guideProductOptions(current) } },

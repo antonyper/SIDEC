@@ -25,7 +25,7 @@ test('guide draft rejects unavailable references, invalid values, and stale vers
       'guideForm.total': '0.00',
       'guideForm.agencies': [{ key: '1', label: 'Agency 1' }],
       'guideForm.products': [{ key: '3', label: 'Product 3', price: '12.50' },
-        ...(query ? [] : [{ key: '4', label: 'Product 4', price: '14.00' }])],
+        { key: '4', label: 'Product 4', price: '14.00' }].filter((item) => !query || item.label.includes(query)),
       'guideForm.rates': [{ key: 'r2000', label: '20%' },
         ...(agency ? [{ key: 'r8000', label: '80%' }] : [])],
       'guideForm.catalogNote': '',
@@ -74,6 +74,12 @@ test('guide draft rejects unavailable references, invalid values, and stale vers
     assert.equal(searched.navigate, undefined);
     assert.deepEqual(searched.ops.find((op) => op.zoneId === 'lines').state.options.map((option) => option.key), ['0', '3']);
     assert.equal(session.guideDraft.productquery, 'Product 3');
+    const empty = await send('guide.find-products', { ...fields, productquery: 'unknown' }, 2);
+    assert.deepEqual(empty.ops.find((op) => op.zoneId === 'lines').state.options.map((option) => option.key), ['0', '3']);
+    const restored = await send('guide.clear-products', { ...fields, productquery: 'unknown' }, 3);
+    assert.equal(restored.navigate, undefined);
+    assert.equal(restored.ops.find((op) => op.zoneId === 'productquery').state.value, '');
+    assert.deepEqual(restored.ops.find((op) => op.zoneId === 'lines').state.options.map((option) => option.key), ['0', '3', '4']);
   } finally {
     globalThis.fetch = originalFetch;
   }

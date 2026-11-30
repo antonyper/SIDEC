@@ -77,7 +77,7 @@ export const COMPONENT_PROPS = {
     Action: ['id', 'event', 'status', 'busyLabel', 'onSuccess', 'fields', 'param', 'className', 'busyClassName', 'poll', 'children'],
     Collection: ['bind', 'itemKey', 'id', 'label', 'maxItems', 'as', 'className', 'children', 'changeEvent', 'changeStatus'],
     Status: ['id', 'className', 'errorClassName', 'successClassName'],
-    Select: ['name', 'label', 'options', 'changeEvent', 'changeStatus', 'changeFields', 'required', 'className', 'labelClassName'],
+    Select: ['name', 'label', 'options', 'searchEmpty', 'changeEvent', 'changeStatus', 'changeFields', 'required', 'className', 'labelClassName'],
     Chart: ['scale', 'columns', 'label', 'className', 'columnClassName'],
     Bar: ['value', 'scale', 'className', 'barClassName', 'vertical'],
 };

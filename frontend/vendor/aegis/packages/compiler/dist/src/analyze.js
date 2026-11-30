@@ -541,6 +541,7 @@ export function analyzeView(viewId, nodes, contract, fallback, diagnostics, defa
         const requiredValue = node.props['required'] === true;
         const cls = classOf(node, 'className');
         const labelCls = classOf(node, 'labelClassName');
+        const searchEmpty = tr(str(node, 'searchEmpty'), node.at);
         const changeEvent = node.props['changeEvent'] === undefined ? undefined : checkEventProp(node, 'changeEvent');
         const changeStatus = str(node, 'changeStatus');
         const changeFields = node.props['changeFields'];
@@ -564,7 +565,7 @@ export function analyzeView(viewId, nodes, contract, fallback, diagnostics, defa
         const id = `${viewId}-${name}`;
         const index = slot({ zone: name, kind: 'select', path: `${name}.value` });
         const html = `<label${attrs([['class', labelCls], ['for', id]])}>${escapeText(label)}</label>` +
-            `<select${attrs([['class', cls], ['id', id], ['name', name], ['data-zone', name], ['data-s', String(index)]])}></select>`;
+            `<select${attrs([['class', cls], ['id', id], ['name', name], ['data-aegis-empty-label', searchEmpty], ['data-zone', name], ['data-s', String(index)]])}></select>`;
         return { dom: { zone: name, ...(cls ? { class: cls } : {}), ...(labelCls ? { labelClass: labelCls } : {}) }, html };
     };
     const numberLeaf = (node, prop, type) => {
@@ -862,7 +863,7 @@ export function analyzeView(viewId, nodes, contract, fallback, diagnostics, defa
                         rowServer.options = opts.path;
                         row.inputs.push({ inputType: 'select', maxLength: 32, required: requiredValue, maxOptions: opts.leaf.max });
                         columns.push({ name, input: 'select', maxLength: 32, required: requiredValue });
-                        emit(`<select${attrs([['class', cls], ['aria-label', label]])} data-f="v${i}">`);
+                        emit(`<select${attrs([['class', cls], ['aria-label', label], ['data-aegis-empty-label', tr(str(node, 'searchEmpty'), node.at)]])} data-f="v${i}">`);
                         emit({ h: 'options', i });
                         emit('</select>');
                         return;

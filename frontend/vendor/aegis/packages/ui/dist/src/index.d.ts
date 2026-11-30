@@ -112,6 +112,8 @@ export interface SelectProps {
     name: string;
     label: string;
     options: string;
+    /** Text shown when an opt-in searchable select has no matching choices. */
+    searchEmpty?: string;
     /** Sends a read event when the selection changes. */
     changeEvent?: string;
     /** Status zone for change event errors. */
