@@ -22,6 +22,7 @@ export default function Guides() {
     <Stack as="main" className="workspace-main agency-main">
       <Text id="title" as="h1" className="workspace-title">Guides</Text>
       <Text id="intro" as="p" className="workspace-intro">Review deliveries and guide status.</Text>
+      <Action id="new-guide" event="guide.new" fields={[]} status="result" className="button guide-new">+ New guide</Action>
       <Stack as="form" className="agency-filters guide-filters"><Stack><Field name="query" label="Search by code or name" maxLength={80} autoComplete="off" /></Stack><Stack><Select name="status" label="Status" options="catalog.statuses" /></Stack><Action id="search" event="guides.search" status="result" className="button agency-filter-action">Search</Action></Stack>
       <Row className="agency-register-meta"><Row><Text id="results-label">Guides</Text><Text bind="catalog.total" /></Row><Row><Text id="page-label">Page</Text><Text bind="catalog.page" /></Row></Row>
       <Stack as="table" className="agency-table catalog-table">

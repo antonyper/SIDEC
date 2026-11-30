@@ -140,6 +140,69 @@ def test_snapshot_keeps_version_and_state_together(records):
         assert first["monto_pagado"] == second["monto_pagado"]
 
 
+def test_guide_creation_is_scoped_idempotent_and_records_stock(records):
+    admin_id, operator_id, first_agency, second_agency, _ = records
+    suffix = uuid4().hex[:8]
+    number = f"G{uuid4().int % 10**8:08d}"
+    with SessionLocal.begin() as db:
+        product = Producto(codigo=f"G{suffix}", nombre=f"Guide product {suffix}",
+                          precio=Decimal("12.50"))
+        db.add(product)
+        db.flush()
+        product_id = product.id
+        previous = db.query(Guia).filter_by(agencia_id=first_agency).first()
+        db.add(DetalleGuia(guia_id=previous.id, producto_id=product_id,
+                           cantidad=Decimal("1"), precio=Decimal("12.50"),
+                           porcentaje_cobro=Decimal("37.50")))
+    client = TestClient(app)
+    operator_headers = headers(operator_id)
+    form = client.get("/aegis/v1/views/guide-form", headers=operator_headers)
+    assert form.status_code == 200
+    assert any(item["key"] == str(first_agency)
+               for item in form.json()["state"]["guideForm.agencies"])
+    assert not any(item["key"] == str(second_agency)
+                   for item in form.json()["state"]["guideForm.agencies"])
+    agency_form = client.get("/aegis/v1/views/guide-form",
+                             params={"agency_id": first_agency}, headers=operator_headers)
+    assert agency_form.status_code == 200
+    assert any(item["key"] == "r3750" for item in agency_form.json()["state"]["guideForm.rates"])
+    inputs = {"number": number, "date": date.today().isoformat(),
+              "agency": str(second_agency), "notes": "Pilot delivery",
+              "lines": [["line-1", str(product_id), "2", "12.50", "20"]]}
+    payload = {"eventId": uuid4().hex, "view": "guide-form",
+               "stateVersion": "2", "inputs": inputs}
+    denied = client.post("/aegis/v1/events/guide.save", json=payload,
+                         headers=operator_headers).json()
+    assert denied["code"] == "REFUSED"
+    permitted = {**payload, "eventId": uuid4().hex,
+                 "inputs": {**inputs, "agency": str(first_agency)}}
+    created = client.post("/aegis/v1/events/guide.save", json=permitted,
+                          headers=operator_headers).json()
+    assert "selectedId" in created, created
+    replay = client.post("/aegis/v1/events/guide.save", json=permitted,
+                         headers=operator_headers).json()
+    assert replay == created
+    with SessionLocal() as db:
+        guide = db.get(Guia, created["selectedId"])
+        assert guide.agencia_id == first_agency
+        assert guide.numero_guia == number
+        details = db.query(DetalleGuia).filter_by(guia_id=guide.id).all()
+        assert len(details) == 1
+        assert details[0].precio == Decimal("12.50")
+        movements = db.query(MovimientoInventario).filter_by(detalle_guia_id=details[0].id).all()
+        assert len(movements) == 1
+        assert movements[0].cantidad == Decimal("2")
+    duplicate = client.post("/aegis/v1/events/guide.save", json={
+        **permitted, "eventId": uuid4().hex}, headers=operator_headers).json()
+    assert duplicate["code"] == "VALIDATION"
+    invalid = client.post("/aegis/v1/events/guide.save", json={
+        **permitted, "eventId": uuid4().hex,
+        "inputs": {**permitted["inputs"], "number": f"G{uuid4().int % 10**8:08d}",
+                   "lines": [["line-1", str(product_id), "2", "12.50", "120"]]}},
+        headers=operator_headers).json()
+    assert invalid["code"] == "VALIDATION"
+
+
 def test_admin_user_and_manual_movement_workflows(records):
     admin_id, operator_id, first_agency, _, _ = records
     suffix = uuid4().hex[:8]

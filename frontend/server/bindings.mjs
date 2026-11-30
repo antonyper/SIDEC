@@ -25,6 +25,7 @@ function createSession(userId = null, role = null, accessToken = null, name = nu
     selectedMovement: null,
     selectedUser: null, userQuery: '', userPage: 1, userAgencyPage: 1,
     guideStatus: 'ALL',
+    guideDraft: null, guideProducts: new Map(),
   };
   sessions.set(session.id, session);
   return session;
@@ -75,7 +76,30 @@ function money(cents) {
   return currency.format(cents / 100);
 }
 
+function guideLinesZone(draft) {
+  return { items: draft.lines.map((line) => {
+    const quantity = Number(line.qty);
+    const price = Number(line.price);
+    const rate = Number(line.rate);
+    const valid = line.price && line.rate && Number.isFinite(quantity * price * rate);
+    return { key: line.id, values: [line.product, line.qty, line.price, line.rate],
+      text: valid ? [(quantity * price).toFixed(2), (quantity * price * rate / 100).toFixed(2)] : ['—', '—'] };
+  }) };
+}
+
 function zones(viewId, state, session = null) {
+  if (viewId === 'guide-form') {
+    const draft = session.guideDraft;
+    return {
+      number: { value: draft.number }, date: { value: draft.date },
+      agency: { items: [{ key: '0', text: 'Choose an agency' }, ...state['guideForm.agencies'].map((item) => ({ key: item.key, text: item.label }))], value: draft.agency },
+      defaultrate: { items: state['guideForm.rates'].map((item) => ({ key: item.key, text: item.label })), value: draft.defaultrate },
+      notes: { value: draft.notes },
+      productquery: { value: draft.productquery },
+      lines: guideLinesZone(draft),
+      'catalog-note': { text: state['guideForm.catalogNote'] },
+    };
+  }
   if (viewId === 'dashboard') return {
     agencies: { text: number.format(state['dashboard.agencies']) },
     guides: { text: number.format(state['dashboard.guides']) },
@@ -280,9 +304,31 @@ async function readView(viewId, session) {
       throw new Error('No inventory product selected');
     params.set('record_id', String(session.selectedRecord));
     if (session.selectedMovement) params.set('movement_id', String(session.selectedMovement));
+  } else if (viewId === 'guide-form' && Number(session.guideDraft?.agency) > 0) {
+    params.set('agency_id', session.guideDraft.agency);
+    if (session.guideDraft.productquery) params.set('query', session.guideDraft.productquery);
+  } else if (viewId === 'guide-form' && session.guideDraft?.productquery) {
+    params.set('query', session.guideDraft.productquery);
   }
   const result = await api(`views/${viewId}?${params}`, undefined, session.accessToken);
-  return { stateVersion: version(result.stateVersion), zones: {
+  if (viewId === 'guide-form') {
+    const selected = (session.guideDraft?.lines ?? []).map((line) => session.guideProducts.get(line.product))
+      .filter(Boolean);
+    const visible = new Map([...selected, ...result.state['guideForm.products']]
+      .map((item) => [item.key, item]));
+    session.guideVisibleProducts = [...visible.values()].slice(0, 120);
+    session.guideProducts = new Map([...session.guideProducts,
+      ...result.state['guideForm.products'].map((item) => [item.key, item])]);
+    session.guideDraft ??= { number: result.state['guideForm.number'], date: result.state['guideForm.date'],
+      agency: '0', defaultrate: 'r2000', notes: '', productquery: '',
+      lines: [{ id: randomBytes(12).toString('hex'), product: '0', qty: '1', price: '', rate: '20' }] };
+  }
+  return { stateVersion: version(result.stateVersion),
+    ...(viewId === 'guide-form' ? { fill: { lines: { options: [
+      { key: '0', text: 'Choose a product' },
+      ...session.guideVisibleProducts.map((item) => ({ key: item.key, text: item.label })),
+    ] } } } : {}),
+    zones: {
     ...zones(viewId, result.state, session),
     'account-name': { text: session.name || 'SIDEC staff' },
     'account-role': { text: session.roles.includes('admin') ? 'Administrator' : 'Operator' },
@@ -729,6 +775,11 @@ function catalogView(viewId) {
       if (!current) return error('UNAUTHENTICATED', 'Session expired.');
       const route = navigation(current, event);
       if (route) return route;
+      if (viewId === 'guides' && event.event === 'guide.new') {
+        current.guideDraft = null;
+        return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+          replayed: false, ops: [], navigate: 'guide-form' };
+      }
       if (event.event === `${viewId}.open`) {
         const selectedId = Number(event.param);
         if (!Number.isSafeInteger(selectedId) || selectedId <= 0)
@@ -971,7 +1022,94 @@ const userDetail = {
   },
 };
 
+function readGuideRows(rows) {
+  if (!Array.isArray(rows) || rows.length > 30) return null;
+  const keys = new Set();
+  const parsed = [];
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== 5 || row.some((value) =>
+      typeof value !== 'string' || value.length > 512) || !row[0] || keys.has(row[0])) return null;
+    keys.add(row[0]);
+    parsed.push({ id: row[0], product: row[1], qty: row[2], price: row[3], rate: row[4] });
+  }
+  return parsed;
+}
+
+const guideForm = {
+  viewId: 'guide-form',
+  load(session) { return readView('guide-form', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current || !current.guideDraft) return error('UNAUTHENTICATED', 'Session expired.');
+    const route = navigation(current, event);
+    if (route) return route;
+    const draft = current.guideDraft;
+    if (event.event === 'guide.cancel') {
+      current.guideDraft = null;
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'guides' };
+    }
+    if (event.event === 'guide.agency' || event.event === 'guide.add-line' ||
+        event.event === 'guide.find-products' ||
+        event.event === 'guide.line-change' || event.event === 'guide.remove-line') {
+      const rows = readGuideRows(event.payload.lines);
+      if (!rows) return error('VALIDATION', 'Check the product lines.');
+      const prior = new Map(draft.lines.map((line) => [line.id, line]));
+      for (const row of rows) {
+        if (row.product !== prior.get(row.id)?.product && row.product !== '0')
+          row.price = current.guideProducts.get(row.product)?.price ?? '';
+      }
+      draft.lines = rows;
+      if (event.event === 'guide.remove-line') {
+        if (!draft.lines.some((line) => line.id === event.param)) return error('VALIDATION', 'Line unavailable.');
+        draft.lines = draft.lines.filter((line) => line.id !== event.param);
+      }
+      if (event.event === 'guide.agency' || event.event === 'guide.add-line' ||
+          event.event === 'guide.find-products') {
+        const payload = event.payload;
+        if (['number', 'date', 'agency', 'defaultrate', 'notes', 'productquery'].some((key) =>
+          typeof payload[key] !== 'string' || payload[key].length > 512))
+          return error('VALIDATION', 'Check the guide fields.');
+        if (payload.productquery.length > 80) return error('VALIDATION', 'Product search is too long.');
+        Object.assign(draft, { number: payload.number, date: payload.date,
+          agency: payload.agency, defaultrate: payload.defaultrate,
+          notes: payload.notes, productquery: payload.productquery });
+      }
+      if (event.event === 'guide.agency' || event.event === 'guide.find-products') {
+        if (draft.agency !== '0' && (!/^\d+$/.test(draft.agency) || Number(draft.agency) <= 0))
+          return error('VALIDATION', 'Choose an agency.');
+        return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+          replayed: false, ops: [], navigate: 'guide-form' };
+      }
+      if (event.event === 'guide.add-line') {
+        if (draft.lines.length >= 30) return error('VALIDATION', 'A guide can have up to 30 product lines.');
+        draft.lines.push({ id: randomBytes(12).toString('hex'), product: '0', qty: '1', price: '',
+          rate: /^r\d{1,5}$/.test(draft.defaultrate) && Number(draft.defaultrate.slice(1)) <= 10000
+            ? String(Number(draft.defaultrate.slice(1)) / 100) : '20' });
+      }
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [{ op: 'set', zoneId: 'lines', state: guideLinesZone(draft) }] };
+    }
+    if (event.event !== 'guide.save') return error('VALIDATION', 'Action unavailable.');
+    if (!readGuideRows(event.payload.lines)) return error('VALIDATION', 'Check every product line.');
+    try {
+      const result = await api('events/guide.save', {
+        eventId: event.eventId, view: 'guide-form', stateVersion: String(event.stateVersion),
+        inputs: event.payload,
+      }, current.accessToken);
+      if (result.code === 'EVENT_MISMATCH') return error('IDEMPOTENCY_MISMATCH', result.message);
+      if (result.code) return error('VALIDATION', result.message);
+      current.guideDraft = null;
+      current.selectedRecordKind = 'guides';
+      current.selectedRecord = result.selectedId;
+      current.recordPage = 1;
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'catalog-detail' };
+    } catch { return error('VALIDATION', 'Guide could not be created.'); }
+  },
+};
+
 export const views = [login, dashboard, agencies, products, collections, agencyDetail, agencyForm,
   agencyConfirm, productDetail, productForm, productConfirm, collectionDetail, collectionPayment,
-  catalogDetail, movementForm, users, userForm, userDetail,
+  catalogDetail, movementForm, users, userForm, userDetail, guideForm,
   ...['guides', 'liquidations', 'inventory'].map(catalogView)];

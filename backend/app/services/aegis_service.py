@@ -25,6 +25,34 @@ class AegisService:
              product_id: int | None = None, record_kind: str | None = None,
              record_id: int | None = None, movement_id: int | None = None) -> dict:
         is_admin = user.rol == RolUsuario.ADMIN
+        if view == "guide-form":
+            if agency_id and not self.repository.guide_agency(agency_id, user.id, is_admin):
+                return {"code": "NOT_FOUND", "message": "Agency unavailable."}
+            choices = self.repository.guide_choices(user.id, is_admin, agency_id, query)
+            if len(choices["agencies"]) > 512:
+                return {"code": "LIMIT", "message": "Too many agencies for this form."}
+            last = choices["last"]
+            next_number = ("G000001" if last is None else
+                           f"G{last + 1:06d}" if last < 999999999 else "")
+            rates = {int(Decimal(value) * 100): value for value in ("0", "20", "50", "100")}
+            for row in choices["rates"]:
+                value = str(row["rate"])
+                rates.setdefault(int(Decimal(value) * 100), value)
+            return {"stateVersion": "0", "state": {
+                "guideForm.number": next_number,
+                "guideForm.date": date.today().isoformat(),
+                "guideForm.agency": str(agency_id) if agency_id else "",
+                "guideForm.notes": "",
+                "guideForm.productquery": query,
+                "guideForm.agencies": [{"key": str(row["id"]), "label": row["nombre"]}
+                                       for row in choices["agencies"]],
+                "guideForm.products": [{"key": str(row["id"]), "label": row["nombre"],
+                                         "price": str(row["precio"])} for row in choices["products"]],
+                "guideForm.rates": [{"key": f"r{rate}", "label": f"{value}%"}
+                                    for rate, value in rates.items()],
+                "guideForm.catalogNote": ("Showing the first 120 active products. Refine the catalog before adding an unavailable product."
+                                          if len(choices["products"]) > 120 else ""),
+            }}
         if view == "movement-form" and is_admin:
             if not record_id or not self.repository.product(record_id):
                 return {"code": "NOT_FOUND", "message": "Product unavailable."}
@@ -318,6 +346,7 @@ class AegisService:
         policies.update({"user.select": "users", "user.save": "user-form",
                          "user.toggle-status": "user-detail", "user.agency": "user-detail"})
         policies["inventory.movement-save"] = "movement-form"
+        policies["guide.save"] = "guide-form"
         if policies.get(event) != request.view:
             return {"code": "REFUSED", "message": "Action unavailable."}
         if (event.startswith("user.") or event.startswith("inventory.movement-")) and user.rol != RolUsuario.ADMIN:
@@ -353,10 +382,66 @@ class AegisService:
                 "code": "REFUSED", "message": "User unavailable."}
         elif event == "inventory.movement-save":
             result = self._save_movement(request)
+        elif event == "guide.save":
+            result = self._save_guide(request, user)
         else:
             result = self._select(event, request, user)
         self.repository.store_result(user.id, request.view, request.eventId, result)
         return result
+
+    def _save_guide(self, request, user) -> dict:
+        fields = request.inputs
+        if request.param is not None or set(fields) != {
+            "number", "date", "agency", "notes", "lines"
+        } or not all(isinstance(fields[key], str) for key in ("number", "date", "agency", "notes")):
+            return {"code": "VALIDATION", "message": "Check the guide fields."}
+        number = fields["number"].strip()
+        if not number or len(number) > 10 or not all(char.isprintable() for char in number) or len(fields["notes"]) > 500:
+            return {"code": "VALIDATION", "message": "Enter a valid guide number and notes."}
+        try:
+            guide_date = date.fromisoformat(fields["date"])
+            agency_id = int(fields["agency"])
+        except (ValueError, TypeError):
+            return {"code": "VALIDATION", "message": "Choose a valid date and agency."}
+        agency = self.repository.guide_agency(agency_id, user.id,
+                                               user.rol == RolUsuario.ADMIN, lock=True)
+        if not agency:
+            return {"code": "REFUSED", "message": "Agency unavailable."}
+        raw_lines = fields["lines"]
+        if not isinstance(raw_lines, list) or not 1 <= len(raw_lines) <= 30:
+            return {"code": "VALIDATION", "message": "Add between 1 and 30 products."}
+        seen_keys: set[str] = set()
+        lines = []
+        for raw in raw_lines:
+            if not isinstance(raw, list) or len(raw) != 5 or not all(isinstance(v, str) for v in raw):
+                return {"code": "VALIDATION", "message": "Check every product line."}
+            key, product, quantity, price, rate = raw
+            if key in seen_keys or not key or len(key) > 36:
+                return {"code": "VALIDATION", "message": "Duplicate product line."}
+            seen_keys.add(key)
+            try:
+                product_id = int(product)
+                qty = Decimal(quantity)
+                amount = Decimal(price)
+                percent = Decimal(rate)
+            except (ValueError, InvalidOperation):
+                return {"code": "VALIDATION", "message": "Enter a product, quantity, price, and percentage for every line."}
+            if (product_id <= 0 or not all(v.is_finite() for v in (qty, amount, percent)) or
+                    qty != qty.to_integral_value() or qty < 1 or qty > 999999 or
+                    amount < 0 or amount > Decimal("99999999.99") or amount.as_tuple().exponent < -2 or
+                    percent < 0 or percent > 100 or percent.as_tuple().exponent < -2):
+                return {"code": "VALIDATION", "message": "Check the quantity, price, and percentage in every line."}
+            lines.append({"product_id": product_id, "quantity": qty,
+                          "price": amount, "rate": percent})
+        active = self.repository.guide_products([line["product_id"] for line in lines])
+        if len({row["id"] for row in active}) != len({line["product_id"] for line in lines}):
+            return {"code": "REFUSED", "message": "A product is unavailable."}
+        guide_id = self.repository.create_guide(number, guide_date, agency_id,
+                                                 fields["notes"].strip(), lines,
+                                                 agency["nombre"])
+        if guide_id is None:
+            return {"code": "VALIDATION", "message": "Guide number already exists."}
+        return {"selectedId": guide_id, "stateVersion": "1"}
 
     def _save_movement(self, request) -> dict:
         fields = request.inputs

@@ -5,7 +5,7 @@ Checked against the pinned Next.js source at commit `9a4dfc1` and the Aegis pilo
 | Site | Framework | Source of views |
 |---|---|---|
 | `https://sidecnext.tyc-iasolutions.com` | Next.js comparison UI | `frontend/app/**/page.tsx` in the separate pinned comparison commit (18 page files) |
-| `https://sidec.tyc-iasolutions.com` | Aegis pilot | `frontend/src/views/*.view.tsx` (21 compiled views deployed) |
+| `https://sidec.tyc-iasolutions.com` | Aegis pilot | `frontend/src/views/*.view.tsx` (21 views deployed; guide creation makes 22 in this branch) |
 
 The local untracked `aegis/` directory is an older prototype. The deployed Aegis application is `frontend/`; its `package.json` contains no Next.js dependency. The Next.js comparison source stays outside that directory.
 
@@ -21,7 +21,7 @@ Local browser checks covered sign-in, desktop and mobile layout, navigation thro
 
 For the 21-view rollout, the Aegis compiler and policy check passed; 13 backend tests passed on disposable PostgreSQL 16; and the gateway HTTP smoke passed for API isolation, session cookie attributes, unauthenticated access, origin, CSRF, and payload limits. The new User and manual movement screens were not exercised in a browser because the connected browser could not attach to the local test server. They were covered through backend integration tests and compiled view checks.
 
-For a functional comparison, use Agencies and Products for create/edit/status flows, Collections for payments, Guides and Liquidations for scoped reading, and Inventory for admin movement registration. User administration and operator assignment are deployed. Guide and liquidation writes, PDF delivery, and reports are still absent in Aegis; they must not be counted as equivalent in a performance comparison. The redesigned CSS also exceeds Aegis's 4 KB critical CSS inline threshold on several views, so repeat transfer and paint measurements with the current build rather than reusing the earlier benchmark numbers.
+For a functional comparison, use Agencies and Products for create/edit/status flows, Collections for payments, Guides and Liquidations for scoped reading, and Inventory for admin movement registration. User administration and operator assignment are deployed. Guide creation is implemented in this branch; guide edit/state actions, liquidation writes, PDF delivery, and reports remain absent in Aegis. The redesigned CSS also exceeds Aegis's 4 KB critical CSS inline threshold on several views, so repeat transfer and paint measurements with the current build rather than reusing the earlier benchmark numbers.
 
 | Area | Available in Aegis | Still pending |
 |---|---|---|
@@ -39,8 +39,8 @@ The Aegis runtime restores server supplied input values on resume while preservi
 | `/` | Navigation cards for the main modules | `/dom/dashboard`: navigation plus scoped agency, guide, collection, and balance totals; signed-in name and role in the sidebar | Role-aware navigation for future admin-only views and deeper dashboard links |
 | `/agencias` | Search, create, edit, deactivate, reactivate, delete | `/dom/agencies`: search, status filter, contact table and paging; detail, prefilled create/edit form, confirmation and lifecycle actions | Shareable detail URL |
 | `/productos` | Search, create, edit, deactivate, reactivate, delete | `/dom/products`: search, status filter and paging; detail, prefilled create/edit form, confirmation and lifecycle actions | Shareable detail URL |
-| `/guias` | List/filter, PDF download/print, open detail | `/dom/guides`: search, status filter, and paging, scoped by agency; Open leads to `/dom/catalog-detail` with guide fields and paged line items | PDF actions |
-| `/guias/nueva` | Create guide with agency and product lines | No Aegis view | Server-provided options, line-item form, totals, create transaction |
+| `/guias` | List/filter, PDF download/print, open detail | `/dom/guides`: search, status filter, and paging, scoped by agency; Open leads to `/dom/catalog-detail` with guide fields and paged line items; New guide opens `/dom/guide-form` in this branch | PDF actions |
+| `/guias/nueva` | Create guide with agency and product lines | `/dom/guide-form` in this branch: scoped agency, searchable product choices, repeatable lines, local draft totals, validation, and transactional guide plus stock movement creation | Deploy and compare on the pilot; edit and PDF remain separate work |
 | `/guias/[id]` | View/edit guide, annul/reactivate, PDF actions; line quantities, prices, agency percentages and totals | Scoped read-only detail with quantity, price, collection percentage, and line value in `/dom/catalog-detail` | Shareable detail URL, line reconciliation, state actions, PDF actions, and a full financial table |
 | `/liquidaciones` | List, open detail, PDF actions | `/dom/liquidations`: search and paging, scoped by agency; Open leads to `/dom/catalog-detail` with liquidation fields and paged line items | PDF actions |
 | `/liquidaciones/nueva` | Create liquidation for a guide, returns/prices/percentages and payment on account | No Aegis view | Eligible guide/details, server-calculated form, create transaction |
@@ -66,11 +66,13 @@ The fifteen report variants in the dynamic Next.js route are: `cobranzas-por-per
 
 ## Why some work takes longer in Aegis
 
-- Guide and liquidation forms use repeatable product rows, searchable selectors, dependent prices and percentages, and totals. The current Aegis app only declares fixed fields and collections, with a 30-item collection limit and a 16 KiB payload limit. These workflows need a deliberate bounded form and event contract, server-side calculations, and transactional handling of stock, collection, and status effects.
+- The new guide form uses repeatable product rows, searchable selectors, dependent prices and rate suggestions, and local draft totals. It keeps the 30-item collection and 16 KiB payload bounds. The backend validates all values again and creates the guide, detail lines, and inventory movements in one transaction. Liquidation forms still need their own business rules and stock effects.
 - The current Aegis app allows `Text`, `Value`, `Field`, `Select`, `Action`, `Status`, and `Collection` components. The Next.js reports use richer tables, product multiselection, and charts. Aegis can present server aggregates, but report interactions and charts need view designs or additional configured components before parity can be claimed.
 - The SIDEC backend already generates guide, liquidation, and selected report PDFs. The remaining Aegis work is an authenticated, object-scoped download/print path through its gateway and browser navigation. It does not require replacing the PDF templates.
 
 ## Security and measurement status
+
+The guide form in this branch is an implementation change, not yet a production measurement. Typing quantity, price, or percentage updates a presentation-only total without a gateway request. Selecting a product requests its server-provided price; changing an agency refreshes permitted suggestions. The first 120 active products are offered initially, with an explicit server search for larger catalogs. Aegis protocol 0.7.1 is unchanged. Its optional forms runtime now performs integer-cent arithmetic, so the earlier Aegis no-client-computation claim no longer describes this build. The guide form downloads about 10.31 KiB of Brotli JavaScript, within the newly declared 11 KiB budget; `AEGIS-W003` still flags oversized linked CSS. Repeat the Next.js comparison after deployment using the same creation task and device.
 
 The deployed backend disables FastAPI `/docs`, `/redoc`, and `/openapi.json` by default. The Aegis frontend returns 404 for `/api` and `/api/*`. Helm disables the backend's public HTTPRoute while retaining its internal Service for Aegis and the pinned Next.js comparison UI. On 30 November 2026, unauthenticated checks returned 404 for `/api/docs` and `/api/openapi.json` on both hostnames, 404 for `/api/agencias` on Aegis, and the expected 401 for `/api/agencias` on Next.js. Both Argo CD applications were `Synced` and `Healthy` on image tag `654037d`.
 
@@ -82,7 +84,7 @@ The earlier performance figures were single warm-cache samples of unequal functi
 
 1. Operator assignment management and a cautious backfill are deployed. Add durable shared sessions and shareable validated detail IDs. Keep the existing backend object checks for every new action.
 2. Guide status filtering, collection totals, liquidation financial context, and related links are deployed. Add full financial tables and authenticated PDF download/print.
-3. Add guide creation/edit/annul/reactivate and liquidation creation/per-agency/annul flows using the existing SIDEC business rules and stock effects.
+3. Guide creation is implemented in this branch. Add guide edit/annul/reactivate and liquidation creation/per-agency/annul flows using the existing SIDEC business rules and stock effects.
 4. Admin-only inventory movement creation/editing and user management are deployed. Add the report index, collection dashboard, fifteen report variants, filters, charts, and PDF downloads.
 
 Payment history can be planned separately after parity; neither comparison frontend offers it.

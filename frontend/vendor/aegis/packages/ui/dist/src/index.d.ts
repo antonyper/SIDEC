@@ -148,6 +148,8 @@ export interface ActionProps {
     status?: string;
     /** Label while the event is in flight (e.g. "Autorizando…"). */
     busyLabel?: string;
+    /** A draft action may submit incomplete fields without native validation. */
+    noValidate?: boolean;
     /** Local transitions after a successful answer, e.g. `{{ clear: ["amount"] }}`. */
     onSuccess?: Transitions;
     /**
