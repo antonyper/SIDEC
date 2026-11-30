@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { type ErrorCode, type PayloadValue, type Recovery, type SourceOp, type StaticManifest, type ZoneState } from '@aegis/protocol';
-import { type Logger, type RateLimitOptions } from './support.js';
+import { type Logger, type RateLimitOptions, type RateLimiter } from './support.js';
 import { type ViewKey } from './view-token.js';
 import type { TextValue, WireView } from '@aegis/protocol';
 /** What the decoder needs from a manifest. */
@@ -46,6 +46,11 @@ export type ViewEventResult = {
     navigate?: string;
     /** Cookies the adapter must set (e.g. a rotated session after login). */
     setCookies?: string[];
+    /**
+     * Sprint 9 (logout): end this session in the session store (every node) and clear its cookie,
+     * after the answer is decided. Needs `GatewayOptions.endSession`.
+     */
+    endSession?: true;
 } | {
     ok: false;
     code: ErrorCode;
@@ -97,6 +102,10 @@ export interface GatewayOptions {
      */
     resolveView?: (viewId: string, session: GatewaySession) => Promise<boolean>;
     rateLimit?: RateLimitOptions;
+    /** Sprint 9 (ADR-040): a rate limiter (shared across nodes, or not); default in memory from `rateLimit`. */
+    rateLimiter?: RateLimiter;
+    /** Sprint 9 (logout): ends a session in the store and returns the Set-Cookie that clears it. */
+    endSession?: (session: GatewaySession) => Promise<string>;
     logger?: Logger;
     now?: () => number;
 }

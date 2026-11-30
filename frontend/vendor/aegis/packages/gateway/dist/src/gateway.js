@@ -50,7 +50,7 @@ export function createGateway(options) {
     // host's (one per page since Sprint 6: the hashes of the modules that page may run).
     const ttl = options.viewTokenTtlMs ?? 15 * 60_000;
     const maxBytes = options.maxEventBytes ?? 16 * 1024;
-    const limiter = createRateLimiter(options.rateLimit ?? { capacity: 30, refillPerSecond: 10 });
+    const limiter = options.rateLimiter ?? createRateLimiter(options.rateLimit ?? { capacity: 30, refillPerSecond: 10 });
     const log = options.logger ?? jsonLogger;
     const now = options.now ?? Date.now;
     if (options.viewKeys.length === 0)
@@ -76,7 +76,6 @@ export function createGateway(options) {
             ms: now() - context.started,
             session: context.session ? redact(sessionBinding(context.session.id)) : undefined,
             eventId: context.eventId,
-            viewToken: redact(context.token),
             code: context.code,
         });
     }
@@ -91,7 +90,6 @@ export function createGateway(options) {
             ms: now() - context.started,
             session: context.session ? redact(sessionBinding(context.session.id)) : undefined,
             eventId: context.eventId,
-            viewToken: redact(context.token),
             code,
         });
     }
@@ -128,8 +126,15 @@ export function createGateway(options) {
     async function handleEvent(req, res, context) {
         if (req.method !== 'POST')
             return error(res, 405, 'VALIDATION', 'Método no permitido.', 'none', context, {}, { Allow: 'POST' });
+        // Sprint 9 (SEC-S9): an event has no query string. Whatever a URL carries (a token put there by
+        // mistake or by an attacker) is refused, not read: URLs end up in logs, history and Referer.
+        if ((req.url ?? '').includes('?')) {
+            req.resume();
+            return error(res, 400, 'VALIDATION', 'Mensaje inválido (URL).', 'none', context);
+        }
         const session = await options.resolveSession(req.headers.cookie);
-        const bucket = limiter.take(session ? `s:${session.id}` : `a:${req.socket.remoteAddress ?? 'unknown'}`);
+        // Sprint 9: the key never carries the session id (a shared limiter keeps keys in a table).
+        const bucket = await limiter.take(session ? `s:${sessionBinding(session.id)}` : `a:${req.socket.remoteAddress ?? 'unknown'}`);
         if (!bucket.ok) {
             req.resume();
             return error(res, 429, 'RATE_LIMITED', 'Demasiadas solicitudes.', 'retry', context, { retryAfterMs: bucket.retryAfterMs }, {
@@ -175,7 +180,8 @@ export function createGateway(options) {
         const manifest = manifestOf(head.value.viewId);
         if (!view || !manifest)
             return error(res, 404, 'NOT_FOUND', 'Vista no encontrada.', 'none', { ...context, session });
-        const decoded = decodeEventRequest(head.value, manifest);
+        // 0.8 (Sprint 9, ADR-042): the view token is a request header, never the body or the URL.
+        const decoded = decodeEventRequest(head.value, manifest, req.headers['x-aegis-view']);
         if (!decoded.ok)
             return error(res, 400, 'VALIDATION', `Mensaje inválido (${decoded.errors[0]?.path ?? '$'}).`, 'none', { ...context, session });
         const message = decoded.value;
@@ -222,8 +228,40 @@ export function createGateway(options) {
         const self = checkEventAnswer(wireView(manifest), JSON.parse(answer), message.eventId);
         if (!self.ok)
             throw new Error(`adapter ${message.viewId} produced an invalid answer: ${JSON.stringify(self.errors)}`);
-        sendDynamic(res, 200, Buffer.from(answer), 'application/json; charset=utf-8', { ...API_HEADERS, ...(result.setCookies?.length ? { 'Set-Cookie': result.setCookies } : {}) });
-        log('info', 'aegis.request', { reqId: ctx.reqId, path: ctx.path, status: 200, ms: now() - ctx.started, session: redact(sessionBinding(session.id)), eventId: ctx.eventId, viewToken: redact(ctx.token) });
+        const cookies = [...(result.setCookies ?? [])];
+        if (result.endSession) {
+            if (!options.endSession)
+                throw new Error(`adapter ${message.viewId}: endSession needs a session store`);
+            cookies.push(await options.endSession(session));
+        }
+        sendDynamic(res, 200, Buffer.from(answer), 'application/json; charset=utf-8', { ...API_HEADERS, ...(cookies.length ? { 'Set-Cookie': cookies } : {}) });
+        log('info', 'aegis.request', { reqId: ctx.reqId, path: ctx.path, status: 200, ms: now() - ctx.started, session: redact(sessionBinding(session.id)), eventId: ctx.eventId });
+    }
+    /**
+     * Sprint 9 (logout, ADR-039): POST /_aegis/logout ends the session in the store (every node) and
+     * clears its cookie. Not a business event (decision 11 keeps those on /_aegis/event); the same
+     * checks as an event: rate limit, Fetch Metadata, Origin, session, CSRF header. No body is read.
+     */
+    async function handleLogout(req, res, context) {
+        req.resume();
+        if (req.method !== 'POST')
+            return error(res, 405, 'VALIDATION', 'Método no permitido.', 'none', context, {}, { Allow: 'POST' });
+        if (!options.endSession)
+            return error(res, 404, 'NOT_FOUND', 'No encontrado.', 'none', context);
+        const session = await options.resolveSession(req.headers.cookie);
+        const bucket = await limiter.take(session ? `s:${sessionBinding(session.id)}` : `a:${req.socket.remoteAddress ?? 'unknown'}`);
+        if (!bucket.ok)
+            return error(res, 429, 'RATE_LIMITED', 'Demasiadas solicitudes.', 'retry', context, { retryAfterMs: bucket.retryAfterMs }, { 'Retry-After': String(Math.ceil(bucket.retryAfterMs / 1000)) });
+        if (!fetchMetadataAllows(req, true) || !isSameOrigin(req))
+            return error(res, 403, 'FORBIDDEN', 'Origen no permitido.', 'none', context);
+        if (!session)
+            return error(res, 401, 'UNAUTHENTICATED', 'Sesión no válida.', 'none', context);
+        const csrf = req.headers['x-csrf-token'];
+        if (typeof csrf !== 'string' || !constantTimeEqual(csrf, session.csrfToken))
+            return error(res, 403, 'FORBIDDEN', 'Token CSRF ausente o inválido.', 'none', { ...context, session });
+        const cleared = await options.endSession(session);
+        res.writeHead(204, { ...API_HEADERS, 'Set-Cookie': cleared, 'Clear-Site-Data': '"cache"' }).end();
+        log('info', 'aegis.logout', { reqId: context.reqId, path: context.path, status: 204, ms: now() - context.started, session: redact(sessionBinding(session.id)) });
     }
     return {
         /** A view generated at run time (a dynamic surface, checked by aegis check before this). */
@@ -284,7 +322,9 @@ export function createGateway(options) {
                 ? handleView(req, res, viewMatch[1], context)
                 : path === '/_aegis/event'
                     ? handleEvent(req, res, context)
-                    : Promise.resolve(error(res, 404, 'NOT_FOUND', 'No encontrado.', 'none', context));
+                    : path === '/_aegis/logout'
+                        ? handleLogout(req, res, context)
+                        : Promise.resolve(error(res, 404, 'NOT_FOUND', 'No encontrado.', 'none', context));
             work.catch((failure) => {
                 log('error', 'aegis.failure', { reqId: context.reqId, path, error: failure instanceof Error ? failure.message : String(failure) });
                 if (!res.headersSent) {

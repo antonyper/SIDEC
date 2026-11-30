@@ -109,6 +109,8 @@ export function createRateLimiter({ capacity, refillPerSecond }) {
     }, 60_000);
     sweep.unref();
     return {
+        kind: 'memory',
+        shared: false,
         /** Takes one token; when empty, says how long until the next one. */
         take(key, now = Date.now()) {
             const bucket = buckets.get(key) ?? { tokens: capacity, updatedAt: now };

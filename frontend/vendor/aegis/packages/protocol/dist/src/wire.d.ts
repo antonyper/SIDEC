@@ -58,14 +58,20 @@ export declare function readRequestHead(value: unknown): Result<RequestHead> | {
     vsa: string | null;
     errors: ValidationError[];
 };
-/** Second step on the gateway: the event against the view's manifest (index, fields, param). */
-export declare function decodeEventRequest(head: RequestHead, manifest: Pick<StaticManifest, 'viewId' | 'events' | 'zones'>): Result<EventRequest>;
-/** Client side: the compact request for one event (index and field order from the manifest). */
+/**
+ * Second step on the gateway: the event against the view's manifest (index, fields, param). 0.8:
+ * the view token comes from the `X-Aegis-View` request header (`viewToken`), never from the body
+ * or the URL.
+ */
+export declare function decodeEventRequest(head: RequestHead, manifest: Pick<StaticManifest, 'viewId' | 'events' | 'zones'>, viewToken: unknown): Result<EventRequest>;
+/**
+ * Client side: the compact request BODY for one event (index and field order from the manifest).
+ * 0.8: the view token is not in it; the transport sends it in `X-Aegis-View`.
+ */
 export declare function encodeEventRequest(manifest: Pick<StaticManifest, 'viewId' | 'events'>, request: {
     event: string;
     eventId: string;
     stateVersion: number;
-    viewToken: string;
     payload: Record<string, string | string[][]>;
     param?: string;
 }): string;

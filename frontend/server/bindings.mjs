@@ -1,19 +1,66 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { createDelegatedSessionStore, storeSessions, hashSessionId, clearedSessionCookie } from '@aegis/gateway';
 
 const sessions = new Map();
 const sessionLifetimeMs = 8 * 60 * 60 * 1000;
 const pageSize = 20;
 const backendUrl = process.env.SIDEC_AEGIS_BACKEND_URL ?? 'http://sidec-backend:8000';
+const delegateUrl = process.env.AEGIS_SESSION_DELEGATE_URL ?? `${backendUrl}/aegis/v1/sessions`;
+const delegateSecret = process.env.AEGIS_SESSION_DELEGATE_SECRET ?? '';
+if (delegateSecret.length < 32) throw new Error('AEGIS_SESSION_DELEGATE_SECRET must contain at least 32 characters');
+const validatedSessions = new Map();
+function evictLocal(predicate) {
+  for (const [id, session] of sessions)
+    if (predicate(id, session)) sessions.delete(id);
+}
+async function delegateCall(operation, body) {
+  const response = await fetch(`${delegateUrl}/${operation}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${delegateSecret}` },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error(`Session delegate ${operation} failed: HTTP ${response.status}`);
+  return response.json();
+}
+const delegate = {
+  open: (key, session) => delegateCall('open', { key, ...session }).then(() => {}),
+  async validate(key) {
+    const result = await delegateCall('validate', { key });
+    if (result?.principal?.userId && typeof result.accessToken !== 'string')
+      throw new Error('Session delegate omitted its server credential');
+    if (result) validatedSessions.set(key, result);
+    else validatedSessions.delete(key);
+    return result && { principal: result.principal, createdAt: result.createdAt, expiresAt: result.expiresAt };
+  },
+  revoke: (key) => delegateCall('revoke', { key }).then(() => {
+    validatedSessions.delete(key);
+    evictLocal((id) => hashSessionId(id) === key);
+  }),
+  revokeUser: (userId) => delegateCall('revoke-user', { userId }).then((result) => {
+    for (const [key, record] of validatedSessions)
+      if (record.principal?.userId === userId) validatedSessions.delete(key);
+    evictLocal((_, session) => session.userId === userId);
+    return result.count;
+  }),
+  purge: (now) => delegateCall('purge', { now }).then((result) => {
+    for (const [key, record] of validatedSessions)
+      if (record.expiresAt <= now) validatedSessions.delete(key);
+    evictLocal((_, session) => session.expiresAt <= now);
+    return result.count;
+  }),
+};
+export const sessionStore = createDelegatedSessionStore(delegate);
+const frameworkSessions = storeSessions(sessionStore);
 const currency = new Intl.NumberFormat(process.env.SIDEC_LOCALE ?? 'es-PE', {
   style: 'currency', currency: process.env.SIDEC_CURRENCY ?? 'PEN',
 });
 const number = new Intl.NumberFormat(process.env.SIDEC_LOCALE ?? 'es-PE');
 
-function createSession(userId = null, role = null, accessToken = null, name = null) {
+export function createSession(userId = null, role = null, accessToken = null, name = null, id = randomUUID()) {
   const session = {
-    id: randomUUID(), userId, roles: role ? [role.toLowerCase()] : [], accessToken,
+    id, userId, roles: role ? [role.toLowerCase()] : [], accessToken,
     name,
-    csrfToken: randomBytes(32).toString('base64url'),
     expiresAt: Date.now() + sessionLifetimeMs, selectedAgency: null,
     pendingAgencyAction: null,
     selectedProduct: null, pendingProductAction: null,
@@ -32,10 +79,6 @@ function createSession(userId = null, role = null, accessToken = null, name = nu
   return session;
 }
 
-function cookie(session) {
-  return `sidec_aegis=${session.id}; Path=/; Max-Age=${Math.floor(sessionLifetimeMs / 1000)}; HttpOnly; Secure; SameSite=Strict`;
-}
-
 function storedSession(id) {
   const session = sessions.get(id);
   if (!session) return null;
@@ -46,18 +89,27 @@ function storedSession(id) {
   return session;
 }
 
-export function resolveSession(cookieHeader) {
-  const match = /(?:^|;\s*)sidec_aegis=([0-9a-f-]{36})(?:;|$)/i.exec(cookieHeader ?? '');
-  return match ? storedSession(match[1]) : null;
+export async function resolveSession(cookieHeader) {
+  const resolved = await frameworkSessions.resolveSession(cookieHeader);
+  if (!resolved) return null;
+  const record = validatedSessions.get(hashSessionId(resolved.id));
+  if (!record) return null;
+  let local = storedSession(resolved.id);
+  if (!local) local = createSession(resolved.userId, resolved.roles?.[0], record.accessToken ?? null,
+    resolved.displayName, resolved.id);
+  local.userId = resolved.userId;
+  local.roles = [...(resolved.roles ?? [])];
+  local.name = resolved.displayName ?? null;
+  local.accessToken = record.accessToken ?? null;
+  local.expiresAt = record.expiresAt;
+  return { ...resolved, name: local.name };
 }
 
-export function startSession() {
-  const session = createSession();
-  return { session, setCookie: cookie(session) };
-}
+export const startSession = frameworkSessions.startSession;
 
 async function api(path, body, accessToken) {
   const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+  if (path === 'session/login') headers['X-Aegis-Service'] = process.env.AEGIS_SERVICE_CREDENTIAL ?? delegateSecret;
   const response = await fetch(`${backendUrl}/aegis/v1/${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' },
@@ -370,7 +422,7 @@ function changed(previousVersion, current, message) {
   };
 }
 
-function navigation(session, event) {
+async function navigation(session, event) {
   const target = { 'nav.dashboard': 'dashboard', 'nav.agencies': 'agencies',
     'nav.collections': 'collections', 'nav.products': 'products', 'nav.guides': 'guides',
     'nav.liquidations': 'liquidations', 'nav.inventory': 'inventory',
@@ -380,12 +432,13 @@ function navigation(session, event) {
   if (target === 'users' && !session.roles.includes('admin')) return null;
   session.entryUntil = 0;
   const logout = event.event === 'session.logout';
-  if (logout) sessions.delete(session.id);
+  if (logout) {
+    await sessionStore.logout(session.id);
+    sessions.delete(session.id);
+  }
   return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
     replayed: false, ops: [{ op: 'set', zoneId: 'result', state: { status: 'idle' } }],
-    navigate: target, ...(logout ? { setCookies: [
-      'sidec_aegis=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict',
-    ] } : {}) };
+    navigate: target, ...(logout ? { setCookies: [clearedSessionCookie()] } : {}) };
 }
 
 const login = {
@@ -400,12 +453,15 @@ const login = {
       const result = await api('session/login', {
         username: event.payload.username, password: event.payload.password,
       });
-      const rotated = createSession(String(result.userId), result.role, result.accessToken, result.name);
+      const { record, setCookie } = await frameworkSessions.login(session.id, {
+        userId: String(result.userId), roles: [result.role.toLowerCase()], displayName: result.name,
+      });
+      const rotated = createSession(String(result.userId), result.role, result.accessToken, result.name, record.id);
       rotated.entryUntil = Date.now() + 3000;
       sessions.delete(session.id);
       return { ok: true, fromVersion: event.stateVersion, stateVersion: 1, replayed: false,
         ops: [{ op: 'set', zoneId: 'result', state: { status: 'idle' } }],
-        navigate: 'dashboard', setCookies: [cookie(rotated)] };
+        navigate: 'dashboard', setCookies: [setCookie] };
     } catch {
       return error('VALIDATION', 'Sign in failed. Check your credentials.');
     }
@@ -424,7 +480,7 @@ const dashboard = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-    return navigation(current, event) ?? error('VALIDATION', 'Action unavailable.');
+    return (await navigation(current, event)) ?? error('VALIDATION', 'Action unavailable.');
   },
 };
 
@@ -434,7 +490,7 @@ const agencies = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'agency.select') {
       const selectedId = Number(event.param);
@@ -480,7 +536,7 @@ const products = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'product.select') {
       const selectedId = Number(event.param);
@@ -526,7 +582,7 @@ const collections = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'collection.open') {
       const selectedId = Number(event.param);
@@ -571,7 +627,7 @@ const agencyDetail = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'agency.edit') {
       return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
@@ -607,7 +663,7 @@ const agencyForm = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'agency.cancel') return { ok: true,
       fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
@@ -633,7 +689,7 @@ const agencyConfirm = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'agency.cancel') {
       current.pendingAgencyAction = null;
@@ -661,7 +717,7 @@ const productDetail = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'product.edit') {
       return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
@@ -687,7 +743,7 @@ const productForm = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'product.cancel') return { ok: true,
       fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
@@ -713,7 +769,7 @@ const productConfirm = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'product.cancel') {
       current.pendingProductAction = null;
@@ -741,7 +797,7 @@ const collectionDetail = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'collection.payment-request' && current.selectedCollection)
       return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
@@ -776,7 +832,7 @@ const collectionPayment = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'collection.cancel') return { ok: true,
       fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
@@ -801,7 +857,7 @@ function catalogView(viewId) {
     async handleEvent(session, event) {
       const current = storedSession(session.id);
       if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-      const route = navigation(current, event);
+      const route = await navigation(current, event);
       if (route) return route;
       if (viewId === 'guides' && event.event === 'guide.new') {
         current.guideDraft = null;
@@ -863,7 +919,7 @@ const catalogDetail = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'record.back') return { ok: true,
       fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
@@ -923,7 +979,7 @@ const movementForm = {
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
     if (!current.roles.includes('admin') || current.selectedRecordKind !== 'inventory')
       return error('FORBIDDEN', 'Administrator access required.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'inventory.movement-cancel') return { ok: true,
       fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
@@ -949,7 +1005,7 @@ const users = {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
     if (!current.roles.includes('admin')) return error('FORBIDDEN', 'Administrator access required.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'user.new') {
       current.selectedUser = null;
@@ -993,7 +1049,7 @@ const userForm = {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
     if (!current.roles.includes('admin')) return error('FORBIDDEN', 'Administrator access required.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'user.cancel') return { ok: true, fromVersion: event.stateVersion,
       stateVersion: event.stateVersion + 1, replayed: false, ops: [],
@@ -1019,7 +1075,7 @@ const userDetail = {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
     if (!current.roles.includes('admin')) return error('FORBIDDEN', 'Administrator access required.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.event === 'user.back' || event.event === 'user.edit') return {
       ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
@@ -1073,7 +1129,7 @@ const guideForm = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current || !current.guideDraft) return error('UNAUTHENTICATED', 'Session expired.');
-    const route = navigation(current, event);
+    const route = await navigation(current, event);
     if (route) return route;
     if (event.stateVersion !== current.guideDraftVersion)
       return error('STATE_CONFLICT', 'The guide draft changed. Reload the form.', 'refresh');

@@ -5,7 +5,10 @@
 //      AEGIS_GATEWAY_LOG=0 to silence request logs, AEGIS_CSS=inline|link|auto (per-view CSS of
 //      filled pages, informative measurements); plus whatever the bindings need
 //      (DATABASE_URL, AEGIS_PG_SCHEMA…).
-import { buildApp, readHostConfig, renderBootPage, startHost } from './host.js';
+// Sprint 9: AEGIS_ENV=production refuses to start without AEGIS_VIEW_KEYS, with AEGIS_NODES > 1 and
+//      a session store or rate limiter that is not shared, or with an invalid configuration
+//      (docs/production.md). SIGTERM / SIGINT: graceful stop (AEGIS_SHUTDOWN_GRACE_MS, default 10 s).
+import { buildApp, HostStartError, readHostConfig, renderBootPage, startHost } from './host.js';
 const [configPath, flag] = process.argv.slice(2);
 if (!configPath) {
     console.error('usage: aegis-host <config.json> [--check]');
@@ -21,7 +24,26 @@ if (flag === '--check') {
 }
 else {
     const port = Number(process.env['PORT'] ?? 8080);
-    await startHost(configPath, port);
-    console.log(`aegis-host: serving ${configPath} on :${port}`);
+    try {
+        const host = await startHost(configPath, port);
+        console.log(`aegis-host: serving ${configPath} on :${port}`);
+        let stopping = false;
+        const stop = (signal) => {
+            if (stopping)
+                return;
+            stopping = true;
+            console.log(`aegis-host: ${signal}, finishing requests in flight`);
+            void host.shutdown().then(() => process.exit(0));
+        };
+        process.on('SIGTERM', () => stop('SIGTERM'));
+        process.on('SIGINT', () => stop('SIGINT'));
+    }
+    catch (error) {
+        // A clear reason and no value: HostStartError messages never carry a secret. Anything else
+        // (a bindings module failing) is reported by its kind only.
+        const reason = error instanceof HostStartError ? error.message : `the bindings failed to load (${error instanceof Error ? error.name : 'error'})`;
+        console.error(`aegis-host: not starting: ${reason}`);
+        process.exit(1);
+    }
 }
 //# sourceMappingURL=cli.js.map

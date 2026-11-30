@@ -17,7 +17,7 @@ await check('/_aegis/view/dashboard', 401);
 
 const page = await check('/dom/login', 200);
 const setCookie = page.headers.get('set-cookie') ?? '';
-assert.match(setCookie, /sidec_aegis=[0-9a-f-]{36}/i);
+assert.match(setCookie, /__Host-aegis_session=[A-Za-z0-9_-]{43}/);
 assert.match(setCookie, /HttpOnly/i);
 assert.match(setCookie, /Secure/i);
 assert.match(setCookie, /SameSite=Strict/i);

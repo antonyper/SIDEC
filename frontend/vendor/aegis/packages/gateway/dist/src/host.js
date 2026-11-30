@@ -35,6 +35,7 @@ import { checkSurface, modulesFor, projectSurface } from '@aegis/check';
 import { createAdapterFactory, intlFormatters } from '@aegis/server';
 import { createGateway } from './gateway.js';
 import { compileProjection, fillProjection } from './projector.js';
+import { hashSessionId, storeSessions } from './session-store.js';
 import { jsonLogger, securityHeaders, sendDynamic } from './support.js';
 import { handleTimingRequest, timing } from './timing.js';
 import { parseViewKeys } from './view-token.js';
@@ -60,6 +61,7 @@ function served(body, type) {
 export function readHostConfig(path) {
     const config = JSON.parse(readFileSync(path, 'utf8'));
     const allowed = new Set(['bindings', 'events', 'runtime', 'assets', 'views', 'variants', 'home', 'styles', 'transportTimeoutMs', 'preload', 'css', 'policies', 'surfaces', 'locale', 'stream']);
+    const viewFields = new Set(['manifest', 'contexts', 'page', 'public', 'whenAuthenticated', 'loginView', 'styles', 'css', 'criticalCss', 'lang', 'contract', 'variants', 'stream']);
     for (const key of Object.keys(config))
         if (!allowed.has(key))
             throw new Error(`config: unknown field "${key}"`);
@@ -67,7 +69,14 @@ export function readHostConfig(path) {
         if (config[key] === undefined)
             throw new Error(`config: "${key}" is required`);
     }
+    if (config.stream !== undefined && typeof config.stream !== 'boolean')
+        throw new Error('config: "stream" must be true or false');
     for (const [id, view] of Object.entries(config.views)) {
+        for (const key of Object.keys(view))
+            if (!viewFields.has(key))
+                throw new Error(`config: view "${id}" has an unknown field "${key}"`);
+        if (view.stream !== undefined && typeof view.stream !== 'boolean')
+            throw new Error(`config: view "${id}": "stream" must be true or false`);
         if ((view.manifest === undefined) === (view.contexts === undefined))
             throw new Error(`config: view "${id}" needs exactly one of "manifest" or "contexts"`);
         for (const other of view.contexts ?? []) {
@@ -443,10 +452,84 @@ export async function loadViews(config, dir, app) {
     }
     return { bindings, views: [...handwritten, ...defined], contract, ...(surface ? { surface } : {}) };
 }
+/**
+ * Sprint 9 (H-PROD-CONFIG, ADR-040): a host that cannot run safely refuses to start. The message
+ * names what is wrong and never a value (no secret, no URL, no key).
+ */
+export class HostStartError extends Error {
+}
+const ENV_CHOICES = {
+    AEGIS_ENV: ['production', 'development', 'test'],
+    AEGIS_STREAM: ['0', '1'],
+    AEGIS_CSS: ['inline', 'link', 'auto'],
+    AEGIS_BOOT_PRELOAD: ['0', '1'],
+    AEGIS_GATEWAY_LOG: ['0', '1'],
+    AEGIS_ACCESS_LOG: ['0', '1'],
+};
+const ENV_INTEGERS = ['AEGIS_VIEW_TOKEN_TTL_MS', 'AEGIS_NODES', 'AEGIS_SHUTDOWN_GRACE_MS', 'AEGIS_SHUTDOWN_DELAY_MS'];
+/** Everything that keeps a host from starting in production, without any value in the text. */
+export function productionProblems(env, stores) {
+    const problems = [];
+    for (const [name, choices] of Object.entries(ENV_CHOICES)) {
+        const value = env[name];
+        if (value !== undefined && !choices.includes(value))
+            problems.push(`${name} must be one of ${choices.join(', ')}`);
+    }
+    for (const name of ENV_INTEGERS) {
+        const value = env[name];
+        if (value !== undefined && !/^[1-9][0-9]{0,9}$/.test(value))
+            problems.push(`${name} must be a positive integer`);
+    }
+    if (env['AEGIS_ENV'] !== 'production')
+        return problems;
+    if (!env['AEGIS_VIEW_KEYS'])
+        problems.push('AEGIS_VIEW_KEYS is required in production (no key is generated at start-up)');
+    const nodes = Number(env['AEGIS_NODES'] ?? 1);
+    if (nodes > 1) {
+        if (!stores.sessions)
+            problems.push(`AEGIS_NODES=${nodes} needs a SessionStore in the bindings (sessionStore)`);
+        else if (!stores.sessions.shared)
+            problems.push(`AEGIS_NODES=${nodes} with the "${stores.sessions.kind}" session store: every node needs the same sessions (postgres or delegated)`);
+        if (!stores.rateLimiter?.shared)
+            problems.push(`AEGIS_NODES=${nodes} needs a shared rate limiter in the bindings (rateLimiter): an in-memory one multiplies the limit by the nodes`);
+    }
+    if (env['AEGIS_STREAM'] !== undefined)
+        problems.push('AEGIS_STREAM is a measurement override; set "stream" per view in aegis.config instead');
+    return problems;
+}
 export async function startHost(configPath, port) {
-    const { config, dir } = readHostConfig(configPath);
-    const app = buildApp(config, dir);
+    // Production checks that need no file come first: nothing is loaded or connected before them.
+    const early = productionProblems(process.env, {}).filter((p) => !p.startsWith('AEGIS_NODES='));
+    if (early.length)
+        throw new HostStartError(early.join('; '));
+    let viewKeys;
+    try {
+        viewKeys = parseViewKeys(process.env['AEGIS_VIEW_KEYS']);
+    }
+    catch (error) {
+        // parseViewKeys names key ids and lengths only, never a secret.
+        throw new HostStartError(error instanceof Error ? error.message : 'AEGIS_VIEW_KEYS is invalid');
+    }
+    let config;
+    let dir;
+    let app;
+    try {
+        ({ config, dir } = readHostConfig(configPath));
+        app = buildApp(config, dir);
+    }
+    catch (error) {
+        throw new HostStartError(`invalid configuration: ${error instanceof SyntaxError ? 'the config is not valid JSON' : error instanceof Error ? error.message : String(error)}`);
+    }
     const { bindings, views: allViews, contract, surface: surfaceAdapter } = await loadViews(config, dir, app);
+    const late = productionProblems(process.env, { ...(bindings.sessionStore ? { sessions: bindings.sessionStore } : {}), ...(bindings.rateLimiter ? { rateLimiter: bindings.rateLimiter } : {}) });
+    if (late.length)
+        throw new HostStartError(late.join('; '));
+    const sessions = bindings.sessionStore ? storeSessions(bindings.sessionStore) : undefined;
+    const resolver = bindings.resolveSession ?? sessions?.resolveSession;
+    if (!resolver)
+        throw new HostStartError('the bindings export neither resolveSession nor sessionStore');
+    const resolveSession = resolver;
+    const startSession = bindings.startSession ?? sessions?.startSession;
     for (const [id, surface] of Object.entries(config.surfaces ?? {})) {
         if (!bindings.surfaces?.[id])
             throw new Error(`surface "${id}": the bindings export no surfaces.${id}`);
@@ -479,9 +562,11 @@ export async function startHost(configPath, port) {
     const gateway = createGateway({
         views: allViews,
         manifests: (viewId) => app.manifests.get(viewId)?.manifest,
-        resolveSession: bindings.resolveSession,
-        ...(bindings.startSession ? { startSession: bindings.startSession } : {}),
-        viewKeys: parseViewKeys(process.env['AEGIS_VIEW_KEYS']),
+        resolveSession,
+        ...(startSession ? { startSession } : {}),
+        ...(bindings.rateLimiter ? { rateLimiter: bindings.rateLimiter } : {}),
+        ...(sessions ? { endSession: (session) => sessions.logout(session.id) } : {}),
+        viewKeys,
         ...(bindings.surfaceStore ? { resolveView: (viewId, session) => loadStoredSurface(viewId, session.id).then(Boolean) } : {}),
         // The build of a view is its manifest's content hash: a redeploy with a new manifest
         // invalidates the viewTokens issued for the old one (ADR-007).
@@ -512,7 +597,11 @@ export async function startHost(configPath, port) {
     };
     // Sprint 8 (cluster tests): AEGIS_ACCESS_LOG=1 prints one line per request (which node served what).
     const accessLog = process.env['AEGIS_ACCESS_LOG'] === '1';
+    let draining = false;
     const server = createServer((req, res) => {
+        // Sprint 9: while draining, answer what arrived and close the connection after it.
+        if (draining)
+            res.setHeader('Connection', 'close');
         if (accessLog)
             res.on('finish', () => process.stdout.write(`${JSON.stringify({ access: `${req.method} ${(req.url ?? '/').split('?')[0]}`, status: res.statusCode })}\n`));
         timing().request(res, () => handle(req, res));
@@ -529,7 +618,7 @@ export async function startHost(configPath, port) {
         // A surface's manifest: private (it was generated for this session), never cached.
         const surfaceManifest = isRead ? [...surfaces.values()].find((s) => s.url === path) : undefined;
         if (surfaceManifest) {
-            void Promise.resolve(bindings.resolveSession(req.headers.cookie)).then((session) => {
+            void Promise.resolve(resolveSession(req.headers.cookie)).then((session) => {
                 if (!session || !surfaceManifest.owners.has(session.id)) {
                     res.writeHead(404, { ...headers, 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }).end('Not Found');
                     return;
@@ -542,7 +631,7 @@ export async function startHost(configPath, port) {
         const storedManifest = isRead && bindings.surfaceStore ? /^\/_aegis\/m\/([a-z][a-z0-9-]{0,62})\.[0-9a-f]{12}\.json$/.exec(path) : null;
         if (storedManifest && !app.manifests.has(storedManifest[1])) {
             void (async () => {
-                const session = await bindings.resolveSession(req.headers.cookie);
+                const session = await resolveSession(req.headers.cookie);
                 const entry = session ? await loadStoredSurface(storedManifest[1], session.id) : null;
                 if (!entry || entry.url !== path) {
                     res.writeHead(404, { ...headers, 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }).end('Not Found');
@@ -563,7 +652,8 @@ export async function startHost(configPath, port) {
             return;
         }
         if (path === '/healthz') {
-            res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }).end('ok');
+            // No data: a word and a status. 503 while draining, so a balancer stops sending here.
+            res.writeHead(draining ? 503 : 200, { ...headers, 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }).end(draining ? 'draining' : 'ok');
             return;
         }
         if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -601,7 +691,7 @@ export async function startHost(configPath, port) {
     };
     /** A page request: the session once (it may live in PostgreSQL, Sprint 8), redirects, then the page. */
     async function route(req, res, _path, viewId, variant, view) {
-        const session = await bindings.resolveSession(req.headers.cookie);
+        const session = await resolveSession(req.headers.cookie);
         const signedIn = Boolean(session?.userId);
         if (!view.public && !signedIn)
             return redirect(res, `/${variant}/${view.loginView ?? 'login'}`);
@@ -644,7 +734,8 @@ export async function startHost(configPath, port) {
         const local = surfaces.get(viewId);
         if (local?.owners.has(owner))
             return local;
-        const stored = await bindings.surfaceStore?.get(viewId, owner);
+        // Sprint 9: a shared store keeps the hash of the owning session, never its id.
+        const stored = await bindings.surfaceStore?.get(viewId, hashSessionId(owner));
         if (!stored || !surfaceAdapter)
             return null;
         const body = Buffer.from(stored.body, 'utf8');
@@ -659,7 +750,7 @@ export async function startHost(configPath, port) {
         return entry;
     }
     async function surfacePage(req, res, surfaceId, variant, surface) {
-        const session = await bindings.resolveSession(req.headers.cookie);
+        const session = await resolveSession(req.headers.cookie);
         const contractPublic = config.views[surface.contract]?.public === true;
         if (!session || (!session.userId && !contractPublic))
             return redirect(res, `/${variant}/${surface.loginView ?? 'login'}`);
@@ -682,7 +773,7 @@ export async function startHost(configPath, port) {
         const url = `/_aegis/m/${projected.viewId}.${sha(body, 'hex').slice(0, 12)}.json`;
         const entry = registerSurface({ viewId: projected.viewId, url, body, contractView: checked.surface.contract, zones: projected.zones, manifest: projected.manifest });
         entry.owners.add(session.id);
-        await bindings.surfaceStore?.put({ viewId: projected.viewId, url, body: body.toString('utf8'), contractView: checked.surface.contract, zones: projected.zones }, session.id);
+        await bindings.surfaceStore?.put({ viewId: projected.viewId, url, body: body.toString('utf8'), contractView: checked.surface.contract, zones: projected.zones }, hashSessionId(session.id));
         const page = renderSurfacePage(app, config, surfaceId, variant, { id: projected.viewId, url, integrity: `sha256-${sha(body, 'base64')}`, manifest: projected.manifest });
         sendDynamic(res, 200, Buffer.from(page.html), TYPES['.html'], { ...pageHeaders(page), 'Cache-Control': 'no-store', Vary: 'Cookie' });
     }
@@ -692,7 +783,7 @@ export async function startHost(configPath, port) {
         const access = await gateway.pageSession(req.headers.cookie, mounted, session);
         if (!access)
             return redirect(res, `/${variant}/${view.loginView ?? 'login'}`);
-        if (streaming() && req.method !== 'HEAD')
+        if (streaming(view) && req.method !== 'HEAD')
             return streamPage(req, res, viewId, variant, mounted, access);
         const filled = new Map();
         for (const [index, id] of mounted.entries()) {
@@ -708,10 +799,10 @@ export async function startHost(configPath, port) {
             ...(access.setCookie ? { 'Set-Cookie': access.setCookie } : {}),
         });
     }
-    /** Early send (Sprint 8): on by default; AEGIS_STREAM=0|1 overrides the config. */
-    const streaming = () => {
+    /** Early send (Sprint 8). Sprint 9: per view, off by default; AEGIS_STREAM=0|1 overrides (measurements). */
+    const streaming = (view) => {
         const env = process.env['AEGIS_STREAM'];
-        return env === undefined ? config.stream !== false : env === '1';
+        return env === undefined ? (view.stream ?? config.stream ?? false) : env === '1';
     };
     const shapes = new Map();
     const shapeOf = (viewId, variant, mounted) => {
@@ -776,11 +867,40 @@ export async function startHost(configPath, port) {
     }
     await new Promise((done) => server.listen(port, done));
     const address = server.address();
+    jsonLogger('info', 'aegis.start', {
+        port: typeof address === 'object' && address ? address.port : port,
+        env: process.env['AEGIS_ENV'] ?? 'development',
+        sessions: bindings.sessionStore?.kind ?? 'bindings',
+        rateLimiter: bindings.rateLimiter?.kind ?? 'memory',
+        nodes: Number(process.env['AEGIS_NODES'] ?? 1),
+        viewKeys: viewKeys.map((k) => k.kid).join(','),
+    });
+    /** Stops accepting, lets requests in flight finish (up to graceMs), then closes the rest. */
+    const stop = (graceMs) => new Promise((done) => {
+        const force = setTimeout(() => server.closeAllConnections(), graceMs);
+        force.unref();
+        server.close(() => {
+            clearTimeout(force);
+            void Promise.resolve(bindings.sessionStore?.close?.()).finally(() => done());
+        });
+        // Keep-alive connections with no request in flight are closed now; busy ones after their answer.
+        server.closeIdleConnections();
+    });
     return {
         close: () => new Promise((done) => {
             server.closeAllConnections();
             server.close(() => done());
         }),
+        async shutdown(graceMs = Number(process.env['AEGIS_SHUTDOWN_GRACE_MS'] ?? 10_000), delayMs = Number(process.env['AEGIS_SHUTDOWN_DELAY_MS'] ?? 0)) {
+            draining = true;
+            jsonLogger('info', 'aegis.shutdown', { graceMs, delayMs });
+            // Sprint 9 (H-RESTART): keep serving for `delayMs` with /healthz at 503 (and every answer with
+            // Connection: close), so the balancer's health check takes this node out BEFORE it stops
+            // accepting: a rolling deploy fails no request.
+            if (delayMs > 0)
+                await new Promise((d) => setTimeout(d, delayMs));
+            await stop(graceMs);
+        },
         port: typeof address === 'object' && address ? address.port : port,
     };
 }

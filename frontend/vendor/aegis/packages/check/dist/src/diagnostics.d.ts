@@ -74,6 +74,7 @@ export declare const CODES: {
     readonly 'AEGIS-E047': readonly ["options-over-limit", "error"];
     readonly 'AEGIS-E048': readonly ["page-size-over-limit", "error"];
     readonly 'AEGIS-E049': readonly ["missing-translation", "error"];
+    readonly 'AEGIS-E050': readonly ["layout-too-deep", "error"];
     readonly 'AEGIS-W001': readonly ["canvas-missing-slot", "warning"];
     readonly 'AEGIS-W002': readonly ["not-verifiable-statically", "warning"];
     readonly 'AEGIS-W003': readonly ["critical-css-over-limit", "warning"];

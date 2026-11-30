@@ -34,6 +34,49 @@ export const viewRef = (view) => Object.freeze({ view });
 const CHANGES = Symbol('aegis.changes');
 const REJECTION = Symbol('aegis.rejection');
 const SNAPSHOT = Symbol('aegis.snapshot');
+/**
+ * The operations that turn the list `before` (keys, in order, as the page showed them at `seen`)
+ * into `now` (Sprint 9, ADR-043). Applied in order by the browser's collection module, they give
+ * exactly `now`: removals first, then each item of `now` in order is placed after its predecessor
+ * (inserted if new, moved if it was elsewhere, replaced if its version is above `seen`).
+ */
+export function keyedDelta(before, now, seen) {
+    const keys = new Set();
+    for (const item of now) {
+        if (keys.has(item.key))
+            throw new Error(`keyedDelta: duplicate key ${item.key}`);
+        keys.add(item.key);
+    }
+    const ops = [];
+    const order = [];
+    for (const key of before) {
+        if (keys.has(key))
+            order.push(key);
+        else
+            ops.push({ op: 'remove', key });
+    }
+    const had = new Set(order);
+    // `order` is what the page holds after the removals; walk `now` and fix each position in turn.
+    let at = 0;
+    now.forEach((item, i) => {
+        const after = i === 0 ? '' : now[i - 1].key;
+        if (!had.has(item.key)) {
+            ops.push({ op: 'insert', key: item.key, fields: item.fields, after });
+            order.splice(at, 0, item.key);
+        }
+        else {
+            if (order[at] !== item.key) {
+                ops.push({ op: 'move', key: item.key, after });
+                order.splice(order.indexOf(item.key), 1);
+                order.splice(at, 0, item.key);
+            }
+            if (item.version > seen)
+                ops.push({ op: 'item', key: item.key, fields: item.fields });
+        }
+        at += 1;
+    });
+    return ops;
+}
 export function defineEvent(ref, handler, options = {}) {
     return Object.freeze({
         kind: 'event',
@@ -55,6 +98,16 @@ function changes(list) {
         insert: (path, key, fields, after) => changes([...list, { kind: 'insert', path, key, fields: fields, after }]),
         remove: (path, key) => changes([...list, { kind: 'remove', path, key }]),
         move: (path, key, after) => changes([...list, { kind: 'move', path, key, after }]),
+        sync: (path, before, now, seen) => changes([
+            ...list,
+            ...keyedDelta(before, now, seen).map((o) => o.op === 'remove'
+                ? { kind: 'remove', path, key: o.key }
+                : o.op === 'move'
+                    ? { kind: 'move', path, key: o.key, after: o.after }
+                    : o.op === 'insert'
+                        ? { kind: 'insert', path, key: o.key, fields: o.fields, after: o.after }
+                        : { kind: 'item', path, key: o.key, fields: o.fields }),
+        ]),
         success: (message, ...args) => changes([...list, { kind: 'success', message, args: args }]),
         navigate: (view) => changes([...list, { kind: 'navigate', view }]),
         version: (version) => changes([...list, { kind: 'version', version }]),

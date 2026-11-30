@@ -1,14 +1,23 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, request } from 'node:http';
 import { startHost } from '@aegis/gateway';
+import { sessionStore } from './bindings.mjs';
 
 const publicPort = Number(process.env.PORT ?? 3000);
 const internalPort = Number(process.env.AEGIS_INTERNAL_PORT ?? 3001);
 if (!process.env.AEGIS_VIEW_KEYS) {
+  if (process.env.AEGIS_ENV === 'production')
+    throw new Error('AEGIS_VIEW_KEYS must be provisioned from a stable production secret');
   process.env.AEGIS_VIEW_KEYS = `local:${randomBytes(32).toString('base64')}`;
 }
 
 const aegis = await startHost('aegis.config.json', internalPort);
+const purgeTimer = setInterval(() => {
+  void sessionStore.purgeExpired().catch(() => {
+    process.stderr.write('SIDEC session purge unavailable; retrying at the next interval\n');
+  });
+}, 60 * 60 * 1000);
+purgeTimer.unref();
 const proxy = createServer((incoming, outgoing) => {
   const path = incoming.url ?? '/';
   if (path === '/login' || path.startsWith('/login?')) {
@@ -42,8 +51,9 @@ proxy.listen(publicPort, '0.0.0.0', () => {
 });
 
 async function shutdown() {
-  proxy.close();
-  await aegis.close();
+  clearInterval(purgeTimer);
+  await aegis.shutdown();
+  await new Promise((resolve) => proxy.close(resolve));
 }
 
 process.once('SIGINT', () => void shutdown());

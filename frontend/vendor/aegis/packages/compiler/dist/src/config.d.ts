@@ -39,6 +39,12 @@ export interface ViewRouteConfig {
      * compiled template; the server answers with the zones whose version is newer than the page's.
      */
     pollMs?: number;
+    /**
+     * Sprint 9 (Gate 2, ADR-041): early send for this view's page. OFF by default. On: the headers
+     * and the head leave before the data is read, and a failure after that ends the page with the
+     * view's generic error state (status 200, logged). Off: a failure answers 500.
+     */
+    stream?: boolean;
 }
 /** A page that mounts several views side by side, each in its own context. */
 export interface CompositePageConfig extends ViewRouteConfig {

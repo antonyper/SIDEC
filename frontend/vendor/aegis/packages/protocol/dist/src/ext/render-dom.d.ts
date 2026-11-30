@@ -25,5 +25,7 @@ export interface DomLayout {
     root: DomNode;
 }
 export declare const RENDER_DOM_KEY = "render.dom@1";
+/** Elements nested in a layout (Sprint 9, ADR-044: 8 → 16; a real page nests about 9). */
+export declare const MAX_DOM_DEPTH = 16;
 export declare const renderDom: ExtensionGrammar<DomLayout>;
 //# sourceMappingURL=render-dom.d.ts.map

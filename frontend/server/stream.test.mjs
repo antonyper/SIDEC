@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { hashSessionId, newSessionId } from '@aegis/gateway';
+import { startHost } from '@aegis/gateway';
+
+test('all streamed data views end in a generic error state after a failure', async () => {
+  process.env.AEGIS_ENV = 'production';
+  process.env.AEGIS_VIEW_KEYS = `test:${Buffer.alloc(32, 7).toString('base64')}`;
+  process.env.AEGIS_SESSION_DELEGATE_SECRET = 'test-secret-with-at-least-thirty-two-characters';
+  process.env.AEGIS_SESSION_DELEGATE_URL = 'http://sidec-test.invalid/aegis/v1/sessions';
+  process.env.SIDEC_AEGIS_BACKEND_URL = 'http://sidec-test.invalid';
+  const sessionId = newSessionId();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (String(url).endsWith('/sessions/validate')) {
+      assert.equal(JSON.parse(options.body).key, hashSessionId(sessionId));
+      return Response.json({ principal: { userId: '1', roles: ['admin'], displayName: 'Test' },
+        createdAt: Date.now() - 1000, expiresAt: Date.now() + 60_000, accessToken: 'server-only-token' });
+    }
+    throw new Error('Simulated backend failure');
+  };
+  let host;
+  try {
+    host = await startHost('aegis.config.json', 0);
+    const healthy = await originalFetch(`http://127.0.0.1:${host.port}/healthz`);
+    assert.equal(healthy.status, 200);
+    for (const view of ['agencies', 'agency-detail', 'collection-detail']) {
+      const response = await originalFetch(`http://127.0.0.1:${host.port}/dom/${view}`, {
+        headers: { Cookie: `__Host-aegis_session=${sessionId}` },
+      });
+      assert.equal(response.status, 200, view);
+      const html = await response.text();
+      assert.match(html, /<p role="alert"/, view);
+      assert.doesNotMatch(html, /Simulated backend failure|server-only-token/, view);
+    }
+  } finally {
+    if (host) await host.close();
+    globalThis.fetch = originalFetch;
+  }
+});

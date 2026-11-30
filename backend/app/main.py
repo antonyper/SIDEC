@@ -8,6 +8,7 @@ from sqlalchemy import text
 
 from app.api.v1.agencia_router import router as agencia_router
 from app.api.v1.aegis_router import router as aegis_router
+from app.api.v1.aegis_sessions import router as aegis_sessions_router
 from app.core.config import settings
 from app.core.exception_handler import register_exception_handlers
 from app.api.v1.producto_router import router as producto_router
@@ -111,3 +112,4 @@ app.include_router(cobranza_router)
 app.include_router(inventario_router)
 app.include_router(reporte_router)
 app.include_router(aegis_router)
+app.include_router(aegis_sessions_router)

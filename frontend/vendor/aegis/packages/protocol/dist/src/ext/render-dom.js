@@ -3,7 +3,9 @@ import { array, fail, isRecord, object, oneOf, opt, pattern, req, run } from '..
 export const RENDER_DOM_KEY = 'render.dom@1';
 const CLASS_LIST = /^[a-z][a-z0-9_-]{0,47}( [a-z][a-z0-9_-]{0,47}){0,7}$/;
 const classList = pattern(CLASS_LIST, 'class tokens ([a-z][a-z0-9_-]*, at most 8, space-separated)');
-const MAX_DEPTH = 8;
+/** Elements nested in a layout (Sprint 9, ADR-044: 8 → 16; a real page nests about 9). */
+export const MAX_DOM_DEPTH = 16;
+const MAX_DEPTH = MAX_DOM_DEPTH;
 const child = (depth) => (value, path, errors) => {
     if (isRecord(value) && Object.hasOwn(value, 'zone')) {
         object({

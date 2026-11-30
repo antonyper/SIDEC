@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 process.env.SIDEC_AEGIS_BACKEND_URL = 'http://sidec-test.invalid';
-const { startSession, views } = await import('./bindings.mjs');
+process.env.AEGIS_SESSION_DELEGATE_SECRET = 'test-secret-with-at-least-thirty-two-characters';
+const { createSession, views } = await import('./bindings.mjs');
 const guide = views.find((view) => view.viewId === 'guide-form');
 
 test('guide draft rejects unavailable references, invalid values, and stale versions without losing the form', async () => {
-  const { session } = startSession();
+  const session = createSession();
   session.userId = 1;
   session.roles = ['admin'];
   session.accessToken = 'test-token';
