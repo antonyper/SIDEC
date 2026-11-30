@@ -7,6 +7,7 @@ const backendUrl = process.env.SIDEC_AEGIS_BACKEND_URL ?? 'http://sidec-backend:
 const currency = new Intl.NumberFormat(process.env.SIDEC_LOCALE ?? 'es-PE', {
   style: 'currency', currency: process.env.SIDEC_CURRENCY ?? 'PEN',
 });
+const number = new Intl.NumberFormat(process.env.SIDEC_LOCALE ?? 'es-PE');
 
 function createSession(userId = null, role = null, accessToken = null) {
   const session = {
@@ -14,6 +15,7 @@ function createSession(userId = null, role = null, accessToken = null) {
     csrfToken: randomBytes(32).toString('base64url'),
     expiresAt: Date.now() + sessionLifetimeMs, selectedAgency: null,
     selectedCollection: null, query: '', page: 1,
+    collectionQuery: '', collectionStatus: 'ALL', collectionSort: 'recent', collectionPage: 1,
   };
   sessions.set(session.id, session);
   return session;
@@ -64,7 +66,25 @@ function money(cents) {
   return currency.format(cents / 100);
 }
 
-function zones(viewId, state) {
+function zones(viewId, state, session = null) {
+  if (viewId === 'dashboard') return {
+    agencies: { text: number.format(state['dashboard.agencies']) },
+    guides: { text: number.format(state['dashboard.guides']) },
+    collections: { text: number.format(state['dashboard.collections']) },
+    pending: { text: number.format(state['dashboard.pending']) },
+    outstanding: { text: money(state['dashboard.outstanding']) },
+  };
+  if (viewId === 'collections') return {
+    items: { items: state['collections.items'].map((item) => ({ key: item.id,
+      text: `${item.guide} · ${item.agency} · ${item.status} · ${money(item.pending)} outstanding` })) },
+    total: { text: number.format(state['collections.total']) },
+    page: { text: String(state['collections.page']) },
+    'pending-total': { text: money(state['collections.pendingTotal']) },
+    status: { items: state['collections.statuses'].map((item) => ({ key: item.key.toLowerCase(), text: item.label })),
+      value: session?.collectionStatus.toLowerCase() ?? 'all' },
+    sort: { items: state['collections.sorts'].map((item) => ({ key: item.key, text: item.label })),
+      value: session?.collectionSort ?? 'recent' },
+  };
   if (viewId === 'agencies') return {
     items: { items: state['agencies.items'].map((item) => ({ key: item.id, text: item.label })) },
     total: { text: String(state['agencies.total']) },
@@ -88,15 +108,21 @@ async function readView(viewId, session) {
     params.set('query', session.query);
     params.set('page', String(session.page));
     params.set('size', String(pageSize));
+  } else if (viewId === 'collections') {
+    params.set('query', session.collectionQuery);
+    params.set('status', session.collectionStatus);
+    params.set('sort', session.collectionSort);
+    params.set('page', String(session.collectionPage));
+    params.set('size', String(pageSize));
   } else if (viewId === 'agency-detail') {
     if (!session.selectedAgency) throw new Error('No agency selected');
     params.set('agency_id', String(session.selectedAgency));
-  } else {
+  } else if (viewId === 'collection-detail') {
     if (!session.selectedCollection) throw new Error('No collection selected');
     params.set('collection_id', String(session.selectedCollection));
   }
   const result = await api(`views/${viewId}?${params}`, undefined, session.accessToken);
-  return { stateVersion: version(result.stateVersion), zones: zones(viewId, result.state) };
+  return { stateVersion: version(result.stateVersion), zones: zones(viewId, result.state, session) };
 }
 
 function error(code, message, recovery = 'none') {
@@ -112,6 +138,19 @@ function changed(previousVersion, current, message) {
       ...(message ? [{ op: 'set', zoneId: 'result', state: { status: 'success', text: message } }] : []),
     ],
   };
+}
+
+function navigation(session, event) {
+  const target = { 'nav.dashboard': 'dashboard', 'nav.agencies': 'agencies',
+    'nav.collections': 'collections', 'session.logout': 'login' }[event.event];
+  if (!target) return null;
+  const logout = event.event === 'session.logout';
+  if (logout) sessions.delete(session.id);
+  return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+    replayed: false, ops: [{ op: 'set', zoneId: 'result', state: { status: 'idle' } }],
+    navigate: target, ...(logout ? { setCookies: [
+      'sidec_aegis=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict',
+    ] } : {}) };
 }
 
 const login = {
@@ -130,10 +169,20 @@ const login = {
       sessions.delete(session.id);
       return { ok: true, fromVersion: event.stateVersion, stateVersion: 1, replayed: false,
         ops: [{ op: 'set', zoneId: 'result', state: { status: 'idle' } }],
-        navigate: 'agencies', setCookies: [cookie(rotated)] };
+        navigate: 'dashboard', setCookies: [cookie(rotated)] };
     } catch {
       return error('VALIDATION', 'Sign in failed. Check your credentials.');
     }
+  },
+};
+
+const dashboard = {
+  viewId: 'dashboard',
+  load(session) { return readView('dashboard', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    return navigation(current, event) ?? error('VALIDATION', 'Action unavailable.');
   },
 };
 
@@ -143,6 +192,8 @@ const agencies = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    const route = navigation(current, event);
+    if (route) return route;
     if (event.event === 'agency.select') {
       const selectedId = Number(event.param);
       if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid agency.');
@@ -173,12 +224,59 @@ const agencies = {
   },
 };
 
+const collections = {
+  viewId: 'collections',
+  load(session) { return readView('collections', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    const route = navigation(current, event);
+    if (route) return route;
+    if (event.event === 'collection.open') {
+      const selectedId = Number(event.param);
+      if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid collection.');
+      const result = await api('events/collection.open', {
+        eventId: event.eventId, view: 'collections', stateVersion: String(event.stateVersion),
+        inputs: {}, param: selectedId,
+      }, current.accessToken);
+      if (result.code) return error('FORBIDDEN', result.message);
+      current.selectedCollection = result.selectedId;
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [{ op: 'set', zoneId: 'result', state: { status: 'idle' } }], navigate: 'collection-detail' };
+    }
+    if (event.event === 'collections.search') {
+      const { query, status, sort } = event.payload;
+      if (typeof query !== 'string' || query.length > 80 ||
+          !['all', 'pendiente', 'cobrado', 'anulada'].includes(status) ||
+          !['recent', 'oldest', 'pending-high', 'pending-low'].includes(sort)) {
+        return error('VALIDATION', 'Invalid collection filters.');
+      }
+      current.collectionQuery = query;
+      current.collectionStatus = status.toUpperCase();
+      current.collectionSort = sort;
+      current.collectionPage = 1;
+    } else if (event.event === 'collections.next') {
+      current.collectionPage += 1;
+    } else if (event.event === 'collections.previous') {
+      current.collectionPage = Math.max(1, current.collectionPage - 1);
+    } else return error('VALIDATION', 'Action unavailable.');
+    const updated = await readView('collections', current);
+    if (event.event === 'collections.next' && !updated.zones.items.items.length) {
+      current.collectionPage -= 1;
+      return error('VALIDATION', 'No more collections.');
+    }
+    return changed(event.stateVersion, updated);
+  },
+};
+
 const agencyDetail = {
   viewId: 'agency-detail',
   load(session) { return readView('agency-detail', storedSession(session.id)); },
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    const route = navigation(current, event);
+    if (route) return route;
     if (event.event !== 'collection.select') return error('VALIDATION', 'Action unavailable.');
     const selectedId = Number(event.param);
     if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid collection.');
@@ -199,6 +297,8 @@ const collectionDetail = {
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    const route = navigation(current, event);
+    if (route) return route;
     if (event.event !== 'collection.mark-collected' || !current.selectedCollection) return error('VALIDATION', 'Action unavailable.');
     const result = await api('events/collection.mark-collected', {
       eventId: event.eventId, view: 'collection-detail', stateVersion: String(event.stateVersion),
@@ -223,4 +323,4 @@ const collectionDetail = {
   },
 };
 
-export const views = [login, agencies, agencyDetail, collectionDetail];
+export const views = [login, dashboard, agencies, collections, agencyDetail, collectionDetail];

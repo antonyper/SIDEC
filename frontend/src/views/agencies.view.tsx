@@ -1,9 +1,22 @@
 import { Action, Collection, Field, Row, Stack, Status, Text, View } from '@aegis/ui';
 
 export default function Agencies() {
-  return <View title="Agencies" dataClass="internal" className="page">
-    <Stack as="section" className="card">
-      <Text id="title" as="h1">Agencies</Text>
+  return <View title="Agencies" dataClass="internal" as="div" className="workspace">
+    <Stack as="header" className="workspace-header">
+      <Row className="workspace-brand"><Text id="brand-mark" as="span" className="workspace-mark">SD</Text><Text id="brand-name" as="span">SIDEC</Text></Row>
+      <Stack className="workspace-menu"><Text id="menu-label" as="p" className="menu-label">Pilot navigation</Text>
+        <Row className="workspace-links">
+          <Action id="nav-home" event="nav.dashboard" status="result" className="nav-action">Overview</Action>
+          <Action id="nav-agencies" event="nav.agencies" status="result" className="nav-action nav-active">Agencies</Action>
+          <Action id="nav-collections" event="nav.collections" status="result" className="nav-action">Collections</Action>
+          <Action id="nav-logout" event="session.logout" status="result" className="nav-action nav-logout">Sign out</Action>
+        </Row>
+      </Stack>
+    </Stack>
+    <Stack as="main" className="workspace-main">
+      <Text id="title" as="h1" className="workspace-title">Agencies</Text>
+      <Text id="intro" as="p" className="workspace-intro">Search the agencies visible to your account.</Text>
+      <Stack as="section" className="workspace-panel">
       <Stack as="form" className="form">
         <Field name="query" label="Search by name or code" maxLength={80} />
         <Action id="search" event="agencies.search" status="result" className="button">Search</Action>
@@ -17,6 +30,7 @@ export default function Agencies() {
         <Action id="next" event="agencies.next" status="result" className="button">Next page</Action>
       </Row>
       <Status id="result" className="status" />
+      </Stack>
     </Stack>
   </View>;
 }

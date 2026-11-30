@@ -8,7 +8,9 @@ This is the deployed SIDEC frontend. It serves Aegis on port 3000; there is no N
 |---|---|
 | `/login` | Redirects to `/dom/login`; the existing Bifrost probes still work. |
 | `/dom/login` | Staff sign-in. The backend returns a JWT held only in the host's server-side session. |
+| `/dom/dashboard` | First page after sign-in. Server-calculated agency, guide, collection, and outstanding-balance totals within the user's agency scope. Pilot navigation and sign-out. |
 | `/dom/agencies` | Agency list, search, and paging. |
+| `/dom/collections` | Global collection list with search, status, sort, paging, and outstanding total. |
 | `/dom/agency-detail` | Agency details and collections for the selected agency. |
 | `/dom/collection-detail` | Collection details and paying the remaining balance. |
 | `/api/*` | In Bifrost, Envoy sends this directly to FastAPI. The frontend also proxies it for the local Caddy setup. |
@@ -19,15 +21,15 @@ The existing FastAPI endpoints and PostgreSQL records remain available. Other fo
 
 | Area | Work still needed |
 |---|---|
-| Access | Logout, durable shared sessions, operator agency assignments, and host restart recovery. Current sessions live in one process. |
+| Access | Durable shared sessions, operator agency assignments, and host restart recovery. Current sessions live in one process; sign-out is available. |
 | Agencies | Create, edit, status changes, delete, status filtering, and shareable detail URLs. |
-| Collections | The backend now prepares a scoped, paged global list with search, status, sort, and outstanding totals at `/aegis/v1/views/collections`. The Aegis screen, partial payments, and payment history remain pending. The current data model stores aggregate paid and pending amounts, not payment events. |
+| Collections | The Aegis global list now uses the scoped, paged backend view. Partial payments and payment history remain pending. The current data model stores aggregate paid and pending amounts, not payment events. |
 | Products | List, create, edit, status changes, and delete. |
 | Guides | List, create, detail, edit, and state actions with the existing detail reconciliation rules. |
 | Liquidations | List, create, per-agency flow, detail, and annulment with the existing stock effects. |
 | Inventory | Stock list, movement history, and admin-only manual movements. |
 | Users | Admin-only user management and operator agency assignments. |
-| Reports and PDFs | Report index, dashboard, report variants, and server-generated PDF downloads. |
+| Reports and PDFs | Report index, detailed collection dashboard, report variants, and server-generated PDF downloads. The new overview only shows current operational totals. |
 
 Do not implement calculations or authorization only in the browser. Reuse SIDEC's backend services and preserve their business rules. The Aegis pilot backend migration is additive: it adds resource-version columns, agency access and event-claim tables, and update triggers. It does not drop SIDEC business tables or reset the database volume.
 
