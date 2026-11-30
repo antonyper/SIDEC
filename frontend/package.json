@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "lint": "tsc -p tsconfig.json && node --check server/bindings.mjs && node --check server/start.mjs",
-    "test": "node --test server/bindings.test.mjs",
+    "test": "node --test server/*.test.mjs",
     "build": "aegis build && aegis-host aegis.config.json --check && aegis check",
     "start": "node server/start.mjs"
   },

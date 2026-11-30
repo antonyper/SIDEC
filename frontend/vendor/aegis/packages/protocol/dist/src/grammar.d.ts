@@ -30,8 +30,13 @@ export declare const LIMITS: {
     readonly maxRowSlots: 16;
     readonly maxEnumValues: 8;
     readonly maxExtensions: 8;
-    /** Nesting depth of an extension payload (objects and arrays). */
-    readonly maxExtensionDepth: 12;
+    /**
+     * Nesting depth of an extension payload (objects and arrays). Sprint 9 (Gate 2, ADR-044): 12 → 40.
+     * A DOM layout costs two levels per element (the node and its children list), so 12 allowed about
+     * five nested elements and normal layouts (a table in a panel in a grid) reached it; the layout's
+     * own limit (render.dom@1: 16 elements) is now the one that binds, with its own message.
+     */
+    readonly maxExtensionDepth: 40;
     /** Entries per object or array inside an extension payload. */
     readonly maxExtensionEntries: 256;
 };

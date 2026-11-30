@@ -32,16 +32,27 @@ export interface RateLimitOptions {
     /** Tokens added per second. */
     refillPerSecond: number;
 }
-/** In-memory token buckets, one per key (session or client address). One process. */
-export declare function createRateLimiter({ capacity, refillPerSecond }: RateLimitOptions): {
-    /** Takes one token; when empty, says how long until the next one. */
-    take(key: string, now?: number): {
-        ok: true;
-    } | {
-        ok: false;
-        retryAfterMs: number;
-    };
+export type RateLimitResult = {
+    ok: true;
+} | {
+    ok: false;
+    retryAfterMs: number;
 };
+/**
+ * Sprint 9 (ADR-040): the rate-limit contract. `shared` is true when every node takes from the same
+ * buckets (the limit is global, not per node); @aegis/postgres has one. Keys never carry a secret
+ * (the gateway passes a hash of the session).
+ */
+export interface RateLimiter {
+    readonly kind: string;
+    readonly shared: boolean;
+    take(key: string, now?: number): RateLimitResult | Promise<RateLimitResult>;
+}
+export interface MemoryRateLimiter extends RateLimiter {
+    take(key: string, now?: number): RateLimitResult;
+}
+/** In-memory token buckets, one per key (session or client address). One process. */
+export declare function createRateLimiter({ capacity, refillPerSecond }: RateLimitOptions): MemoryRateLimiter;
 export type LogFields = Record<string, string | number | boolean | null | undefined>;
 export type Logger = (level: 'info' | 'warn' | 'error', message: string, fields: LogFields) => void;
 /** One JSON line per entry on stdout/stderr. */

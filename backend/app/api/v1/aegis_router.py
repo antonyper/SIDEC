@@ -31,8 +31,9 @@ class SessionTokenRequest(BaseModel):
 
 
 def require_gateway_credential(credential: str | None) -> None:
-    if not settings.AEGIS_SERVICE_CREDENTIAL or not credential or not secrets.compare_digest(
-        credential, settings.AEGIS_SERVICE_CREDENTIAL
+    expected = settings.AEGIS_SERVICE_CREDENTIAL or settings.AEGIS_SESSION_DELEGATE_SECRET
+    if not expected or not credential or not secrets.compare_digest(
+        credential, expected
     ):
         raise HTTPException(status_code=403, detail="Unavailable")
 
@@ -51,7 +52,8 @@ def current_user(db, authorization: str | None) -> Usuario:
 
 
 @router.post("/session/login")
-def login(data: LoginRequest):
+def login(data: LoginRequest, x_aegis_service: str | None = Header(default=None)):
+    require_gateway_credential(x_aegis_service)
     with SessionLocal() as db:
         response = UsuarioService(UsuarioRepository(db)).login(data)
         return {"userId": response.usuario.id, "role": response.usuario.rol,

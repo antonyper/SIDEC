@@ -1,5 +1,5 @@
 /** Protocol version spoken by this package (semver, separate from runtime and manifest). */
-export declare const PROTOCOL_VERSION = "0.7.1";
+export declare const PROTOCOL_VERSION = "0.8.0";
 export type DataClass = 'public' | 'internal' | 'confidential' | 'restricted';
 export type ZoneKind = 'text' | 'money' | 'input' | 'action' | 'status' | 'link' | 'collection' | 'number';
 export type FieldType = 'text' | 'money' | 'rows';

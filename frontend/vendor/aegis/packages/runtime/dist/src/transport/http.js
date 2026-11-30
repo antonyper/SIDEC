@@ -74,17 +74,21 @@ export function createHttpTransport(gateway, options = {}) {
         },
         // VSA 0.6: the compact request (event and field indices from the manifest); the answer is
         // decoded against the same manifest (addresses, message templates) and validated.
+        // 0.8 (Sprint 9, ADR-042): the page's context (view token, CSRF) in headers, which HTTP/2
+        // compresses after the first request; the body carries only what changes.
         async sendEvent(manifest, event, csrfToken, signal) {
             const { text, status } = await request(`${base}/event`, {
                 method: 'POST',
                 signal,
-                headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) },
+                // No CSRF token yet (never after mount): an empty header, refused by the gateway like none.
+                headers: { 'Content-Type': 'application/json', 'X-Aegis-View': event.viewToken, 'X-CSRF-Token': csrfToken ?? '' },
                 body: encodeEventRequest(manifest, event),
             }, 
             // A body cut off mid-way (or by the timeout) is a network error too.
             async (response) => ({ text: await response.text(), status: response.status }));
             const parsed = parseJson(text);
-            const view = { viewId: manifest.viewId, zones: new Set(manifest.zones.map((z) => z.zoneId)), ...(manifest.addresses ? { addresses: manifest.addresses } : {}), ...(manifest.texts ? { texts: manifest.texts } : {}) };
+            // An absent table is `undefined` either way (the decoder tests each one before reading it).
+            const view = { viewId: manifest.viewId, zones: new Set(manifest.zones.map((z) => z.zoneId)), addresses: manifest.addresses, texts: manifest.texts };
             const answer = parsed.ok ? decodeEventAnswer(view, parsed.value, event.eventId) : parsed;
             // The modules and the gateway come from one deployment: an answer this runtime cannot read
             // is a protocol error (the gateway answers older runtimes in their own format, ADR-016).

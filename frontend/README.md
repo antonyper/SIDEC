@@ -9,7 +9,7 @@ The former Next.js UI is available for comparison at `https://sidecnext.tyc-iaso
 | Route | Current flow |
 |---|---|
 | `/login` | Redirects to `/dom/login`; the existing Bifrost probes still work. |
-| `/dom/login` | Staff sign-in. The backend returns a JWT held only in the host's server-side session. |
+| `/dom/login` | Staff sign-in. FastAPI keeps the JWT in its delegated session store; Aegis sends only an opaque `__Host-` cookie to the browser. |
 | `/dom/dashboard` after sign-in | A brief warehouse shutter transition runs automatically over the dashboard after a fresh sign-in. Reduced-motion users see the dashboard immediately. |
 | `/dom/dashboard` | First page after sign-in. Server-calculated agency, guide, collection, and outstanding-balance totals within the user's agency scope. Pilot navigation and sign-out. |
 | `/dom/agencies` | Agency list, search, and paging. |
@@ -30,7 +30,7 @@ The existing FastAPI endpoints and PostgreSQL records remain available. Other fo
 
 | Area | Work still needed |
 |---|---|
-| Access | Durable shared sessions, host restart recovery, stable view-signing key provisioning, and shareable detail URLs. |
+| Access | The Sprint 9 branch implements delegated sessions and stable view-key configuration. Production secrets still need provisioning before rollout. Shareable detail URLs remain pending. |
 | Agencies | Shareable detail URLs. |
 | Collections | Linked liquidation and shareable detail URL. Payment history is a separate new feature; the current model stores aggregate paid and pending amounts. |
 | Products | Shareable detail URLs. |
@@ -51,10 +51,11 @@ cd frontend
 npm ci
 npm run lint
 npm run build
+AEGIS_SESSION_DELEGATE_SECRET=<same-local-secret-as-backend> \
 SIDEC_AEGIS_BACKEND_URL=http://127.0.0.1:8000 PORT=3000 npm start
 ```
 
-Open `http://127.0.0.1:3000/login`. The backend must be running with its normal `SECRET_KEY`, database settings, and an applied Alembic head. The frontend generates a random Aegis view-signing key at startup when `AEGIS_VIEW_KEYS` is absent; that is suitable for the current single-replica deployment, but restart invalidates active sessions. A shared session store and stable key provisioning are pending before multiple replicas.
+Open `http://127.0.0.1:3000/login`. The backend must be running with its normal `SECRET_KEY`, database settings, the same `AEGIS_SESSION_DELEGATE_SECRET`, and an applied Alembic head. The frontend generates a random view-signing key only in local development. Production requires stable `AEGIS_VIEW_KEYS` from the secret store. The delegated session survives a host restart; selection and draft UI state still lives in one host process, so the staged production configuration keeps one replica.
 
 With the local host running, check the public route and gateway controls using `node scripts/security-smoke.mjs`. Set `SIDEC_TEST_URL` when the host runs on a different port. The check covers API rejection, the session cookie attributes, unauthenticated view denial, origin and CSRF rejection, and the event size limit. It does not replace a manual penetration test or a browser comparison.
 

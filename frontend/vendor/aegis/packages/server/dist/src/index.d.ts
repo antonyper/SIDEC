@@ -133,6 +133,15 @@ export interface Changes<V extends ViewSpec> {
     remove<P extends CollectionPath<V>>(path: P, key: string): Changes<V>;
     /** Sprint 7: moves one item right after the item `after` ("" = first). */
     move<P extends CollectionPath<V>>(path: P, key: string, after: string): Changes<V>;
+    /**
+     * Sprint 9 (versioned collections, tombstones; ADR-043): brings a collection the page showed at
+     * version `seen` (its keys in order, `before`) to what it is now (`now`: each item with its key,
+     * the version of its row and its fields). A key gone is removed (a deletion or an annulment); a
+     * key kept whose version is above `seen` is replaced whole (a correction by key); a new key is
+     * inserted where it goes; a kept key whose place changed is moved. Exact for every older version:
+     * the server computes `before` at `seen`; the browser computes nothing.
+     */
+    sync<P extends CollectionPath<V>>(path: P, before: readonly string[], now: readonly VersionedItem<ItemFields<V, P>>[], seen: number): Changes<V>;
     /** The message the action's status zone shows. Without one, the status zone is cleared. */
     success<K extends MessageKey<V>>(message: K, ...args: V['messages'][K]): Changes<V>;
     /** Ask the page to load another view next. */
@@ -145,6 +154,36 @@ export interface Changes<V extends ViewSpec> {
     version(version: number): Changes<V>;
     readonly [CHANGES]: Change[];
 }
+/** An item of a versioned collection: its key, the version of the row behind it, its fields. */
+export interface VersionedItem<F> {
+    key: string;
+    version: number;
+    fields: F;
+}
+export type KeyedOp<F> = {
+    op: 'remove';
+    key: string;
+} | {
+    op: 'item';
+    key: string;
+    fields: F;
+} | {
+    op: 'insert';
+    key: string;
+    fields: F;
+    after: string;
+} | {
+    op: 'move';
+    key: string;
+    after: string;
+};
+/**
+ * The operations that turn the list `before` (keys, in order, as the page showed them at `seen`)
+ * into `now` (Sprint 9, ADR-043). Applied in order by the browser's collection module, they give
+ * exactly `now`: removals first, then each item of `now` in order is placed after its predecessor
+ * (inserted if new, moved if it was elsewhere, replaced if its version is above `seen`).
+ */
+export declare function keyedDelta<F>(before: readonly string[], now: readonly VersionedItem<F>[], seen: number): KeyedOp<F>[];
 /** Business refusals a handler may return; the protocol's other codes are the framework's. */
 export type RejectCode = 'VALIDATION' | 'INSUFFICIENT_FUNDS' | 'FORBIDDEN' | 'NOT_FOUND';
 export interface Rejection {

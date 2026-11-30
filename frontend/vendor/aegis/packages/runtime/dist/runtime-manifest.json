@@ -2,12 +2,12 @@
   "protocol": "0.5.0",
   "modules": {
     "core": {
-      "file": "aegis-core.937b0d1d161b.js",
-      "sha256": "937b0d1d161b5c754b5f5fb72bee96fd4409bdb713c31ab4b9c05e97c16b1135",
-      "integrity": "sha256-k3sNHRYbXHVLX1+3K+6W/UQJvbcTwxq0ucBel8FrETU=",
-      "bytes": 23649,
-      "brotli": 8143,
-      "gzip": 8961,
+      "file": "aegis-core.d491d92d5570.js",
+      "sha256": "d491d92d5570e669fa6556202e43083d26972eff3e6c97374b726628c48398b3",
+      "integrity": "sha256-1JHZLVVw5mn6ZVYgLkMIPSaXLv8+bJc3S3JmKMSDmLM=",
+      "bytes": 23622,
+      "brotli": 8139,
+      "gzip": 8957,
       "provides": [
         {
           "name": "zone.text",
@@ -82,12 +82,12 @@
       ]
     },
     "canvas": {
-      "file": "aegis-canvas.7b07e9aa6321.js",
-      "sha256": "7b07e9aa6321feb151c0fe8a9a648ac4ed985d005197584c431fb36770d96045",
-      "integrity": "sha256-ewfpqmMh/rFRwP6KmmSKxO2YXQBRl1hMQx+zZ3DZYEU=",
+      "file": "aegis-canvas.68f270b896c7.js",
+      "sha256": "68f270b896c7f60ed469678f69801909484d8ddc264b50114209b70e51197718",
+      "integrity": "sha256-aPJwuJbH9g7UaWePaYAZCUhNjdwmS1ARQgm3DlEZdxg=",
       "bytes": 19155,
       "brotli": 6647,
-      "gzip": 7441,
+      "gzip": 7442,
       "provides": [
         {
           "name": "render.canvas",
@@ -191,8 +191,8 @@
     },
     {
       "name": "transport",
-      "bytes": 1963,
-      "brotli": 899
+      "bytes": 1948,
+      "brotli": 895
     },
     {
       "name": "renderer-dom (resume)",

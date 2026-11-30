@@ -3,6 +3,8 @@ import { type RuntimeLayout, type SurfaceContractView, type SurfaceStyle, type P
 import { type EventStore, type ScopeFn, type ServerViewAdapter, type ServerViewContract } from '@aegis/server';
 import { type SessionResolver, type SessionStarter, type ViewAdapter } from './gateway.js';
 import { type CompiledProjection } from './projector.js';
+import { type SessionStore } from './session-store.js';
+import { type RateLimiter } from './support.js';
 export interface HostConfig {
     /**
      * Server-side module exporting `resolveSession`, `startSession?`, hand-written `views`
@@ -52,10 +54,12 @@ export interface HostConfig {
         currency: string;
     };
     /**
-     * Sprint 8 (Step 2, ADR-033): early send of filled pages. Default true: once the session is
-     * validated, the host sends the headers, the head (critical CSS) and the compiled template up to
-     * its first slot BEFORE the data query, and completes the same document when the data arrives.
-     * AEGIS_STREAM=0|1 overrides it (measurements).
+     * Early send of filled pages (Sprint 8, ADR-033). Sprint 9 (Gate 2, ADR-041): OFF by default, and
+     * per view (`HostView.stream`); this is the app-wide default. When on, once the session is
+     * validated the host sends the headers and the head (critical CSS) BEFORE the data query and
+     * completes the same document when the data arrives; a failure after the first byte ends the
+     * page with the generic error state (status 200). When off, a failure answers 500.
+     * AEGIS_STREAM=0|1 overrides every view (measurements).
      */
     stream?: boolean;
 }
@@ -87,6 +91,8 @@ export interface HostView {
     contract?: string;
     /** Sprint 7: the variants that serve this view (default: all). Others answer 404. */
     variants?: string[];
+    /** Sprint 9: early send for this view's page (default: the app's `stream`, itself off). */
+    stream?: boolean;
 }
 /** A dynamic surface (ADR-017): the bindings produce it per request; aegis check gates it. */
 export interface HostSurface {
@@ -96,8 +102,16 @@ export interface HostSurface {
     style?: SurfaceStyle;
 }
 export interface Bindings {
-    resolveSession: SessionResolver;
+    /** Optional when `sessionStore` is given (the host then reads the `__Host-` cookie itself). */
+    resolveSession?: SessionResolver;
     startSession?: SessionStarter;
+    /**
+     * Sprint 9 (ADR-039): where sessions live (memory, @aegis/postgres, delegated to the app's
+     * backend). Gives the host logout (`endSession`) and the production checks.
+     */
+    sessionStore?: SessionStore;
+    /** Sprint 9 (ADR-040): the gateway's rate limiter; a shared one makes the limit global. */
+    rateLimiter?: RateLimiter;
     views?: ViewAdapter[];
     /** Dynamic surfaces (ADR-017): per request, untrusted JSON (e.g. from an agent). */
     surfaces?: Record<string, (session: {
@@ -228,9 +242,27 @@ export declare function loadViews(config: HostConfig, dir: string, app: BuiltApp
         manifest: StaticManifest;
     }) => ServerViewAdapter;
 }>;
-export declare function startHost(configPath: string, port: number): Promise<{
-    close: () => Promise<void>;
+/**
+ * Sprint 9 (H-PROD-CONFIG, ADR-040): a host that cannot run safely refuses to start. The message
+ * names what is wrong and never a value (no secret, no URL, no key).
+ */
+export declare class HostStartError extends Error {
+}
+/** Everything that keeps a host from starting in production, without any value in the text. */
+export declare function productionProblems(env: NodeJS.ProcessEnv, stores: {
+    sessions?: SessionStore;
+    rateLimiter?: RateLimiter;
+}): string[];
+export interface RunningHost {
     port: number;
-}>;
+    /** Stops at once (tests). */
+    close: () => Promise<void>;
+    /**
+     * Graceful stop: /healthz answers 503, no new connection is accepted, requests in flight finish
+     * (up to `graceMs`), then the remaining connections are closed.
+     */
+    shutdown: (graceMs?: number, delayMs?: number) => Promise<void>;
+}
+export declare function startHost(configPath: string, port: number): Promise<RunningHost>;
 export {};
 //# sourceMappingURL=host.d.ts.map

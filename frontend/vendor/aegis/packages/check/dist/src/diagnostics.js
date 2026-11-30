@@ -59,6 +59,8 @@ export const CODES = {
     'AEGIS-E047': ['options-over-limit', 'error'],
     'AEGIS-E048': ['page-size-over-limit', 'error'],
     'AEGIS-E049': ['missing-translation', 'error'],
+    // Sprint 9 (ADR-044): a layout nested deeper than render.dom@1 allows.
+    'AEGIS-E050': ['layout-too-deep', 'error'],
     'AEGIS-W001': ['canvas-missing-slot', 'warning'],
     'AEGIS-W002': ['not-verifiable-statically', 'warning'],
     // Sprint 8: a page whose first-paint CSS alone is above the inline limit (linked whole).

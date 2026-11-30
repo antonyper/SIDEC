@@ -16,6 +16,7 @@ import { diagnostic, sortDiagnostics } from './diagnostics.js';
 import { addHtml, emptyVocabulary, viewCss } from './css.js';
 import { loadModule, toPosix } from './load.js';
 import { bundleEvents, serverTypes } from './server-types.js';
+import { MAX_DOM_DEPTH } from '@aegis/protocol/ext/render-dom';
 /** Every leaf of a contract state tree: path → { type, key?, fields? }. */
 function statePaths(tree, prefix = '') {
     return Object.entries(tree).flatMap(([key, value]) => {
@@ -428,6 +429,10 @@ export async function buildProject(options) {
                 if (error.path.includes('render.canvas@1')) {
                     diagnostics.push(diagnostic('AEGIS-E023', canvasSlot ? locateInFile(root, canvasFile, `"${canvasSlot}"`) : { file: canvasFile, line: 1, column: 1 }, `Canvas layout: ${error.path.replace(/^\$\.extensions\.render\.canvas@1\.?/, '') || 'layout'} ${error.message}.`, 'Every slot names a zone of the view and fits the canvas; collection slots need a grid that fits maxItems.'));
                 }
+                else if (/layout deeper than/.test(error.message)) {
+                    // Sprint 9 (ADR-044): a layout nested too deep gets its own message, not a grammar path.
+                    diagnostics.push(diagnostic('AEGIS-E050', parts.viewAt, `The layout nests more than ${MAX_DOM_DEPTH} elements (at ${error.path.replace(/^\$\.extensions\.render\.dom@1\./, '')}).`, `Flatten wrappers that only carry a class (a <Stack> inside a <Stack>), or move a part into a helper with fewer levels. The limit is ${MAX_DOM_DEPTH} nested elements (render.dom@1).`));
+                }
                 else {
                     const at = (zone && parts.zoneAt.get(zone.zoneId)) ?? parts.viewAt;
                     const markup = /markup/.test(error.message);
@@ -543,6 +548,7 @@ export async function buildProject(options) {
             ...(route.public ? { public: true } : {}),
             ...(route.whenAuthenticated ? { whenAuthenticated: route.whenAuthenticated } : {}),
             ...(route.loginView ? { loginView: route.loginView } : {}),
+            ...(route.stream !== undefined ? { stream: route.stream === true } : {}),
             ...(styles.length ? { styles } : {}),
             ...(css ? { css } : {}),
             ...(pageStyles?.critical ? { criticalCss: pageStyles.critical } : {}),

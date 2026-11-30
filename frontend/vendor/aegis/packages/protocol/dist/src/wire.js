@@ -5,8 +5,11 @@
 // Messages travel as compiled templates: a text is either a plain string or [index, ...args],
 // where `index` points into manifest.texts. Bind paths and server names never travel.
 //
-// Request (client → POST /_aegis/event), a JSON array:
-//   [vsa, viewId, event, eventId, stateVersion, viewToken, inputs, param?]
+// Request (client → POST /_aegis/event), a JSON array (0.8, Sprint 9, ADR-042):
+//   [vsa, viewId, event, eventId, stateVersion, inputs, param?]
+//     The page's stable context travels in request headers, where HTTP/2's HPACK indexes it after
+//     the first request: `X-Aegis-View: <viewToken>` and `X-CSRF-Token: <csrf>`. The body carries
+//     only what changes per event. (0.7 had the view token at [5]; a 0.7 request is INCOMPATIBLE.)
 //     event   index into manifest.events
 //     inputs  the event's field values, in the order of manifest.events[event].fields; 0.7: a
 //             `rows` field is [[key, ...input values]…], bounded by its collection and row
@@ -83,8 +86,9 @@ export function readRequestHead(value) {
         const vsa = typeof value['vsa'] === 'string' && SEMVER.test(value['vsa']) ? value['vsa'] : null;
         return { ok: false, legacy: true, vsa, errors: [{ path: '$', message: 'not a 0.6 request (an object)' }] };
     }
-    if (!Array.isArray(value) || value.length < 7 || value.length > 8)
-        return bad('$', 'a request is [vsa, viewId, event, eventId, stateVersion, viewToken, inputs, param?]');
+    // 6..8: a 0.7 request (one element more) still reaches the version check and gets INCOMPATIBLE.
+    if (!Array.isArray(value) || value.length < 6 || value.length > 8)
+        return bad('$', 'a request is [vsa, viewId, event, eventId, stateVersion, inputs, param?]');
     const [vsa, viewId] = value;
     if (typeof vsa !== 'string' || !SEMVER.test(vsa))
         return bad('$[0]', 'must be a version x.y.z');
@@ -92,9 +96,15 @@ export function readRequestHead(value) {
         return bad('$[1]', 'must be a view id');
     return { ok: true, value: { vsa, viewId, body: value } };
 }
-/** Second step on the gateway: the event against the view's manifest (index, fields, param). */
-export function decodeEventRequest(head, manifest) {
-    const [, , event, eventId, stateVersion, viewToken, inputs, param] = head.body;
+/**
+ * Second step on the gateway: the event against the view's manifest (index, fields, param). 0.8:
+ * the view token comes from the `X-Aegis-View` request header (`viewToken`), never from the body
+ * or the URL.
+ */
+export function decodeEventRequest(head, manifest, viewToken) {
+    const [, , event, eventId, stateVersion, inputs, param] = head.body;
+    if (head.body.length > 7)
+        return bad('$', 'a request is [vsa, viewId, event, eventId, stateVersion, inputs, param?]');
     if (manifest.viewId !== head.viewId)
         return bad('$[1]', 'manifest of another view');
     if (!isInt(event, 0, LIMITS.maxEvents - 1))
@@ -107,34 +117,34 @@ export function decodeEventRequest(head, manifest) {
     if (!isInt(stateVersion))
         return bad('$[4]', 'must be a state version');
     if (typeof viewToken !== 'string' || !TOKEN.test(viewToken))
-        return bad('$[5]', 'must be a token');
+        return bad('X-Aegis-View', 'must be a token');
     if (!Array.isArray(inputs) || inputs.length !== decl.fields.length)
-        return bad('$[6]', `must hold the event's ${decl.fields.length} input(s)`);
+        return bad('$[5]', `must hold the event's ${decl.fields.length} input(s)`);
     const payload = {};
     for (const [i, field] of decl.fields.entries()) {
         const value = inputs[i];
         const zone = manifest.zones.find((z) => z.zoneId === field.name);
         if (field.type === 'rows') {
-            const rows = decodeRows(value, zone, `$[6][${i}]`);
+            const rows = decodeRows(value, zone, `$[5][${i}]`);
             if (!rows.ok)
                 return rows;
             payload[field.name] = rows.value;
             continue;
         }
         if (typeof value !== 'string')
-            return bad(`$[6][${i}]`, 'an input is a string');
+            return bad(`$[5][${i}]`, 'an input is a string');
         const max = Math.min(LIMITS.maxInputLength, zone?.input?.maxLength ?? LIMITS.maxInputLength);
         const problem = plainTextProblem(value, max);
         if (problem)
-            return bad(`$[6][${i}]`, problem);
+            return bad(`$[5][${i}]`, problem);
         payload[field.name] = value;
     }
     if (decl.param) {
         if (typeof param !== 'string' || !ITEM_KEY.test(param))
-            return bad('$[7]', 'must be an item key');
+            return bad('$[6]', 'must be an item key');
     }
-    else if (head.body.length === 8) {
-        return bad('$[7]', 'this event takes no parameter');
+    else if (head.body.length === 7) {
+        return bad('$[6]', 'this event takes no parameter');
     }
     return {
         ok: true,
@@ -176,14 +186,17 @@ function decodeRows(value, zone, path) {
     }
     return { ok: true, value: value };
 }
-/** Client side: the compact request for one event (index and field order from the manifest). */
+/**
+ * Client side: the compact request BODY for one event (index and field order from the manifest).
+ * 0.8: the view token is not in it; the transport sends it in `X-Aegis-View`.
+ */
 export function encodeEventRequest(manifest, request) {
     const index = manifest.events.findIndex((e) => e.event === request.event);
     const decl = manifest.events[index];
     if (!decl)
         throw new Error(`no event ${request.event}`);
     const inputs = decl.fields.map((f) => request.payload[f.name] ?? '');
-    const body = [PROTOCOL_VERSION, manifest.viewId, index, request.eventId, request.stateVersion, request.viewToken, inputs];
+    const body = [PROTOCOL_VERSION, manifest.viewId, index, request.eventId, request.stateVersion, inputs];
     if (decl.param && request.param !== undefined)
         body.push(request.param);
     return JSON.stringify(body);

@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 12
     AEGIS_SERVICE_CREDENTIAL: str = ""
+    AEGIS_SESSION_DELEGATE_SECRET: str = ""
 
     # Prefijo con el que el proxy publica la API (p. ej. "/api"). Solo afecta a
     # las URLs que genera FastAPI, como la de openapi.json que usa Swagger.
