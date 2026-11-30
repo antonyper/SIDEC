@@ -45,7 +45,7 @@ export default defineContract({
   },
   collections: {
     state: { collectionList: {
-      items: collection({ key: 'id', fields: { label: text() } }),
+      items: collection({ key: 'id', fields: { guide: text(), agency: text(), status: text(), pending: money() } }),
       total: text(), page: text(), pendingTotal: money(),
       statuses: options({ max: 4 }), sorts: options({ max: 4 }),
     } },
@@ -58,7 +58,7 @@ export default defineContract({
     },
   },
   ...Object.fromEntries(['guides', 'liquidations', 'inventory'].map((view) => [view, {
-    state: { catalog: { items: collection({ key: 'id', fields: { label: text() } }), total: text(), page: text() } },
+    state: { catalog: { items: collection({ key: 'id', fields: { code: text(), name: text(), detail: text(), status: text(), amount: text() } }), total: text(), page: text() } },
     events: { ...navigation,
       [`${view}.search`]: allow(staff, { effect: 'read' }),
       [`${view}.next`]: allow(staff, { effect: 'read' }),

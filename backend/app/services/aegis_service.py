@@ -103,13 +103,12 @@ class AegisService:
                     "product.status": str(row["estado"])}}
         if view in ("guides", "liquidations", "inventory"):
             rows = self.repository.catalog(view, query, page, size, user.id, is_admin)
-            items = []
-            for row in rows:
-                amount = (f" · {row['amount']} in stock" if view == "inventory" else
-                          f" · {row['amount']}" if view == "products" else "")
-                items.append({"id": str(row["id"]), "label":
-                              f"{row['code']} · {row['name']} · {row['status']}"
-                              f" · {row['detail'] or ''}{amount}"})
+            items = [{"id": str(row["id"]), "code": row["code"],
+                      "name": row["name"], "status": row["status"].replace("_", " ").title(),
+                      "detail": row["detail"] or "—",
+                      "amount": format(Decimal(row["amount"] or 0).normalize(), "f")
+                      if view == "inventory" else "—"}
+                     for row in rows]
             state = {"catalog.items": items, "catalog.total": rows[0]["total"] if rows else 0,
                      "catalog.page": page}
             version = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()

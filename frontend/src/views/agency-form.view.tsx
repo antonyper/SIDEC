@@ -4,7 +4,7 @@ export default function AgencyForm() {
   return <View title="Agency form" dataClass="internal" as="div" className="workspace">
     <Stack as="header" className="workspace-header">
       <Row className="workspace-brand"><Text id="brand-mark" as="span" className="workspace-mark">SD</Text><Text id="brand-name" as="span">SIDEC</Text></Row>
-      <Stack className="workspace-menu"><Text id="menu-label" as="p" className="menu-label">Navigation</Text>
+      <Stack className="workspace-menu">
         <Row className="workspace-links">
           <Action id="nav-home" event="nav.dashboard" status="result" className="nav-action">Overview</Action>
           <Action id="nav-agencies" event="nav.agencies" status="result" className="nav-action nav-active">Agencies</Action>

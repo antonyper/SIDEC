@@ -80,7 +80,7 @@ function zones(viewId, state, session = null) {
   };
   if (viewId === 'collections') return {
     items: { items: state['collections.items'].map((item) => ({ key: item.id,
-      text: `${item.guide} · ${item.agency} · ${item.status} · ${money(item.pending)} outstanding` })) },
+      text: [item.guide, item.agency, item.status, money(item.pending)] })) },
     total: { text: number.format(state['collections.total']) },
     page: { text: String(state['collections.page']) },
     'pending-total': { text: money(state['collections.pendingTotal']) },
@@ -108,7 +108,8 @@ function zones(viewId, state, session = null) {
       value: session?.productStatus.toLowerCase() ?? 'all' },
   };
   if (['guides', 'liquidations', 'inventory'].includes(viewId)) return {
-    items: { items: state['catalog.items'].map((item) => ({ key: item.id, text: item.label })) },
+    items: { items: state['catalog.items'].map((item) => ({ key: item.id,
+      text: [item.code, item.name, item.detail, item.status, item.amount] })) },
     total: { text: number.format(state['catalog.total']) },
     page: { text: String(state['catalog.page']) },
   };

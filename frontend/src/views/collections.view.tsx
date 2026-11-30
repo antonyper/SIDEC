@@ -4,7 +4,7 @@ export default function Collections() {
   return <View title="Collections" dataClass="internal" as="div" className="workspace">
     <Stack as="header" className="workspace-header">
       <Row className="workspace-brand"><Text id="brand-mark" as="span" className="workspace-mark">SD</Text><Text id="brand-name" as="span">SIDEC</Text></Row>
-      <Stack className="workspace-menu"><Text id="menu-label" as="p" className="menu-label">Pilot navigation</Text>
+      <Stack className="workspace-menu">
         <Row className="workspace-links">
           <Action id="nav-home" event="nav.dashboard" status="result" className="nav-action">Overview</Action>
           <Action id="nav-agencies" event="nav.agencies" status="result" className="nav-action">Agencies</Action>
@@ -17,27 +17,27 @@ export default function Collections() {
         </Row>
       </Stack>
     </Stack>
-    <Stack as="main" className="workspace-main">
+    <Stack as="main" className="workspace-main agency-main">
       <Text id="title" as="h1" className="workspace-title">Collections</Text>
-      <Text id="intro" as="p" className="workspace-intro">Find a collection and review its outstanding balance.</Text>
-      <Stack as="section" className="workspace-panel">
-        <Stack as="form" className="collection-filters">
-          <Field name="query" label="Agency or guide" maxLength={80} autoComplete="off" />
-          <Select name="status" label="Status" options="collectionList.statuses" />
-          <Select name="sort" label="Sort by" options="collectionList.sorts" />
-          <Action id="search" event="collections.search" status="result" className="button">Apply filters</Action>
-        </Stack>
-        <Row className="collection-summary"><Text id="results-label">Results</Text><Text bind="collectionList.total" /><Text id="page-label">Page</Text><Text bind="collectionList.page" /></Row>
-        <Row className="collection-balance"><Text id="balance-label">Outstanding in these results</Text><Text id="pending-total" bind="collectionList.pendingTotal" /></Row>
-        <Collection bind="collectionList.items" itemKey="id" label="Collections" maxItems={30} className="list">
-          {(collection) => <Action event="collection.open" param={collection.id} status="result" className="list-item">{collection.label}</Action>}
-        </Collection>
-        <Row className="controls">
-          <Action id="previous" event="collections.previous" status="result" className="button button-secondary">Previous page</Action>
-          <Action id="next" event="collections.next" status="result" className="button button-secondary">Next page</Action>
-        </Row>
-        <Status id="result" className="status" />
+      <Text id="intro" as="p" className="workspace-intro">Track balances and record payments.</Text>
+      <Stack as="form" className="agency-filters collections-filters">
+        <Stack><Field name="query" label="Agency or guide" maxLength={80} autoComplete="off" /></Stack>
+        <Stack><Select name="status" label="Status" options="collectionList.statuses" /></Stack>
+        <Stack><Select name="sort" label="Sort by" options="collectionList.sorts" /></Stack>
+        <Action id="search" event="collections.search" status="result" className="button agency-filter-action">Apply filters</Action>
       </Stack>
+      <Row className="collections-overview">
+        <Row className="agency-register-meta"><Row><Text id="results-label">Collections</Text><Text bind="collectionList.total" /></Row><Row><Text id="page-label">Page</Text><Text bind="collectionList.page" /></Row></Row>
+        <Row className="collections-due"><Text id="balance-label">Outstanding in results</Text><Text id="pending-total" bind="collectionList.pendingTotal" as="strong" /></Row>
+      </Row>
+      <Stack as="table" className="agency-table collections-table">
+        <Stack as="thead"><Stack as="tr"><Text as="th" id="guide-heading">Guide</Text><Text as="th" id="agency-heading">Agency</Text><Text as="th" id="status-heading">Status</Text><Text as="th" id="pending-heading">Outstanding</Text><Text as="th" id="details-heading">Details</Text></Stack></Stack>
+        <Collection bind="collectionList.items" itemKey="id" label="Collections" maxItems={30} as="tbody">
+          {(collection) => <Stack as="tr"><Text as="td" className="agency-code">{collection.guide}</Text><Text as="td" className="agency-name">{collection.agency}</Text><Text as="td">{collection.status}</Text><Text as="td" className="product-price">{collection.pending}</Text><Stack as="td"><Action event="collection.open" param={collection.id} status="result" className="agency-open">Open</Action></Stack></Stack>}
+        </Collection>
+      </Stack>
+      <Row className="agency-pager"><Action id="previous" event="collections.previous" status="result" className="button button-secondary">Previous page</Action><Action id="next" event="collections.next" status="result" className="button button-secondary">Next page</Action></Row>
+      <Status id="result" className="status" />
     </Stack>
   </View>;
 }

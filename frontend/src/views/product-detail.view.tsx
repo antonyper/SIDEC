@@ -4,7 +4,7 @@ export default function ProductDetail() {
   return <View title="Product" dataClass="internal" as="div" className="workspace">
     <Stack as="header" className="workspace-header">
       <Row className="workspace-brand"><Text id="brand-mark" as="span" className="workspace-mark">SD</Text><Text id="brand-name" as="span">SIDEC</Text></Row>
-      <Stack className="workspace-menu"><Text id="menu-label" as="p" className="menu-label">Navigation</Text>
+      <Stack className="workspace-menu">
         <Row className="workspace-links">
           <Action id="nav-home" event="nav.dashboard" status="result" className="nav-action">Overview</Action>
           <Action id="nav-agencies" event="nav.agencies" status="result" className="nav-action">Agencies</Action>
@@ -17,14 +17,16 @@ export default function ProductDetail() {
         </Row>
       </Stack>
     </Stack>
-    <Stack as="main" className="workspace-main">
+    <Stack as="main" className="workspace-main detail-main">
       <Text bind="product.name" as="h1" className="workspace-title" />
-      <Stack as="section" className="workspace-panel">
-        <Text id="code-label">Code</Text><Text bind="product.code" as="p" />
-        <Text id="category-label">Category</Text><Text bind="product.category" as="p" />
-        <Text bind="product.price" as="p" label="Price" />
-        <Text id="status-label">Status</Text><Text bind="product.status" as="p" />
-        <Row className="controls">
+      <Row className="detail-kicker"><Text id="product-record-label">Product</Text><Text bind="product.code" /></Row>
+      <Stack as="section" className="detail-panel">
+        <Stack className="detail-facts">
+          <Stack className="detail-fact"><Text id="category-label" as="span">Category</Text><Text bind="product.category" as="strong" /></Stack>
+          <Stack className="detail-fact"><Text id="price-label" as="span">Price</Text><Text bind="product.price" as="strong" /></Stack>
+          <Stack className="detail-fact"><Text id="status-label" as="span">Status</Text><Text bind="product.status" as="strong" /></Stack>
+        </Stack>
+        <Row className="detail-actions">
           <Action id="edit-product" event="product.edit" status="result" className="button">Edit product</Action>
           <Action id="change-product-status" event="product.change-status-request" status="result" className="button button-secondary">Change status</Action>
           <Action id="delete-product" event="product.delete-request" status="result" className="button button-danger">Delete product</Action>
