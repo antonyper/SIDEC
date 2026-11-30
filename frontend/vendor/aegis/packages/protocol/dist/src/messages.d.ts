@@ -10,7 +10,7 @@ export type FieldType = 'text' | 'money' | 'rows';
  * parses and re-validates it: the browser never decides.
  */
 export type InputType = 'text' | 'money' | 'secret' | 'integer' | 'date' | 'select';
-export type Autocomplete = 'off' | 'username' | 'current-password';
+export type Autocomplete = 'off' | 'username' | 'current-password' | 'tel' | 'street-address';
 export type ZoneStatus = 'idle' | 'processing' | 'error' | 'success';
 /** A versioned capability: `name` plus an exact version (provides) or a range (requires). */
 export interface Capability {

@@ -122,6 +122,11 @@ export class Context {
                 this.#csrfToken = block.c;
                 if (this.#current() !== 'loading')
                     return;
+                const restoredInputs = [...this.#decls.values()]
+                    .filter((decl) => decl.kind === 'input' && state.value.zones[decl.zoneId]?.value !== undefined)
+                    .map((decl) => decl.zoneId);
+                if (restoredInputs.length)
+                    renderer.update(restoredInputs);
                 this.#setPhase('mounted');
                 this.#next();
                 return;

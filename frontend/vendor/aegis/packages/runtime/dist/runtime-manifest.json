@@ -2,12 +2,12 @@
   "protocol": "0.5.0",
   "modules": {
     "core": {
-      "file": "aegis-core.937b0d1d161b.js",
-      "sha256": "937b0d1d161b5c754b5f5fb72bee96fd4409bdb713c31ab4b9c05e97c16b1135",
-      "integrity": "sha256-k3sNHRYbXHVLX1+3K+6W/UQJvbcTwxq0ucBel8FrETU=",
-      "bytes": 23649,
-      "brotli": 8143,
-      "gzip": 8961,
+      "file": "aegis-core.75754b364ea7.js",
+      "sha256": "75754b364ea7677bcd058a7a37b84b8f8603fc7b67d1bf39c032bb11f346805b",
+      "integrity": "sha256-dXVLNk6nZ3vNBYp6N7hLj4YD/Htn0b85wDK7EfNGgFs=",
+      "bytes": 23785,
+      "brotli": 8176,
+      "gzip": 9006,
       "provides": [
         {
           "name": "zone.text",
@@ -186,8 +186,8 @@
   "components": [
     {
       "name": "core (context, runtime, boot)",
-      "bytes": 10745,
-      "brotli": 3810
+      "bytes": 10883,
+      "brotli": 3851
     },
     {
       "name": "transport",

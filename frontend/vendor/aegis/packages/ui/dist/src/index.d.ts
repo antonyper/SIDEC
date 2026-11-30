@@ -95,7 +95,7 @@ export interface FieldProps {
     min?: number;
     max?: number;
     placeholder?: string;
-    autoComplete?: 'off' | 'username' | 'current-password';
+    autoComplete?: 'off' | 'username' | 'current-password' | 'tel' | 'street-address';
     /** Maximum length (default 512, the protocol limit). */
     maxLength?: number;
     required?: boolean;

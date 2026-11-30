@@ -343,7 +343,7 @@ export function analyzeView(viewId, nodes, contract, fallback, diagnostics, defa
         }
         const type = oneOf(node, 'type', ['text', 'decimal', 'password', 'integer', 'date']) ?? 'text';
         const bounds = integerBounds(node, type);
-        const autocomplete = oneOf(node, 'autoComplete', ['off', 'username', 'current-password']);
+        const autocomplete = oneOf(node, 'autoComplete', ['off', 'username', 'current-password', 'tel', 'street-address']);
         const placeholder = tr(str(node, 'placeholder'), node.at);
         const maxValue = node.props['maxLength'];
         let maxLength = 512;

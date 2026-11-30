@@ -91,7 +91,7 @@ class AegisService:
                         "productForm.title": "Edit product", "productForm.name": row["nombre"],
                         "productForm.category": row["categoria"] or "",
                         "productForm.price": str(row["precio"]),
-                        "productForm.summary": f'Current: {row["nombre"]} · {row["categoria"] or "No category"} · {row["precio"]}. Re-enter the fields before saving.'}}
+                        "productForm.summary": "Update the product details below."}}
                 if view == "product-confirm":
                     return {"stateVersion": str(row["row_version"]), "state": {
                         "productConfirm.name": row["nombre"],
@@ -146,7 +146,7 @@ class AegisService:
                         "agencyForm.name": row["nombre"], "agencyForm.owner": row["propietario"] or "",
                         "agencyForm.agent": row["agente"] or "", "agencyForm.phone": row["telefono"] or "",
                         "agencyForm.address": row["direccion"] or "", "agencyForm.title": "Edit agency",
-                        "agencyForm.summary": f'Current: {row["nombre"]} · Owner: {row["propietario"] or "—"} · Agent: {row["agente"] or "—"} · Phone: {row["telefono"] or "—"} · Address: {row["direccion"] or "—"}. Re-enter the fields before saving.'}}
+                        "agencyForm.summary": "Update the agency details below."}}
                 if view == "agency-confirm":
                     return {"stateVersion": str(row["row_version"]), "state": {
                         "agencyConfirm.name": row["nombre"], "agencyConfirm.status": str(row["estado"])}}
