@@ -4,7 +4,7 @@ export default function Dashboard() {
   return <View title="Overview" dataClass="internal" as="div" className="workspace">
     <Stack as="header" className="workspace-header">
       <Row className="workspace-brand"><Text id="brand-mark" as="span" className="workspace-mark">SD</Text><Text id="brand-name" as="span">SIDEC</Text></Row>
-      <Stack className="workspace-menu"><Text id="menu-label" as="p" className="menu-label">Pilot navigation</Text>
+      <Stack className="workspace-menu">
         <Row className="workspace-links">
           <Action id="nav-home" event="nav.dashboard" status="result" className="nav-action nav-active">Overview</Action>
           <Action id="nav-agencies" event="nav.agencies" status="result" className="nav-action">Agencies</Action>
@@ -17,24 +17,58 @@ export default function Dashboard() {
         </Row>
       </Stack>
     </Stack>
-    <Stack as="main" className="workspace-main">
-      <Text id="title" as="h1" className="workspace-title">Operations overview</Text>
-      <Text id="intro" as="p" className="workspace-intro">Current records visible to your account.</Text>
-      <Stack as="section" className="overview-sheet">
-        <Text id="snapshot-title" as="h2" className="sheet-heading">Distribution at a glance</Text>
-        <Row className="metric-grid">
-          <Stack className="metric"><Text bind="dashboard.agencies" as="p" className="metric-value" /><Text id="agency-caption" as="p" className="metric-label">Agencies</Text></Stack>
-          <Stack className="metric"><Text bind="dashboard.guides" as="p" className="metric-value" /><Text id="guide-caption" as="p" className="metric-label">Guides</Text></Stack>
-          <Stack className="metric"><Text bind="dashboard.collections" as="p" className="metric-value" /><Text id="collection-caption" as="p" className="metric-label">Collections</Text></Stack>
-          <Stack className="metric"><Text bind="dashboard.pending" as="p" className="metric-value" /><Text id="pending-caption" as="p" className="metric-label">Pending collections</Text></Stack>
-        </Row>
-        <Row className="outstanding-row"><Text id="outstanding-caption" as="p">Outstanding balance</Text><Text bind="dashboard.outstanding" as="p" className="outstanding-value" /></Row>
+    <Stack as="main" className="workspace-main dashboard-main">
+      <Stack className="dashboard-intro">
+        <Text id="title" as="h1" className="workspace-title">Distribution desk</Text>
+        <Text id="intro" as="p" className="workspace-intro">Your dispatches, settlements, and collections in one place.</Text>
       </Stack>
-      <Stack as="section" className="pilot-note">
-        <Text id="pilot-title" as="h2">Available in this pilot</Text>
-        <Text id="pilot-copy" as="p">Browse agencies, collections, products, guides, liquidations, and inventory. Open a collection to record its remaining balance as paid.</Text>
-        <Text id="pending-title" as="h2">Still being migrated</Text>
-        <Text id="pending-copy" as="p">Editing products, guides, liquidations, and inventory, plus users, reports, and partial payments, are still being migrated.</Text>
+      <Stack as="section" className="dashboard-board">
+        <Stack className="dashboard-balance">
+          <Text id="balance-title" as="h2">Balance to collect</Text>
+          <Text bind="dashboard.outstanding" as="p" className="dashboard-balance-value" />
+          <Row className="dashboard-pending"><Text id="pending-label" as="span">Collections awaiting payment</Text><Text bind="dashboard.pending" as="strong" /></Row>
+          <Action id="review-collections" event="nav.collections" status="result" className="dashboard-primary-action">Review collections</Action>
+        </Stack>
+        <Stack className="dashboard-snapshot">
+          <Text id="network-title" as="h2">Across your network</Text>
+          <Row className="dashboard-snapshot-row"><Text id="agencies-label">Agencies</Text><Text bind="dashboard.agencies" as="strong" /></Row>
+          <Row className="dashboard-snapshot-row"><Text id="guides-label">Guides</Text><Text bind="dashboard.guides" as="strong" /></Row>
+          <Row className="dashboard-snapshot-row"><Text id="collections-label">Collections</Text><Text bind="dashboard.collections" as="strong" /></Row>
+        </Stack>
+      </Stack>
+      <Stack as="section" className="dashboard-section">
+        <Row className="dashboard-section-heading">
+          <Text id="workflow-title" as="h2">Follow the work</Text>
+          <Text id="workflow-intro" as="p">From delivery to payment</Text>
+        </Row>
+        <Row className="dashboard-flow">
+          <Stack className="dashboard-step">
+            <Text id="dispatch-number" as="span" className="dashboard-step-number">01</Text>
+            <Text id="dispatch-title" as="h2">Guides</Text>
+            <Text id="dispatch-copy" as="p">Check deliveries and their status.</Text>
+            <Action id="open-guides" event="nav.guides" status="result" className="dashboard-link">Browse guides</Action>
+          </Stack>
+          <Stack className="dashboard-step">
+            <Text id="settlement-number" as="span" className="dashboard-step-number">02</Text>
+            <Text id="settlement-title" as="h2">Liquidations</Text>
+            <Text id="settlement-copy" as="p">Review sales and returns.</Text>
+            <Action id="open-liquidations" event="nav.liquidations" status="result" className="dashboard-link">Browse liquidations</Action>
+          </Stack>
+          <Stack className="dashboard-step">
+            <Text id="collection-number" as="span" className="dashboard-step-number">03</Text>
+            <Text id="collection-title" as="h2">Collections</Text>
+            <Text id="collection-copy" as="p">Record payments against balances.</Text>
+            <Action id="open-collections" event="nav.collections" status="result" className="dashboard-link">Manage collections</Action>
+          </Stack>
+        </Row>
+      </Stack>
+      <Stack as="section" className="dashboard-section dashboard-records">
+        <Text id="records-title" as="h2">Keep records current</Text>
+        <Row className="dashboard-record-grid">
+          <Stack className="dashboard-record"><Text id="agency-title" as="h2">Agencies</Text><Text id="agency-copy" as="p">Contacts and assignments</Text><Action id="open-agencies" event="nav.agencies" status="result" className="dashboard-link">Manage agencies</Action></Stack>
+          <Stack className="dashboard-record"><Text id="product-title" as="h2">Products</Text><Text id="product-copy" as="p">Catalog and pricing</Text><Action id="open-products" event="nav.products" status="result" className="dashboard-link">Manage products</Action></Stack>
+          <Stack className="dashboard-record"><Text id="inventory-title" as="h2">Inventory</Text><Text id="inventory-copy" as="p">Available stock</Text><Action id="open-inventory" event="nav.inventory" status="result" className="dashboard-link">Check inventory</Action></Stack>
+        </Row>
       </Stack>
       <Status id="result" className="status" />
     </Stack>
