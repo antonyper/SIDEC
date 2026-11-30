@@ -5,7 +5,7 @@ Checked against the pinned Next.js source at commit `9a4dfc1` and the Aegis pilo
 | Site | Framework | Source of views |
 |---|---|---|
 | `https://sidecnext.tyc-iasolutions.com` | Next.js comparison UI | `frontend/app/**/page.tsx` in the separate pinned comparison commit (18 page files) |
-| `https://sidec.tyc-iasolutions.com` | Aegis pilot | `frontend/src/views/*.view.tsx` (21 compiled views locally) |
+| `https://sidec.tyc-iasolutions.com` | Aegis pilot | `frontend/src/views/*.view.tsx` (21 compiled views deployed) |
 
 The local untracked `aegis/` directory is an older prototype. The deployed Aegis application is `frontend/`; its `package.json` contains no Next.js dependency. The Next.js comparison source stays outside that directory.
 
@@ -19,7 +19,9 @@ The Aegis screens use the pinned Next.js palette, typography, white sidebar, top
 
 Local browser checks covered sign-in, desktop and mobile layout, navigation through all six modules, agency and product edit prefill, and opening a guide, liquidation, and inventory detail. The details were read from the same local backend and database as the lists. Backend integration tests covered the operator's agency scope for guide and liquidation details. No comparison check wrote to the production database.
 
-For a functional comparison, use Agencies and Products for create/edit/status flows, Collections for payments, Guides and Liquidations for scoped reading, and Inventory for admin movement registration. User administration and operator assignment have been implemented locally. Guide and liquidation writes, PDF delivery, and reports are still absent in Aegis; they must not be counted as equivalent in a performance comparison. The redesigned CSS also exceeds Aegis's 4 KB critical CSS inline threshold on several views, so repeat transfer and paint measurements after deployment rather than reusing the earlier benchmark numbers.
+For the 21-view rollout, the Aegis compiler and policy check passed; 13 backend tests passed on disposable PostgreSQL 16; and the gateway HTTP smoke passed for API isolation, session cookie attributes, unauthenticated access, origin, CSRF, and payload limits. The new User and manual movement screens were not exercised in a browser because the connected browser could not attach to the local test server. They were covered through backend integration tests and compiled view checks.
+
+For a functional comparison, use Agencies and Products for create/edit/status flows, Collections for payments, Guides and Liquidations for scoped reading, and Inventory for admin movement registration. User administration and operator assignment are deployed. Guide and liquidation writes, PDF delivery, and reports are still absent in Aegis; they must not be counted as equivalent in a performance comparison. The redesigned CSS also exceeds Aegis's 4 KB critical CSS inline threshold on several views, so repeat transfer and paint measurements with the current build rather than reusing the earlier benchmark numbers.
 
 | Area | Available in Aegis | Still pending |
 |---|---|---|
@@ -70,18 +72,18 @@ The fifteen report variants in the dynamic Next.js route are: `cobranzas-por-per
 
 ## Security and measurement status
 
-The local implementation disables FastAPI `/docs`, `/redoc`, and `/openapi.json` by default. The Aegis frontend returns 404 for `/api` and `/api/*`. A separate Helm source change disables the backend's public HTTPRoute while retaining its internal Service for Aegis and the pinned Next.js comparison UI. These source changes are not deployed yet. The production exposure found in the assessment remains until the images and Helm change are rolled out and verified on both hostnames.
+The deployed backend disables FastAPI `/docs`, `/redoc`, and `/openapi.json` by default. The Aegis frontend returns 404 for `/api` and `/api/*`. Helm disables the backend's public HTTPRoute while retaining its internal Service for Aegis and the pinned Next.js comparison UI. On 30 November 2026, unauthenticated checks returned 404 for `/api/docs` and `/api/openapi.json` on both hostnames, 404 for `/api/agencias` on Aegis, and the expected 401 for `/api/agencias` on Next.js. Both Argo CD applications were `Synced` and `Healthy` on image tag `654037d`.
 
 The Aegis host keeps the backend JWT in an HttpOnly session flow, but session state is still held in one process, and view signing keys are generated at startup. Multi-replica durability, a stable signing key from a managed secret, a real gateway authorization test suite, and an authenticated PDF download path remain open. The pinned Next.js comparison build still stores its JWT in `localStorage`; its risk remains while that site is in use. Disabling the public FastAPI route removes one route to the backend, but the Next.js comparison app still proxies its API, so closing docs in the backend itself is necessary.
 
-The earlier performance figures were single warm-cache samples of unequal functionality. Repeat mobile cold-cache tests with matched pages and operations after deployment; record TTFB, first paint, data readiness, request count, compressed bytes, and server timings. The Aegis compiler still reports `AEGIS-W003` for first-paint CSS above 4 KiB on most views. Do not treat the earlier numbers as current measurements.
+The earlier performance figures were single warm-cache samples of unequal functionality. Repeat mobile cold-cache tests with matched pages and operations on the current build; record TTFB, first paint, data readiness, request count, compressed bytes, and server timings. The Aegis compiler still reports `AEGIS-W003` for first-paint CSS above 4 KiB on most views. Do not treat the earlier numbers as current measurements.
 
 ## Implementation order
 
-1. Operator assignment management and a cautious backfill are implemented locally. Add durable shared sessions and shareable validated detail IDs. Keep the existing backend object checks for every new action.
-2. Guide status filtering, collection totals, liquidation financial context, and related links are implemented locally. Add full financial tables and authenticated PDF download/print.
+1. Operator assignment management and a cautious backfill are deployed. Add durable shared sessions and shareable validated detail IDs. Keep the existing backend object checks for every new action.
+2. Guide status filtering, collection totals, liquidation financial context, and related links are deployed. Add full financial tables and authenticated PDF download/print.
 3. Add guide creation/edit/annul/reactivate and liquidation creation/per-agency/annul flows using the existing SIDEC business rules and stock effects.
-4. Admin-only inventory movement creation/editing and user management are implemented locally. Add the report index, collection dashboard, fifteen report variants, filters, charts, and PDF downloads.
+4. Admin-only inventory movement creation/editing and user management are deployed. Add the report index, collection dashboard, fifteen report variants, filters, charts, and PDF downloads.
 
 Payment history can be planned separately after parity; neither comparison frontend offers it.
 
