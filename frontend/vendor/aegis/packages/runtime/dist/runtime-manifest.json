@@ -54,12 +54,12 @@
       ]
     },
     "forms": {
-      "file": "aegis-forms.d7da43e315aa.js",
-      "sha256": "d7da43e315aab337ca63f19503778ea421371f3c5e277bc5b85364ff213b8a27",
-      "integrity": "sha256-19pD4xWqszfKY/GVA3eOpCE3HzxeJ3vFuFNk/yE7iic=",
-      "bytes": 4639,
-      "brotli": 1596,
-      "gzip": 1878,
+      "file": "aegis-forms.0add86d3483f.js",
+      "sha256": "0add86d3483f9e47c85b98993283bd7a603630f92d016918528b44637e550980",
+      "integrity": "sha256-Ct2G00g/nkfIW5iZMoO9emA2MPktAWkYUotEY35VCYA=",
+      "bytes": 6755,
+      "brotli": 2204,
+      "gzip": 2522,
       "provides": [
         {
           "name": "input.select",
@@ -231,8 +231,8 @@
     },
     {
       "name": "forms (DOM)",
-      "bytes": 4639,
-      "brotli": 1596
+      "bytes": 6755,
+      "brotli": 2204
     },
     {
       "name": "numeric (DOM)",

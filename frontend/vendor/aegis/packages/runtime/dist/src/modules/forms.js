@@ -9,7 +9,7 @@ export function options(select, list) {
     select.value = chosen;
 }
 // Opt-in draft controls use compiled class tokens, not application JavaScript. The select remains
-// the authoritative value sent by Aegis; the datalist only helps a person find that value.
+// the authoritative value sent by Aegis; the listbox only helps a person find that value.
 const enhanced = new WeakSet();
 const formatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 export function enhance(host) {
@@ -17,45 +17,145 @@ export function enhance(host) {
         if (enhanced.has(select))
             continue;
         enhanced.add(select);
+        const wrapper = document.createElement('div');
         const search = document.createElement('input');
-        const list = document.createElement('datalist');
+        const list = document.createElement('div');
         const id = `aegis-choice-${crypto.randomUUID()}`;
+        const placeholderKey = select.options[0]?.value ?? '';
         search.id = `${id}-input`;
+        wrapper.className = 'aegis-combobox';
         search.className = select.className.replace('aegis-searchable', '').trim();
         search.type = 'search';
         search.autocomplete = 'off';
-        search.setAttribute('list', id);
-        search.setAttribute('aria-label', select.getAttribute('aria-label') ?? select.name);
-        search.placeholder = select.options[0]?.value === '0' ? select.options[0]?.textContent ?? '' : '';
+        search.setAttribute('role', 'combobox');
+        search.setAttribute('aria-autocomplete', 'list');
+        search.setAttribute('aria-haspopup', 'listbox');
+        search.setAttribute('aria-controls', id);
+        search.setAttribute('aria-expanded', 'false');
+        search.placeholder = select.options[0]?.textContent ?? '';
         list.id = id;
-        const refresh = () => {
-            list.replaceChildren(...[...select.options].filter((option) => option.value).map((option) => {
-                const choice = document.createElement('option');
-                choice.value = `${option.value} · ${option.textContent ?? ''}`;
-                return choice;
-            }));
-            const chosen = select.selectedOptions[0];
-            if (chosen?.value && chosen.value !== '0' && !search.matches(':focus'))
-                search.value = `${chosen.value} · ${chosen.textContent ?? ''}`;
+        list.className = 'aegis-combobox-list';
+        list.setAttribute('role', 'listbox');
+        list.hidden = true;
+        let active = -1;
+        let committed = select.value;
+        let matches = [];
+        const close = () => {
+            list.hidden = true;
+            active = -1;
+            search.setAttribute('aria-expanded', 'false');
+            search.removeAttribute('aria-activedescendant');
         };
-        refresh();
+        const render = () => {
+            const chosen = select.selectedOptions[0];
+            const query = search.value === chosen?.textContent ? '' : search.value.trim().toLocaleLowerCase();
+            matches = [...select.options].filter((option) => option.value && option.value !== placeholderKey &&
+                (option.textContent?.toLocaleLowerCase().includes(query) || option.value.includes(query)));
+            list.replaceChildren(...matches.map((option, index) => {
+                const item = document.createElement('div');
+                item.id = `${id}-option-${index}`;
+                item.className = 'aegis-combobox-option';
+                item.setAttribute('role', 'option');
+                item.setAttribute('aria-selected', option.value === select.value ? 'true' : 'false');
+                item.dataset['value'] = option.value;
+                item.textContent = option.textContent;
+                return item;
+            }));
+            if (!matches.length) {
+                const empty = document.createElement('p');
+                empty.className = 'aegis-combobox-empty';
+                empty.textContent = 'No matching choices.';
+                list.append(empty);
+            }
+            active = -1;
+            list.hidden = false;
+            search.setAttribute('aria-expanded', 'true');
+            search.removeAttribute('aria-activedescendant');
+        };
+        const move = (direction) => {
+            if (list.hidden)
+                render();
+            if (!matches.length)
+                return;
+            if (active >= 0)
+                list.children[active]?.classList.remove('aegis-combobox-active');
+            active = (active + direction + matches.length) % matches.length;
+            const item = list.children[active];
+            item.classList.add('aegis-combobox-active');
+            search.setAttribute('aria-activedescendant', item.id);
+            item.scrollIntoView({ block: 'nearest' });
+        };
+        const choose = (key) => {
+            const option = [...select.options].find((item) => item.value === key);
+            if (!option)
+                return;
+            const changed = select.value !== key;
+            select.value = key;
+            committed = key;
+            search.value = option.textContent ?? '';
+            close();
+            if (changed)
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        const restore = () => {
+            select.value = [...select.options].some((option) => option.value === committed) ? committed : placeholderKey;
+            const current = select.selectedOptions[0];
+            search.value = current?.value && current.value !== placeholderKey ? current.textContent ?? '' : '';
+            close();
+        };
         const label = select.id ? host.querySelector(`label[for="${CSS.escape(select.id)}"]`) : null;
         if (label)
             label.htmlFor = search.id;
+        else
+            search.setAttribute('aria-label', select.getAttribute('aria-label') ?? select.name);
         select.hidden = true;
         select.tabIndex = -1;
         select.setAttribute('aria-hidden', 'true');
-        select.before(search, list);
+        wrapper.append(search, list);
+        select.before(wrapper);
+        const selected = select.selectedOptions[0];
+        if (selected?.value && selected.value !== placeholderKey)
+            search.value = selected.textContent ?? '';
+        search.addEventListener('focus', render);
         search.addEventListener('input', () => {
-            const value = [...list.options].find((option) => option.value === search.value)?.value.split(' · ')[0] ?? '';
-            if (select.value !== value) {
-                select.value = value;
-                if (value)
-                    select.dispatchEvent(new Event('change', { bubbles: true }));
+            if (search.value !== select.selectedOptions[0]?.textContent)
+                select.value = placeholderKey;
+            render();
+        });
+        search.addEventListener('keydown', (event) => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                move(event.key === 'ArrowDown' ? 1 : -1);
             }
+            else if (event.key === 'Enter' && !list.hidden) {
+                event.preventDefault();
+                const match = active >= 0 ? matches[active] : matches.length === 1 ? matches[0] : undefined;
+                if (match)
+                    choose(match.value);
+            }
+            else if (event.key === 'Escape' && !list.hidden) {
+                event.preventDefault();
+                restore();
+            }
+            else if (event.key === 'Tab')
+                restore();
+        });
+        search.addEventListener('blur', () => setTimeout(restore, 120));
+        list.addEventListener('click', (event) => {
+            const item = event.target.closest('[role="option"]');
+            if (item?.dataset['value'])
+                choose(item.dataset['value']);
         });
         // The server may replace the option list after a dependent choice changes.
-        new MutationObserver(refresh).observe(select, { childList: true });
+        new MutationObserver(() => {
+            const current = select.selectedOptions[0];
+            if (current?.value && current.value !== placeholderKey)
+                committed = current.value;
+            if (current?.value && current.value !== placeholderKey && !search.matches(':focus'))
+                search.value = current.textContent ?? '';
+            if (!list.hidden)
+                render();
+        }).observe(select, { childList: true });
     }
     if (host.querySelector('.aegis-draft') && !drafts.has(host)) {
         drafts.add(host);
@@ -95,7 +195,7 @@ export function enhance(host) {
                 showProblem(control, message);
                 if (message && !first)
                     first = control.hidden
-                        ? control.previousElementSibling?.previousElementSibling : control;
+                        ? control.previousElementSibling?.querySelector('input') : control;
             }
             if (first) {
                 event.preventDefault();
@@ -125,10 +225,12 @@ function problem(control) {
     return null;
 }
 function showProblem(control, message) {
-    const id = control.id || (control.id = `aegis-field-${crypto.randomUUID()}`);
+    if (!control.id)
+        control.id = `aegis-field-${crypto.randomUUID()}`;
+    const id = control.id;
     const errorId = `${id}-error`;
     let error = document.getElementById(errorId);
-    const visible = control.hidden ? control.previousElementSibling?.previousElementSibling : null;
+    const visible = control.hidden ? control.previousElementSibling?.querySelector('input') : null;
     if (!message) {
         control.removeAttribute('aria-invalid');
         control.removeAttribute('aria-describedby');
