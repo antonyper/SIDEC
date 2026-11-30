@@ -1,6 +1,8 @@
 # SIDEC Aegis frontend
 
-This is the deployed SIDEC frontend. It serves Aegis on port 3000; there is no Next.js runtime or Next.js dependency. The Aegis framework packages are vendored under `vendor/aegis/` at the commit recorded in `vendor/aegis/REVISION`, so the existing frontend-only Docker build context can build the image without a sibling checkout or private registry access.
+This is the deployed SIDEC frontend at `https://sidec.tyc-iasolutions.com`. It serves Aegis on port 3000; there is no Next.js runtime or Next.js dependency here. The Aegis framework packages are vendored under `vendor/aegis/` at the commit recorded in `vendor/aegis/REVISION`, so the existing frontend-only Docker build context can build the image without a sibling checkout or private registry access.
+
+The former Next.js UI is available for comparison at `https://sidecnext.tyc-iasolutions.com`. Its image is built by `.github/workflows/next-comparison.yml` from the separate pinned commit `9a4dfc1` (the last Next.js UI with patched dependencies). It shares the existing SIDEC backend and database; there is no second data copy or Next.js code in this frontend directory.
 
 ## Available now
 
@@ -11,11 +13,15 @@ This is the deployed SIDEC frontend. It serves Aegis on port 3000; there is no N
 | `/dom/dashboard` | First page after sign-in. Server-calculated agency, guide, collection, and outstanding-balance totals within the user's agency scope. Pilot navigation and sign-out. |
 | `/dom/agencies` | Agency list, search, and paging. |
 | `/dom/collections` | Global collection list with search, status, sort, paging, and outstanding total. |
+| `/dom/products` | Read-only product catalog with search and paging. |
+| `/dom/guides` | Read-only scoped guide list with search and paging. |
+| `/dom/liquidations` | Read-only scoped liquidation list with search and paging. |
+| `/dom/inventory` | Read-only stock list with search and paging. |
 | `/dom/agency-detail` | Agency details and collections for the selected agency. |
 | `/dom/collection-detail` | Collection details and paying the remaining balance. |
 | `/api/*` | In Bifrost, Envoy sends this directly to FastAPI. The frontend also proxies it for the local Caddy setup. |
 
-The existing FastAPI endpoints and PostgreSQL records remain available. Other former UI routes are currently unavailable; they are work to migrate, not redirects to an incomplete screen.
+The existing FastAPI endpoints and PostgreSQL records remain available. Other former UI workflows are still being migrated.
 
 ## Pending migration
 
@@ -24,10 +30,10 @@ The existing FastAPI endpoints and PostgreSQL records remain available. Other fo
 | Access | Durable shared sessions, operator agency assignments, and host restart recovery. Current sessions live in one process; sign-out is available. |
 | Agencies | Create, edit, status changes, delete, status filtering, and shareable detail URLs. |
 | Collections | The Aegis global list now uses the scoped, paged backend view. Partial payments and payment history remain pending. The current data model stores aggregate paid and pending amounts, not payment events. |
-| Products | List, create, edit, status changes, and delete. |
-| Guides | List, create, detail, edit, and state actions with the existing detail reconciliation rules. |
-| Liquidations | List, create, per-agency flow, detail, and annulment with the existing stock effects. |
-| Inventory | Stock list, movement history, and admin-only manual movements. |
+| Products | Create, edit, status changes, and delete. Read-only listing is live. |
+| Guides | Create, detail, edit, and state actions with the existing detail reconciliation rules. Read-only listing is live. |
+| Liquidations | Create, per-agency flow, detail, and annulment with the existing stock effects. Read-only listing is live. |
+| Inventory | Movement history and admin-only manual movements. Read-only stock listing is live. |
 | Users | Admin-only user management and operator agency assignments. |
 | Reports and PDFs | Report index, detailed collection dashboard, report variants, and server-generated PDF downloads. The new overview only shows current operational totals. |
 
