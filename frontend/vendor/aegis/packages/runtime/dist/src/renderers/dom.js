@@ -151,6 +151,7 @@ class DomRenderer {
             if (el.matches('input,select') && el.value)
                 actions.input(zone, el.value);
         }
+        this.#forms?.enhance(host);
         return state;
     }
     rows(zoneId) {
@@ -186,6 +187,7 @@ class DomRenderer {
                 if (input.value !== zone.value)
                     input.value = zone.value;
                 input.disabled = zone.disabled;
+                this.#forms?.enhance(this.#host);
                 return;
             }
             case 'number':
@@ -208,6 +210,7 @@ class DomRenderer {
             case 'collection':
                 if (nodes.items)
                     this.#collection?.paint(node, nodes.items, zone);
+                this.#forms?.enhance(this.#host);
                 return;
             case 'status': {
                 const { status, text } = zone.state;

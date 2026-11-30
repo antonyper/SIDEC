@@ -89,6 +89,9 @@ export default defineContract({
       'guide.find-products': allow(staff, { effect: 'read', refs: {
         agency: 'agency', defaultrate: LOCAL, 'lines.product': 'product',
       } }),
+      'guide.clear-products': allow(staff, { effect: 'read', refs: {
+        agency: 'agency', defaultrate: LOCAL, 'lines.product': 'product',
+      } }),
       'guide.remove-line': allow(staff, { effect: 'read', refs: {
         param: LOCAL, 'lines.product': 'product',
       } }),

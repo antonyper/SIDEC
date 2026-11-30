@@ -51,8 +51,17 @@ class AegisService:
                                          "price": str(row["precio"])} for row in choices["products"]],
                 "guideForm.rates": [{"key": f"r{rate}", "label": f"{value}%"}
                                     for rate, value in rates.items()],
-                "guideForm.catalogNote": ("Showing the first 120 active products. Refine the catalog before adding an unavailable product."
-                                          if len(choices["products"]) > 120 else ""),
+                "guideForm.catalogNote": (
+                    "No products match this search. Choose Show all products to reset the filter."
+                    if query and not choices["products"] else
+                    "No active products are available."
+                    if not choices["products"] else
+                    "Showing the first 120 active products. Refine the search to find another product."
+                    if len(choices["products"]) >= 120 else
+                    f"{len(choices['products'])} matching product{'s' if len(choices['products']) != 1 else ''}."
+                    if query else
+                    f"{len(choices['products'])} active products available."
+                ),
             }}
         if view == "movement-form" and is_admin:
             if not record_id or not self.repository.product(record_id):

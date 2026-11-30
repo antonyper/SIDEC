@@ -31,7 +31,10 @@ class AegisRepository:
         products = self.db.execute(text("""
             SELECT p.id, p.nombre, p.precio FROM producto p
             WHERE NOT p.eliminado AND p.estado::text = 'ACTIVO'
-              AND (:product_query = '' OR p.nombre ILIKE :pattern OR p.codigo ILIKE :pattern)
+              AND (:product_query = '' OR
+                translate(lower(p.nombre), 'áéíóúüñ', 'aeiouun') LIKE
+                translate(lower(:pattern), 'áéíóúüñ', 'aeiouun')
+                OR p.codigo ILIKE :pattern)
             ORDER BY CASE WHEN :agency_id IS NOT NULL AND EXISTS (
                 SELECT 1 FROM detalle_guia d JOIN guia g ON g.id = d.guia_id
                 WHERE d.producto_id = p.id AND g.agencia_id = :agency_id) THEN 0 ELSE 1 END,
