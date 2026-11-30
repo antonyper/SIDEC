@@ -233,6 +233,8 @@ function encodeState(state) {
         out.n = state.number;
     if (state.items !== undefined)
         out.l = state.items.map(({ key, ...rest }) => ({ k: key, ...encodeItem(rest) }));
+    if (state.options !== undefined)
+        out.p = state.options.map(({ key, ...rest }) => ({ k: key, ...encodeItem(rest) }));
     return out;
 }
 /**
@@ -290,7 +292,7 @@ export function encodeErrorResponse(error) {
 const reject = (path, message) => {
     throw { path, message };
 };
-const KEYS = { t: 'text', d: 'disabled', s: 'status', v: 'value', a: 'amountCents', o: 'overlay', n: 'number', l: 'items' };
+const KEYS = { t: 'text', d: 'disabled', s: 'status', v: 'value', a: 'amountCents', o: 'overlay', n: 'number', l: 'items', p: 'options' };
 const ITEM_KEYS = { k: 'key', t: 'text', d: 'disabled', v: 'values', n: 'numbers', e: 'enums' };
 function decodeTextOrThrow(view, value, path) {
     const text = decodeText(view.texts, value, path);
@@ -324,7 +326,7 @@ function decodeState(view, value, path) {
                     ? typeof v === 'string' && Object.hasOwn(STATUS, v)
                         ? STATUS[v]
                         : reject(at, 'status')
-                    : k === 'l'
+                    : k === 'l' || k === 'p'
                         ? (Array.isArray(v) ? v : reject(at, 'list')).map((item, i) => decodeItem(view, item, `${at}[${i}]`))
                         : v;
     }

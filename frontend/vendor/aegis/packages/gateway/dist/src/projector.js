@@ -151,7 +151,7 @@ function covered(slot, zone) {
         case 'text':
             return ['text'];
         case 'attr':
-            return ['disabled'];
+            return zone.value === undefined ? ['disabled'] : ['disabled', 'value'];
         case 'status':
             return (zone.status === 'error' || zone.status === 'success') && zone.text ? ['status', 'text'] : [];
         case 'collection':
@@ -182,8 +182,12 @@ export function fillProjection(projection, state, csrfToken, resumeId, fill) {
         if (part.part === 'attrs') {
             if (slot.kind === 'number')
                 html += numberAttr(slot, zone);
-            else if (zone.disabled === true)
-                html += ' disabled';
+            else {
+                if (zone.disabled === true)
+                    html += ' disabled';
+                if (slot.kind === 'attr' && zone.value !== undefined)
+                    html += ` value="${escapeAttr(zone.value)}"`;
+            }
             continue;
         }
         if (slot.kind === 'text')

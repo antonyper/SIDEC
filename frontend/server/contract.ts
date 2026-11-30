@@ -71,7 +71,7 @@ export default defineContract({
   }])),
   'guide-form': {
     state: { identity: { name: text(), role: text() }, guideForm: {
-      number: text(), date: text(), agency: text(), notes: text(), productquery: text(), catalogNote: text(),
+      number: text(), date: text(), agency: text(), notes: text(), productquery: text(), catalogNote: text(), total: text(),
       agencies: options({ max: 512 }), products: options({ max: 121 }), rates: options({ max: 20 }),
       lines: collection({ key: 'id', fields: {
         product: value(), qty: value(), price: value(), rate: value(),

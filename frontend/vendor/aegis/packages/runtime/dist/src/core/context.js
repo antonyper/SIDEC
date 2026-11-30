@@ -243,7 +243,7 @@ export class Context {
         // Before mounting, every intent waits. While an event is in flight only a row's change waits
         // (its values are read when it is sent); any other action is dropped, so a double click never
         // sends a second event.
-        if (this.phase === 'loading' || (this.#busy && act === 'c'))
+        if (this.phase === 'loading' || (this.#busy && (act === 'c' || this.#decls.get(actionZoneId)?.input?.change)))
             return void this.#queue.push([actionZoneId, key, act]);
         if (this.#busy)
             return;
@@ -255,7 +255,7 @@ export class Context {
         // with the item's key as the parameter (0.4), a row one of its actions or its change event
         // (0.7). The key must be one the server sent us.
         const row = decl.collection?.row;
-        const action = decl.kind === 'action' ? decl.action : row ? (act === 'c' ? row.change : act === undefined ? undefined : row.actions[act]) : decl.collection?.action;
+        const action = decl.kind === 'action' ? decl.action : decl.kind === 'input' ? decl.input?.change : row ? (act === 'c' ? row.change : act === undefined ? undefined : row.actions[act]) : decl.collection?.action;
         if (!action)
             return;
         const eventDecl = manifest.events.find((e) => e.event === action.event);

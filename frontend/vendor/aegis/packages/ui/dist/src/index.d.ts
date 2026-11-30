@@ -112,6 +112,12 @@ export interface SelectProps {
     name: string;
     label: string;
     options: string;
+    /** Sends a read event when the selection changes. */
+    changeEvent?: string;
+    /** Status zone for change event errors. */
+    changeStatus?: string;
+    /** Input and row collection fields sent with the change event. */
+    changeFields?: readonly string[];
     required?: boolean;
     className?: ClassName;
     labelClassName?: ClassName;

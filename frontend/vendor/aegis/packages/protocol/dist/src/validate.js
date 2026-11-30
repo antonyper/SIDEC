@@ -53,12 +53,15 @@ function inputDecl() {
         min: opt(integer(Number.MIN_SAFE_INTEGER)),
         max: opt(integer(Number.MIN_SAFE_INTEGER)),
         maxOptions: opt(integer(1, LIMITS.maxItems)),
+        change: opt(object({ event: req(eventName), statusZone: opt(id) })),
     }, (input, path, errors) => {
         const type = input['inputType'];
         if ((Object.hasOwn(input, 'min') || Object.hasOwn(input, 'max')) && type !== 'integer')
             fail(errors, `${path}.min`, 'only for integer inputs');
         if (type === 'select' !== Object.hasOwn(input, 'maxOptions'))
             fail(errors, `${path}.maxOptions`, 'required for select inputs, forbidden otherwise');
+        if (Object.hasOwn(input, 'change') && type !== 'select')
+            fail(errors, `${path}.change`, 'only for select inputs');
         if (Object.hasOwn(input, 'min') && Object.hasOwn(input, 'max'))
             bounds(input, path, errors);
     });
@@ -182,6 +185,14 @@ export function zoneState() {
                     fail(errors, path, 'duplicate item key');
             }
         }),
+        options: opt((value, path, errors) => {
+            array(itemState(), { max: LIMITS.maxItems })(value, path, errors);
+            if (Array.isArray(value)) {
+                const keys = value.map((i) => (isRecord(i) ? i['key'] : undefined));
+                if (new Set(keys).size !== keys.length)
+                    fail(errors, path, 'duplicate option key');
+            }
+        }),
         number: opt((value, path, errors) => (Array.isArray(value) ? array(finite, { max: LIMITS.maxItems })(value, path, errors) : finite(value, path, errors))),
         text: opt(text()),
         value: opt(text(LIMITS.maxInputLength)),
@@ -258,6 +269,7 @@ function manifestSchema() {
             const row = zone.collection?.row;
             for (const [where, action] of [
                 ['action', zone.action],
+                ['input.change', zone.input?.change],
                 ['collection.action', zone.collection?.action],
                 // 0.7: each action of a row, and its change event, are sent by the row (with its key).
                 ...(row?.actions ?? []).map((a, i) => [`collection.row.actions[${i}]`, a]),
@@ -322,6 +334,9 @@ function manifestSchema() {
         zones.forEach((zone, index) => {
             if (zone.action && !events.has(zone.action.event)) {
                 fail(errors, `${path}.zones[${index}].action.event`, 'refers to an undeclared event');
+            }
+            if (zone.input?.change && !events.has(zone.input.change.event)) {
+                fail(errors, `${path}.zones[${index}].input.change.event`, 'refers to an undeclared event');
             }
             if (zone.collection?.action && !events.has(zone.collection.action.event)) {
                 fail(errors, `${path}.zones[${index}].collection.action.event`, 'refers to an undeclared event');

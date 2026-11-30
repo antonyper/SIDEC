@@ -55,6 +55,24 @@ function write(node, item, zone) {
 }
 export function paint(list, items, zone) {
     const template = list.querySelector(':scope > template');
+    if (zone.state.options) {
+        const choices = zone.state.options;
+        const updateOptions = (select) => {
+            const selected = select.value;
+            select.replaceChildren(...choices.map((choice) => {
+                const option = document.createElement('option');
+                option.value = choice.key;
+                option.textContent = typeof choice.text === 'string' ? choice.text : '';
+                return option;
+            }));
+            select.value = selected;
+        };
+        for (const select of template?.content.querySelectorAll('select[data-f^="v"]') ?? [])
+            updateOptions(select);
+        for (const node of items.values())
+            for (const select of node.querySelectorAll('select[data-f^="v"]'))
+                updateOptions(select);
+    }
     const wanted = zone.state.items ?? [];
     const keys = new Set(wanted.map((i) => i.key));
     for (const [key, node] of items) {

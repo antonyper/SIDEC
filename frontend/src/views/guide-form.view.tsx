@@ -24,7 +24,7 @@ export default function GuideForm() {
         <Stack className="guide-details-grid">
           <Stack className="agency-field"><Field name="number" label="Guide number" maxLength={10} required /></Stack>
           <Stack className="agency-field"><Field name="date" label="Delivery date" type="date" required /></Stack>
-          <Stack className="agency-field"><Select name="agency" label="Agency" options="guideForm.agencies" required className="aegis-dependent-choice aegis-required-choice" /></Stack>
+          <Stack className="agency-field"><Select name="agency" label="Agency" options="guideForm.agencies" required changeEvent="guide.agency" changeStatus="result" changeFields={['number', 'date', 'agency', 'defaultrate', 'notes', 'productquery', 'lines']} className="aegis-dependent-choice aegis-required-choice" /></Stack>
           <Stack className="agency-field"><Select name="defaultrate" label="Suggested collection rate" options="guideForm.rates" /></Stack>
         </Stack>
         <Text id="rate-hint" as="p" className="guide-hint">Suggested rates update when you choose an agency. Each product line can use its own rate.</Text>
@@ -44,11 +44,10 @@ export default function GuideForm() {
         <Text id="catalog-note" bind="guideForm.catalogNote" as="p" className="guide-hint" />
         <Action id="add-line" event="guide.add-line" fields={['number', 'date', 'agency', 'defaultrate', 'notes', 'productquery', 'lines']} status="result" className="button button-secondary guide-add">+ Add product</Action>
         <Stack className="agency-field guide-notes"><Field name="notes" label="Notes (optional)" maxLength={500} /></Stack>
-        <Row className="guide-total"><Text id="total-label" as="strong">Agency collection total (PEN)</Text><Text id="total" className="aegis-calc-total">0.00</Text></Row>
+        <Row className="guide-total"><Text id="total-label" as="strong">Agency collection total (PEN)</Text><Text id="total" bind="guideForm.total" className="aegis-calc-total">0.00</Text></Row>
         <Row className="controls agency-form-actions"><Action id="save" event="guide.save" fields={['number', 'date', 'agency', 'notes', 'lines']} status="result" busyLabel="Creating…" className="button">Create guide</Action></Row>
         <Status id="result" className="status" errorClassName="guide-error" />
       </Stack>
-      <Action id="agency-changed" event="guide.agency" fields={['number', 'date', 'agency', 'defaultrate', 'notes', 'productquery', 'lines']} status="result" className="aegis-dependent-action guide-dependent-action">Update suggestions</Action>
     </Stack>
   </View>;
 }

@@ -41,6 +41,16 @@ const ITEM = {
     numbers: list(num),
     enums: list((v) => (isInt(v, 0, MAX_ENUM_INDEX) ? null : 'enum')),
 };
+const itemList = (v, path) => {
+    if (!Array.isArray(v) || v.length > MAX_ITEMS)
+        return 'list';
+    for (const [i, item] of v.entries()) {
+        const problem = fields(item, ITEM, `${path}[${i}]`, 'key');
+        if (problem)
+            return problem;
+    }
+    return new Set(v.map((item) => item.key)).size === v.length ? null : 'duplicate item key';
+};
 const STATE = {
     number: (v, p) => (Array.isArray(v) ? list(num, MAX_ITEMS)(v, p) : num(v, p)),
     text: text(MAX_TEXT_LENGTH),
@@ -49,16 +59,8 @@ const STATE = {
     amountCents: (v) => (isInt(v, Number.MIN_SAFE_INTEGER) ? null : 'integer'),
     disabled: bool,
     status: (v) => (['idle', 'processing', 'error', 'success'].includes(v) ? null : 'one of'),
-    items: (v, path) => {
-        if (!Array.isArray(v) || v.length > MAX_ITEMS)
-            return 'list';
-        for (const [i, item] of v.entries()) {
-            const problem = fields(item, ITEM, `${path}[${i}]`, 'key');
-            if (problem)
-                return problem;
-        }
-        return new Set(v.map((item) => item.key)).size === v.length ? null : 'duplicate item key';
-    },
+    items: itemList,
+    options: itemList,
 };
 /** null when `value` is a valid item (key and at least one more property); otherwise "<path> <problem>". */
 export const itemProblem = (value, path = '$') => fields(value, ITEM, path, 'key');
