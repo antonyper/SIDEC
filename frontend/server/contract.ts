@@ -2,6 +2,8 @@ import { allow, collection, defineContract, LOCAL, money, options, publicEvent, 
 
 const staff = ['admin', 'operador'];
 const navigation = {
+  'nav.language-en': allow(staff, { effect: 'read' }),
+  'nav.language-es': allow(staff, { effect: 'read' }),
   'nav.dashboard': allow(staff, { effect: 'read' }),
   'nav.agencies': allow(staff, { effect: 'read' }),
   'nav.collections': allow(staff, { effect: 'read' }),
@@ -14,7 +16,8 @@ const navigation = {
 };
 
 export default defineContract({
-  login: { state: {}, events: { 'session.login': publicEvent() } },
+  login: { state: {}, events: { 'session.login': publicEvent(),
+    'nav.language-en': publicEvent(), 'nav.language-es': publicEvent() } },
   dashboard: {
     state: { identity: { name: text(), role: text() }, dashboard: { agencies: text(), guides: text(), collections: text(), pending: text(), outstanding: money(),
       adminLinks: collection({ key: 'id', fields: { label: text() } }) } },

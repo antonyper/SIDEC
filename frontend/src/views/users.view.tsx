@@ -6,6 +6,7 @@ export default function Users() {
       <Row className="workspace-brand"><Text id="brand-mark" as="span" className="workspace-mark">SD</Text><Stack className="workspace-brand-copy"><Text id="brand-name" as="strong">SIDEC</Text><Text id="brand-description" as="span">Distribution and consignment</Text></Stack></Row>
       <Stack className="workspace-menu"><Row className="workspace-links">
         <Action id="nav-home" event="nav.dashboard" status="result" className="nav-action">Overview</Action>
+        <Row className="language-switch"><Action id="language-es" event="nav.language-es" status="result" className="language-es">Español</Action><Action id="language-en" event="nav.language-en" status="result" className="language-en">English</Action></Row>
         <Action id="nav-agencies" event="nav.agencies" status="result" className="nav-action">Agencies</Action>
         <Action id="nav-collections" event="nav.collections" status="result" className="nav-action">Collections</Action>
         <Action id="nav-products" event="nav.products" status="result" className="nav-action">Products</Action>

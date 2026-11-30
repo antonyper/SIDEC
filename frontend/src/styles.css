@@ -80,6 +80,11 @@ body { margin: 0; background: var(--sidec-bg); }
 .workspace-account strong { font-size: .82rem; }
 .workspace-account span { color: var(--sidec-muted); font-size: .72rem; }
 .nav-logout, .nav-logout:hover { margin: 0; background: var(--sidec-green-light); color: var(--sidec-green-dark); }
+.language-switch { display: flex; gap: .4rem; padding: .35rem .2rem; }
+.language-switch button { min-block-size: 44px; padding: .5rem .7rem; border: 1px solid var(--sidec-line); border-radius: 9px; background: #fff; color: var(--sidec-green-dark); font: inherit; font-weight: 700; cursor: pointer; }
+.language-switch button:hover { background: var(--sidec-green-light); }
+html[lang="es-PE"] .language-es, html[lang="en-US"] .language-en { display: none; }
+.login-language-switch { justify-content: center; margin-block-start: 1rem; }
 .workspace-topbar {
   grid-column: 2;
   grid-row: 1;

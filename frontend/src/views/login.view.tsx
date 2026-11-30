@@ -32,6 +32,7 @@ export default function Login() {
             <Action id="submit" event="session.login" status="result" busyLabel="Signing in…" className="login-submit">Sign in</Action>
           </Stack>
           <Status id="result" className="login-status" errorClassName="login-status-error" successClassName="login-status-success" />
+          <Row className="language-switch login-language-switch"><Action id="language-es" event="nav.language-es" status="result" className="language-es">Español</Action><Action id="language-en" event="nav.language-en" status="result" className="language-en">English</Action></Row>
           <Text id="access-note" as="p" className="login-access-note">For authorized SIDEC staff only.</Text>
         </Stack>
       </Stack>
