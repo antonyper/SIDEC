@@ -9,9 +9,10 @@ const currency = new Intl.NumberFormat(process.env.SIDEC_LOCALE ?? 'es-PE', {
 });
 const number = new Intl.NumberFormat(process.env.SIDEC_LOCALE ?? 'es-PE');
 
-function createSession(userId = null, role = null, accessToken = null) {
+function createSession(userId = null, role = null, accessToken = null, name = null) {
   const session = {
     id: randomUUID(), userId, roles: role ? [role.toLowerCase()] : [], accessToken,
+    name,
     csrfToken: randomBytes(32).toString('base64url'),
     expiresAt: Date.now() + sessionLifetimeMs, selectedAgency: null,
     pendingAgencyAction: null,
@@ -20,6 +21,7 @@ function createSession(userId = null, role = null, accessToken = null) {
     collectionQuery: '', collectionStatus: 'ALL', collectionSort: 'recent', collectionPage: 1,
     catalogFilters: Object.fromEntries(['products', 'guides', 'liquidations', 'inventory']
       .map((view) => [view, { query: '', page: 1 }])),
+    selectedRecordKind: null, selectedRecord: null, recordPage: 1,
   };
   sessions.set(session.id, session);
   return session;
@@ -113,6 +115,20 @@ function zones(viewId, state, session = null) {
     total: { text: number.format(state['catalog.total']) },
     page: { text: String(state['catalog.page']) },
   };
+  if (viewId === 'catalog-detail') return {
+    title: { text: state['record.title'] },
+    kind: { text: state['record.kind'] },
+    code: { text: state['record.code'] },
+    date: { text: state['record.date'] },
+    'date-label': { text: state['record.dateLabel'] },
+    status: { text: state['record.status'] },
+    notes: { text: state['record.notes'] },
+    'notes-label': { text: state['record.notesLabel'] },
+    items: { items: state['record.items'].map((item) => ({ key: item.id,
+      text: [item.label, item.detail] })) },
+    total: { text: number.format(state['record.total']) },
+    page: { text: String(state['record.page']) },
+  };
   if (viewId === 'agency-detail') return {
     name: { text: state['agency.name'] }, code: { text: state['agency.code'] },
     address: { text: state['agency.address'] }, status: { text: state['agency.status'] },
@@ -188,6 +204,12 @@ async function readView(viewId, session) {
     params.set('query', filter.query);
     params.set('page', String(filter.page));
     params.set('size', String(pageSize));
+  } else if (viewId === 'catalog-detail') {
+    if (!session.selectedRecordKind || !session.selectedRecord) throw new Error('No record selected');
+    params.set('record_kind', session.selectedRecordKind);
+    params.set('record_id', String(session.selectedRecord));
+    params.set('page', String(session.recordPage));
+    params.set('size', String(pageSize));
   } else if (['agency-detail', 'agency-form', 'agency-confirm'].includes(viewId)) {
     if (!session.selectedAgency && viewId !== 'agency-form') throw new Error('No agency selected');
     if (session.selectedAgency) params.set('agency_id', String(session.selectedAgency));
@@ -199,7 +221,11 @@ async function readView(viewId, session) {
     params.set('collection_id', String(session.selectedCollection));
   }
   const result = await api(`views/${viewId}?${params}`, undefined, session.accessToken);
-  return { stateVersion: version(result.stateVersion), zones: zones(viewId, result.state, session) };
+  return { stateVersion: version(result.stateVersion), zones: {
+    ...zones(viewId, result.state, session),
+    'account-name': { text: session.name || 'SIDEC staff' },
+    'account-role': { text: session.roles.includes('admin') ? 'Administrator' : 'Operator' },
+  } };
 }
 
 function error(code, message, recovery = 'none') {
@@ -244,7 +270,7 @@ const login = {
       const result = await api('session/login', {
         username: event.payload.username, password: event.payload.password,
       });
-      const rotated = createSession(String(result.userId), result.role, result.accessToken);
+      const rotated = createSession(String(result.userId), result.role, result.accessToken, result.name);
       sessions.delete(session.id);
       return { ok: true, fromVersion: event.stateVersion, stateVersion: 1, replayed: false,
         ops: [{ op: 'set', zoneId: 'result', state: { status: 'idle' } }],
@@ -640,6 +666,24 @@ function catalogView(viewId) {
       if (!current) return error('UNAUTHENTICATED', 'Session expired.');
       const route = navigation(current, event);
       if (route) return route;
+      if (event.event === `${viewId}.open`) {
+        const selectedId = Number(event.param);
+        if (!Number.isSafeInteger(selectedId) || selectedId <= 0)
+          return error('VALIDATION', 'Invalid record.');
+        current.selectedRecordKind = viewId;
+        current.selectedRecord = selectedId;
+        current.recordPage = 1;
+        try {
+          await readView('catalog-detail', current);
+        } catch {
+          current.selectedRecordKind = null;
+          current.selectedRecord = null;
+          return error('FORBIDDEN', 'Record unavailable.');
+        }
+        return { ok: true, fromVersion: event.stateVersion,
+          stateVersion: event.stateVersion + 1, replayed: false, ops: [],
+          navigate: 'catalog-detail' };
+      }
       const filter = current.catalogFilters[viewId];
       if (event.event === `${viewId}.search`) {
         if (typeof event.payload.query !== 'string' || event.payload.query.length > 80)
@@ -661,6 +705,29 @@ function catalogView(viewId) {
   };
 }
 
+const catalogDetail = {
+  viewId: 'catalog-detail',
+  load(session) { return readView('catalog-detail', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    const route = navigation(current, event);
+    if (route) return route;
+    if (event.event === 'record.back') return { ok: true,
+      fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+      replayed: false, ops: [], navigate: current.selectedRecordKind };
+    if (event.event === 'record.next') current.recordPage += 1;
+    else if (event.event === 'record.previous') current.recordPage = Math.max(1, current.recordPage - 1);
+    else return error('VALIDATION', 'Action unavailable.');
+    const updated = await readView('catalog-detail', current);
+    if (event.event === 'record.next' && !updated.zones.items.items.length) {
+      current.recordPage -= 1;
+      return error('VALIDATION', 'No more entries.');
+    }
+    return changed(event.stateVersion, updated);
+  },
+};
+
 export const views = [login, dashboard, agencies, products, collections, agencyDetail, agencyForm,
   agencyConfirm, productDetail, productForm, productConfirm, collectionDetail, collectionPayment,
-  ...['guides', 'liquidations', 'inventory'].map(catalogView)];
+  catalogDetail, ...['guides', 'liquidations', 'inventory'].map(catalogView)];

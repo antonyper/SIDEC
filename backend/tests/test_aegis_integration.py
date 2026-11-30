@@ -105,6 +105,21 @@ def test_parallel_claim_conflict_and_object_scope(records):
                       headers=operator_headers).status_code == 404
     assert client.get(f"/aegis/v1/views/collection-detail?collection_id={collections[1]}",
                       headers=operator_headers).status_code == 404
+    with SessionLocal() as db:
+        records_by_agency = db.execute(text("""
+            SELECT g.agencia_id, g.id AS guide_id, l.id AS liquidation_id
+            FROM guia g JOIN liquidaciones l ON l.guia_id = g.id
+            WHERE g.agencia_id IN (:first_agency, :second_agency)
+        """), {"first_agency": first_agency,
+               "second_agency": second_agency}).mappings().all()
+    for record in records_by_agency:
+        expected = 200 if record["agencia_id"] == first_agency else 404
+        for kind, record_id in (("guides", record["guide_id"]),
+                                ("liquidations", record["liquidation_id"])):
+            response = client.get(
+                f"/aegis/v1/views/catalog-detail?record_kind={kind}&record_id={record_id}",
+                headers=operator_headers)
+            assert response.status_code == expected
     refused = client.post("/aegis/v1/events/collection.mark-collected", json={**stale,
         "eventId": uuid4().hex, "param": collections[1]}, headers=operator_headers)
     assert refused.json()["code"] == "REFUSED"

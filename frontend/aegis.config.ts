@@ -18,6 +18,7 @@ export default defineConfig({
     guides: { loginView: 'login' },
     liquidations: { loginView: 'login' },
     inventory: { loginView: 'login' },
+    'catalog-detail': { loginView: 'login' },
     'agency-detail': { loginView: 'login' },
     'agency-form': { loginView: 'login' },
     'agency-confirm': { loginView: 'login' },

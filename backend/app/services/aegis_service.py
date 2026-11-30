@@ -19,7 +19,8 @@ class AegisService:
 
     def view(self, view: str, user, agency_id: int | None, collection_id: int | None,
              query: str, page: int, size: int, status: str = "ALL", sort: str = "recent",
-             product_id: int | None = None) -> dict:
+             product_id: int | None = None, record_kind: str | None = None,
+             record_id: int | None = None) -> dict:
         is_admin = user.rol == RolUsuario.ADMIN
         if view == "dashboard":
             row = self.repository.dashboard(user.id, is_admin)
@@ -111,6 +112,41 @@ class AegisService:
                      for row in rows]
             state = {"catalog.items": items, "catalog.total": rows[0]["total"] if rows else 0,
                      "catalog.page": page}
+            version = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+            return {"stateVersion": version, "state": state}
+        if view == "catalog-detail":
+            if record_kind not in ("guides", "liquidations", "inventory") or not record_id:
+                return {"code": "VALIDATION", "message": "Invalid record."}
+            result = self.repository.catalog_detail(record_kind, record_id, page, size,
+                                                     user.id, is_admin)
+            if result is None:
+                return {"code": "NOT_FOUND", "message": "Record unavailable."}
+            parent, rows = result
+            if record_kind == "guides":
+                items = [{"id": str(row["id"]), "label": row["label"],
+                          "detail": f'{row["cantidad"]} delivered · S/ {row["precio"]} · '
+                                    f'{row["porcentaje_cobro"]}% collection'} for row in rows]
+            elif record_kind == "liquidations":
+                items = [{"id": str(row["id"]), "label": row["label"],
+                          "detail": f'{row["cantidad_vendida"]} sold · '
+                                    f'{row["cantidad_devuelta"]} returned · '
+                                    f'S/ {row["amount"]} total'} for row in rows]
+            else:
+                items = [{"id": str(row["id"]), "label": row["label"].replace("_", " ").title(),
+                          "detail": f'{row["date"]} · {row["cantidad"]} units'
+                                    + (f' · {row["notes"]}' if row["notes"] else '')}
+                         for row in rows]
+            state = {"record.title": parent["name"],
+                     "record.kind": {"guides": "Guide", "liquidations": "Liquidation",
+                                     "inventory": "Inventory"}[record_kind],
+                     "record.code": parent["code"], "record.date": parent["date"] or "—",
+                     "record.dateLabel": "Latest movement" if record_kind == "inventory" else "Date",
+                     "record.status": parent["status"].replace("_", " ").title(),
+                     "record.notes": parent["notes"] or "—",
+                     "record.notesLabel": "Category" if record_kind == "inventory" else "Notes",
+                     "record.items": items,
+                     "record.total": rows[0]["total"] if rows else 0,
+                     "record.page": page}
             version = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
             return {"stateVersion": version, "state": state}
         if view == "agencies":

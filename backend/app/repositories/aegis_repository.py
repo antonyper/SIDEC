@@ -224,6 +224,68 @@ class AegisRepository:
             "offset": (page - 1) * size, "user_id": user_id, "is_admin": is_admin,
         }).mappings().all()
 
+    def catalog_detail(self, kind: str, record_id: int, page: int, size: int,
+                       user_id: int, is_admin: bool):
+        scope = """(:is_admin OR EXISTS (SELECT 1 FROM aegis_agency_access s
+                   WHERE s.user_id = :user_id AND s.agency_id = a.id))"""
+        parents = {
+            "guides": f"""
+                SELECT g.numero_guia AS code, a.nombre AS name, g.fecha::text AS date,
+                       g.estado::text AS status, coalesce(g.observacion, '') AS notes
+                FROM guia g JOIN agencias a ON a.id = g.agencia_id
+                WHERE g.id = :record_id AND NOT a.eliminado AND {scope}
+            """,
+            "liquidations": f"""
+                SELECT g.numero_guia AS code, a.nombre AS name, l.fecha::text AS date,
+                       l.estado::text AS status, coalesce(l.observacion, '') AS notes
+                FROM liquidaciones l JOIN guia g ON g.id = l.guia_id
+                JOIN agencias a ON a.id = g.agencia_id
+                WHERE l.id = :record_id AND NOT a.eliminado AND {scope}
+            """,
+            "inventory": """
+                SELECT p.codigo AS code, p.nombre AS name,
+                       coalesce((SELECT max(m.fecha)::text FROM movimientos_inventario m
+                                 WHERE m.producto_id = p.id), '') AS date,
+                       p.estado::text AS status, coalesce(p.categoria, '') AS notes
+                FROM producto p WHERE p.id = :record_id AND NOT p.eliminado
+            """,
+        }
+        lines = {
+            "guides": """
+                SELECT d.id, p.nombre AS label, d.cantidad, d.precio,
+                       d.porcentaje_cobro, count(*) OVER () AS total
+                FROM detalle_guia d JOIN producto p ON p.id = d.producto_id
+                WHERE d.guia_id = :record_id ORDER BY d.id
+                LIMIT :size OFFSET :offset
+            """,
+            "liquidations": """
+                SELECT d.id, coalesce(p.nombre, 'Product removed') AS label,
+                       d.cantidad_vendida, d.cantidad_devuelta, d.total AS amount,
+                       count(*) OVER () AS total
+                FROM detalle_liquidaciones d
+                LEFT JOIN detalle_guia dg ON dg.id = d.detalle_guia_id
+                LEFT JOIN producto p ON p.id = dg.producto_id
+                WHERE d.liquidacion_id = :record_id ORDER BY d.id
+                LIMIT :size OFFSET :offset
+            """,
+            "inventory": """
+                SELECT m.id, m.tipo::text AS label, m.cantidad, m.fecha::text AS date,
+                       coalesce(m.observacion, '') AS notes,
+                       count(*) OVER () AS total
+                FROM movimientos_inventario m WHERE m.producto_id = :record_id
+                ORDER BY m.fecha DESC, m.id DESC LIMIT :size OFFSET :offset
+            """,
+        }
+        if kind not in parents:
+            return None
+        params = {"record_id": record_id, "user_id": user_id, "is_admin": is_admin,
+                  "size": size, "offset": (page - 1) * size}
+        parent = self.db.execute(text(parents[kind]), params).mappings().first()
+        if parent is None:
+            return None
+        items = self.db.execute(text(lines[kind]), params).mappings().all()
+        return parent, items
+
     def collection(self, collection_id: int, user_id: int, is_admin: bool, lock: bool = False):
         suffix = "FOR UPDATE OF c" if lock else ""
         return self.db.execute(text(f"""

@@ -55,6 +55,7 @@ def login(data: LoginRequest):
     with SessionLocal() as db:
         response = UsuarioService(UsuarioRepository(db)).login(data)
         return {"userId": response.usuario.id, "role": response.usuario.rol,
+                "name": response.usuario.nombre,
                 "accessToken": create_access_token(str(response.usuario.id), response.usuario.rol.value)}
 
 
@@ -71,6 +72,8 @@ def session_token(data: SessionTokenRequest, x_aegis_service: str | None = Heade
 @router.get("/views/{view}")
 def get_view(view: str, agency_id: int | None = None, collection_id: int | None = None,
              product_id: int | None = None,
+             record_kind: Literal["guides", "liquidations", "inventory"] | None = None,
+             record_id: int | None = Query(default=None, gt=0),
              query: str = Query(default="", max_length=80), page: int = Query(default=1, ge=1),
              size: int = Query(default=20, ge=1, le=30),
              status: Literal["ALL", "PENDIENTE", "COBRADO", "ANULADA", "ACTIVO", "INACTIVO"] = "ALL",
@@ -83,7 +86,8 @@ def get_view(view: str, agency_id: int | None = None, collection_id: int | None 
         repository.snapshot()
         user = current_user(db, authorization)
         result = AegisService(repository).view(
-            view, user, agency_id, collection_id, query, page, size, status, sort, product_id
+            view, user, agency_id, collection_id, query, page, size, status, sort, product_id,
+            record_kind, record_id
         )
         if "code" in result:
             raise HTTPException(status_code=404, detail=result)

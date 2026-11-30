@@ -3,7 +3,7 @@ import { Action, Collection, Row, Stack, Status, Text, View } from '@aegis/ui';
 export default function AgencyDetail() {
   return <View title="Agency" dataClass="internal" as="div" className="workspace">
     <Stack as="header" className="workspace-header">
-      <Row className="workspace-brand"><Text id="brand-mark" as="span" className="workspace-mark">SD</Text><Text id="brand-name" as="span">SIDEC</Text></Row>
+      <Row className="workspace-brand"><Text id="brand-mark" as="span" className="workspace-mark">SD</Text><Stack className="workspace-brand-copy"><Text id="brand-name" as="strong">SIDEC</Text><Text id="brand-description" as="span">Distribution and consignment</Text></Stack></Row>
       <Stack className="workspace-menu">
         <Row className="workspace-links">
           <Action id="nav-home" event="nav.dashboard" status="result" className="nav-action">Overview</Action>
@@ -13,10 +13,12 @@ export default function AgencyDetail() {
           <Action id="nav-guides" event="nav.guides" status="result" className="nav-action">Guides</Action>
           <Action id="nav-liquidations" event="nav.liquidations" status="result" className="nav-action">Liquidations</Action>
           <Action id="nav-inventory" event="nav.inventory" status="result" className="nav-action">Inventory</Action>
+          <Stack className="workspace-account"><Text id="account-name" bind="identity.name" as="strong" /><Text id="account-role" bind="identity.role" as="span" /></Stack>
           <Action id="nav-logout" event="session.logout" status="result" className="nav-action nav-logout">Sign out</Action>
         </Row>
       </Stack>
     </Stack>
+    <Row className="workspace-topbar"><Text id="topbar-context" as="span">SIDEC / Workspace</Text><Text id="topbar-title" as="strong">Agency</Text></Row>
     <Stack as="main" className="workspace-main detail-main">
       <Text bind="agency.name" as="h1" className="workspace-title" />
       <Row className="detail-kicker"><Text id="agency-record-label">Agency</Text><Text bind="agency.code" /></Row>
