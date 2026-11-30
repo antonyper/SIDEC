@@ -19,6 +19,104 @@ class AegisRepository:
     def snapshot(self) -> None:
         self.db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
 
+    def users(self, query: str, page: int, size: int):
+        return self.db.execute(text("""
+            SELECT id, nombre, username, rol::text AS role, activo, row_version,
+                   count(*) OVER () AS total
+            FROM usuarios
+            WHERE :query = '' OR nombre ILIKE :pattern OR username ILIKE :pattern
+            ORDER BY nombre, id LIMIT :size OFFSET :offset
+        """), {"query": query, "pattern": f"%{query}%", "size": size,
+               "offset": (page - 1) * size}).mappings().all()
+
+    def user(self, user_id: int, lock: bool = False):
+        suffix = "FOR UPDATE" if lock else ""
+        return self.db.execute(text(f"""
+            SELECT id, nombre, username, rol::text AS role, activo, row_version
+            FROM usuarios WHERE id = :user_id {suffix}
+        """), {"user_id": user_id}).mappings().first()
+
+    def user_agencies(self, user_id: int, page: int, size: int):
+        return self.db.execute(text("""
+            SELECT a.id, a.codigo, a.nombre,
+                   (s.user_id IS NOT NULL) AS assigned,
+                   count(*) OVER () AS total
+            FROM agencias a LEFT JOIN aegis_agency_access s
+                ON s.agency_id = a.id AND s.user_id = :user_id
+            WHERE NOT a.eliminado
+            ORDER BY a.nombre, a.id LIMIT :size OFFSET :offset
+        """), {"user_id": user_id, "size": size,
+               "offset": (page - 1) * size}).mappings().all()
+
+    def create_user(self, name: str, username: str, password_hash: str, role: str):
+        return self.db.execute(text("""
+            INSERT INTO usuarios (nombre, username, password_hash, rol, activo,
+                                  created_at, updated_at, row_version)
+            VALUES (:name, :username, :password_hash, :role, true,
+                    now(), now(), 1)
+            ON CONFLICT (username) DO NOTHING
+            RETURNING id, row_version
+        """), {"name": name, "username": username,
+               "password_hash": password_hash, "role": role}).mappings().one_or_none()
+
+    def update_user(self, user_id: int, name: str, role: str, password_hash: str | None):
+        return self.db.execute(text("""
+            UPDATE usuarios SET nombre = :name, rol = :role,
+                password_hash = coalesce(:password_hash, password_hash), updated_at = now()
+            WHERE id = :user_id RETURNING row_version
+        """), {"user_id": user_id, "name": name, "role": role,
+               "password_hash": password_hash}).mappings().one()
+
+    def change_user_status(self, user_id: int, active: bool):
+        return self.db.execute(text("""
+            UPDATE usuarios SET activo = :active, updated_at = now()
+            WHERE id = :user_id RETURNING row_version
+        """), {"user_id": user_id, "active": active}).mappings().one()
+
+    def set_user_agency(self, user_id: int, agency_id: int, assigned: bool):
+        if assigned:
+            self.db.execute(text("""
+                INSERT INTO aegis_agency_access (user_id, agency_id)
+                VALUES (:user_id, :agency_id) ON CONFLICT DO NOTHING
+            """), {"user_id": user_id, "agency_id": agency_id})
+        else:
+            self.db.execute(text("""
+                DELETE FROM aegis_agency_access
+                WHERE user_id = :user_id AND agency_id = :agency_id
+            """), {"user_id": user_id, "agency_id": agency_id})
+        return self.db.execute(text("""
+            UPDATE usuarios SET updated_at = now() WHERE id = :user_id
+            RETURNING row_version
+        """), {"user_id": user_id}).mappings().one()
+
+    def movement(self, movement_id: int, lock: bool = False):
+        suffix = "FOR UPDATE" if lock else ""
+        return self.db.execute(text(f"""
+            SELECT id, producto_id, tipo::text AS type, cantidad, fecha,
+                   observacion, detalle_guia_id, detalle_liquidacion_id, row_version
+            FROM movimientos_inventario WHERE id = :movement_id {suffix}
+        """), {"movement_id": movement_id}).mappings().first()
+
+    def create_movement(self, product_id: int, movement_type: str, quantity, date_value, notes: str):
+        return self.db.execute(text("""
+            INSERT INTO movimientos_inventario
+                (producto_id, tipo, cantidad, fecha, observacion, created_at, updated_at, row_version)
+            VALUES (:product_id, :type, :quantity, :date_value, :notes, now(), now(), 1)
+            RETURNING id, row_version
+        """), {"product_id": product_id, "type": movement_type,
+               "quantity": quantity, "date_value": date_value,
+               "notes": notes or None}).mappings().one()
+
+    def update_movement(self, movement_id: int, movement_type: str, quantity, date_value, notes: str):
+        return self.db.execute(text("""
+            UPDATE movimientos_inventario
+            SET tipo = :type, cantidad = :quantity, fecha = :date_value,
+                observacion = :notes, updated_at = now()
+            WHERE id = :movement_id RETURNING row_version
+        """), {"movement_id": movement_id, "type": movement_type,
+               "quantity": quantity, "date_value": date_value,
+               "notes": notes or None}).mappings().one()
+
     def dashboard(self, user_id: int, is_admin: bool):
         return self.db.execute(text("""
             WITH visible_agencies AS (
@@ -171,7 +269,7 @@ class AegisRepository:
         return self.db.execute(text(statement), {"product_id": product_id}).mappings().one()
 
     def catalog(self, view: str, query: str, page: int, size: int,
-                user_id: int, is_admin: bool):
+                user_id: int, is_admin: bool, status: str = "ALL"):
         statements = {
             "products": """
                 SELECT p.id, p.codigo AS code, p.nombre AS name,
@@ -190,6 +288,7 @@ class AegisRepository:
                 WHERE NOT a.eliminado
                   AND (:is_admin OR EXISTS (SELECT 1 FROM aegis_agency_access s
                       WHERE s.user_id = :user_id AND s.agency_id = a.id))
+                  AND (:status = 'ALL' OR g.estado::text = :status)
                   AND (:query = '' OR g.numero_guia ILIKE :pattern OR a.nombre ILIKE :pattern)
                 ORDER BY g.fecha DESC, g.id DESC LIMIT :size OFFSET :offset
             """,
@@ -222,6 +321,7 @@ class AegisRepository:
         return self.db.execute(text(statements[view]), {
             "query": query, "pattern": f"%{query}%", "size": size,
             "offset": (page - 1) * size, "user_id": user_id, "is_admin": is_admin,
+            "status": status,
         }).mappings().all()
 
     def catalog_detail(self, kind: str, record_id: int, page: int, size: int,
@@ -231,22 +331,32 @@ class AegisRepository:
         parents = {
             "guides": f"""
                 SELECT g.numero_guia AS code, a.nombre AS name, g.fecha::text AS date,
-                       g.estado::text AS status, coalesce(g.observacion, '') AS notes
+                       g.estado::text AS status, coalesce(g.observacion, '') AS notes,
+                       NULL::integer AS guide_id, NULL::integer AS collection_id,
+                       NULL::numeric AS amount, NULL::numeric AS paid,
+                       NULL::numeric AS pending
                 FROM guia g JOIN agencias a ON a.id = g.agencia_id
                 WHERE g.id = :record_id AND NOT a.eliminado AND {scope}
             """,
             "liquidations": f"""
                 SELECT g.numero_guia AS code, a.nombre AS name, l.fecha::text AS date,
-                       l.estado::text AS status, coalesce(l.observacion, '') AS notes
+                       l.estado::text AS status, coalesce(l.observacion, '') AS notes,
+                       g.id AS guide_id, c.id AS collection_id,
+                       c.monto AS amount, c.monto_pagado AS paid,
+                       c.monto_pendiente AS pending
                 FROM liquidaciones l JOIN guia g ON g.id = l.guia_id
                 JOIN agencias a ON a.id = g.agencia_id
+                LEFT JOIN cobranzas c ON c.liquidacion_id = l.id
                 WHERE l.id = :record_id AND NOT a.eliminado AND {scope}
             """,
             "inventory": """
                 SELECT p.codigo AS code, p.nombre AS name,
                        coalesce((SELECT max(m.fecha)::text FROM movimientos_inventario m
                                  WHERE m.producto_id = p.id), '') AS date,
-                       p.estado::text AS status, coalesce(p.categoria, '') AS notes
+                       p.estado::text AS status, coalesce(p.categoria, '') AS notes,
+                       NULL::integer AS guide_id, NULL::integer AS collection_id,
+                       NULL::numeric AS amount, NULL::numeric AS paid,
+                       NULL::numeric AS pending
                 FROM producto p WHERE p.id = :record_id AND NOT p.eliminado
             """,
         }
@@ -261,6 +371,7 @@ class AegisRepository:
             "liquidations": """
                 SELECT d.id, coalesce(p.nombre, 'Product removed') AS label,
                        d.cantidad_vendida, d.cantidad_devuelta, d.total AS amount,
+                       dg.precio, dg.porcentaje_cobro,
                        count(*) OVER () AS total
                 FROM detalle_liquidaciones d
                 LEFT JOIN detalle_guia dg ON dg.id = d.detalle_guia_id
@@ -271,6 +382,7 @@ class AegisRepository:
             "inventory": """
                 SELECT m.id, m.tipo::text AS label, m.cantidad, m.fecha::text AS date,
                        coalesce(m.observacion, '') AS notes,
+                       m.detalle_guia_id, m.detalle_liquidacion_id,
                        count(*) OVER () AS total
                 FROM movimientos_inventario m WHERE m.producto_id = :record_id
                 ORDER BY m.fecha DESC, m.id DESC LIMIT :size OFFSET :offset

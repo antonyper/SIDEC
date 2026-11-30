@@ -22,6 +22,9 @@ function createSession(userId = null, role = null, accessToken = null, name = nu
     catalogFilters: Object.fromEntries(['products', 'guides', 'liquidations', 'inventory']
       .map((view) => [view, { query: '', page: 1 }])),
     selectedRecordKind: null, selectedRecord: null, recordPage: 1,
+    selectedMovement: null,
+    selectedUser: null, userQuery: '', userPage: 1, userAgencyPage: 1,
+    guideStatus: 'ALL',
   };
   sessions.set(session.id, session);
   return session;
@@ -79,10 +82,41 @@ function zones(viewId, state, session = null) {
     collections: { text: number.format(state['dashboard.collections']) },
     pending: { text: number.format(state['dashboard.pending']) },
     outstanding: { text: money(state['dashboard.outstanding']) },
+    'admin-links': { items: state['dashboard.adminLinks'].map((item) => ({ key: item.id, text: item.label })) },
+  };
+  if (viewId === 'users') return {
+    items: { items: state['users.items'].map((item) => ({ key: item.id,
+      text: [item.name, item.username, item.role, item.status] })) },
+    total: { text: number.format(state['users.total']) },
+    page: { text: String(state['users.page']) },
+  };
+  if (viewId === 'user-form') return {
+    title: { text: state['userForm.title'] },
+    name: { value: state['userForm.name'] },
+    username: { value: state['userForm.username'] },
+    role: { items: state['userForm.roles'].map((item) => ({ key: item.key, text: item.label })),
+      value: state['userForm.role'] },
+  };
+  if (viewId === 'user-detail') return {
+    name: { text: state['user.name'] }, username: { text: state['user.username'] },
+    role: { text: state['user.role'] }, status: { text: state['user.status'] },
+    'access-rows': { items: state['user.accessRows'].map((item) => ({ key: item.id,
+      text: [item.code, item.name, item.assigned, item.action] })) },
+    total: { text: number.format(state['user.total']) },
+    page: { text: String(state['user.page']) },
+  };
+  if (viewId === 'movement-form') return {
+    title: { text: state['movement.title'] },
+    product: { text: state['movement.product'] },
+    type: { items: state['movement.types'].map((item) => ({ key: item.key, text: item.label })),
+      value: state['movement.type'] },
+    quantity: { value: state['movement.quantity'] },
+    date: { value: state['movement.date'] },
+    notes: { value: state['movement.notes'] },
   };
   if (viewId === 'collections') return {
     items: { items: state['collections.items'].map((item) => ({ key: item.id,
-      text: [item.guide, item.agency, item.status, money(item.pending)] })) },
+      text: [item.guide, item.agency, item.status, money(item.amount), money(item.paid), money(item.pending)] })) },
     total: { text: number.format(state['collections.total']) },
     page: { text: String(state['collections.page']) },
     'pending-total': { text: money(state['collections.pendingTotal']) },
@@ -114,6 +148,10 @@ function zones(viewId, state, session = null) {
       text: [item.code, item.name, item.detail, item.status, item.amount] })) },
     total: { text: number.format(state['catalog.total']) },
     page: { text: String(state['catalog.page']) },
+    ...(viewId === 'guides' ? { status: {
+      items: state['catalog.statuses'].map((item) => ({ key: item.key.toLowerCase(), text: item.label })),
+      value: session?.guideStatus.toLowerCase() ?? 'all',
+    } } : {}),
   };
   if (viewId === 'catalog-detail') return {
     title: { text: state['record.title'] },
@@ -124,8 +162,14 @@ function zones(viewId, state, session = null) {
     status: { text: state['record.status'] },
     notes: { text: state['record.notes'] },
     'notes-label': { text: state['record.notesLabel'] },
+    financial: { text: state['record.financial'] },
+    related: { items: state['record.related'].map((item) => ({ key: item.id, text: item.label })) },
     items: { items: state['record.items'].map((item) => ({ key: item.id,
       text: [item.label, item.detail] })) },
+    'movement-actions': { items: state['record.adminActions'].map((item) => ({
+      key: item.id, text: item.label })) },
+    'editable-movements': { items: state['record.editableMovements'].map((item) => ({
+      key: item.id, text: item.label })) },
     total: { text: number.format(state['record.total']) },
     page: { text: String(state['record.page']) },
   };
@@ -202,6 +246,7 @@ async function readView(viewId, session) {
   } else if (['guides', 'liquidations', 'inventory'].includes(viewId)) {
     const filter = session.catalogFilters[viewId];
     params.set('query', filter.query);
+    if (viewId === 'guides') params.set('status', session.guideStatus);
     params.set('page', String(filter.page));
     params.set('size', String(pageSize));
   } else if (viewId === 'catalog-detail') {
@@ -219,6 +264,22 @@ async function readView(viewId, session) {
   } else if (viewId === 'collection-detail' || viewId === 'collection-payment') {
     if (!session.selectedCollection) throw new Error('No collection selected');
     params.set('collection_id', String(session.selectedCollection));
+  } else if (viewId === 'users') {
+    params.set('query', session.userQuery);
+    params.set('page', String(session.userPage));
+    params.set('size', String(pageSize));
+  } else if (viewId === 'user-form' || viewId === 'user-detail') {
+    if (!session.selectedUser && viewId !== 'user-form') throw new Error('No user selected');
+    if (session.selectedUser) params.set('record_id', String(session.selectedUser));
+    if (viewId === 'user-detail') {
+      params.set('page', String(session.userAgencyPage));
+      params.set('size', String(pageSize));
+    }
+  } else if (viewId === 'movement-form') {
+    if (session.selectedRecordKind !== 'inventory' || !session.selectedRecord)
+      throw new Error('No inventory product selected');
+    params.set('record_id', String(session.selectedRecord));
+    if (session.selectedMovement) params.set('movement_id', String(session.selectedMovement));
   }
   const result = await api(`views/${viewId}?${params}`, undefined, session.accessToken);
   return { stateVersion: version(result.stateVersion), zones: {
@@ -247,8 +308,10 @@ function navigation(session, event) {
   const target = { 'nav.dashboard': 'dashboard', 'nav.agencies': 'agencies',
     'nav.collections': 'collections', 'nav.products': 'products', 'nav.guides': 'guides',
     'nav.liquidations': 'liquidations', 'nav.inventory': 'inventory',
+    'nav.users': 'users',
     'session.logout': 'login' }[event.event];
   if (!target) return null;
+  if (target === 'users' && !session.roles.includes('admin')) return null;
   const logout = event.event === 'session.logout';
   if (logout) sessions.delete(session.id);
   return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
@@ -688,6 +751,12 @@ function catalogView(viewId) {
       if (event.event === `${viewId}.search`) {
         if (typeof event.payload.query !== 'string' || event.payload.query.length > 80)
           return error('VALIDATION', 'Invalid search.');
+        if (viewId === 'guides') {
+          if (!['all', 'en_venta', 'pendiente_liquidacion', 'parcialmente_liquidada',
+            'liquidada', 'anulada'].includes(event.payload.status))
+            return error('VALIDATION', 'Invalid guide status.');
+          current.guideStatus = event.payload.status.toUpperCase();
+        }
         filter.query = event.payload.query;
         filter.page = 1;
       } else if (event.event === `${viewId}.next`) {
@@ -716,6 +785,41 @@ const catalogDetail = {
     if (event.event === 'record.back') return { ok: true,
       fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
       replayed: false, ops: [], navigate: current.selectedRecordKind };
+    if (event.event === 'record.open-related') {
+      const match = /^(guides|collections)-(\d+)$/.exec(String(event.param ?? ''));
+      if (!match || !Number.isSafeInteger(Number(match[2])) || Number(match[2]) <= 0)
+        return error('VALIDATION', 'Invalid related record.');
+      const previous = { kind: current.selectedRecordKind, id: current.selectedRecord,
+        collection: current.selectedCollection, page: current.recordPage };
+      if (match[1] === 'guides') {
+        current.selectedRecordKind = 'guides';
+        current.selectedRecord = Number(match[2]);
+        current.recordPage = 1;
+      } else current.selectedCollection = Number(match[2]);
+      const target = match[1] === 'guides' ? 'catalog-detail' : 'collection-detail';
+      try { await readView(target, current); }
+      catch {
+        current.selectedRecordKind = previous.kind;
+        current.selectedRecord = previous.id;
+        current.selectedCollection = previous.collection;
+        current.recordPage = previous.page;
+        return error('FORBIDDEN', 'Related record unavailable.');
+      }
+      return { ok: true, fromVersion: event.stateVersion,
+        stateVersion: event.stateVersion + 1, replayed: false, ops: [], navigate: target };
+    }
+    if (event.event === 'inventory.movement-new' || event.event === 'inventory.movement-edit') {
+      if (!current.roles.includes('admin') || current.selectedRecordKind !== 'inventory')
+        return error('FORBIDDEN', 'Administrator access required.');
+      const id = event.event === 'inventory.movement-edit' ? Number(event.param) : null;
+      if (id !== null && (!Number.isSafeInteger(id) || id <= 0))
+        return error('VALIDATION', 'Invalid movement.');
+      current.selectedMovement = id;
+      try { await readView('movement-form', current); }
+      catch { current.selectedMovement = null; return error('FORBIDDEN', 'Movement unavailable.'); }
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'movement-form' };
+    }
     if (event.event === 'record.next') current.recordPage += 1;
     else if (event.event === 'record.previous') current.recordPage = Math.max(1, current.recordPage - 1);
     else return error('VALIDATION', 'Action unavailable.');
@@ -728,6 +832,146 @@ const catalogDetail = {
   },
 };
 
+const movementForm = {
+  viewId: 'movement-form',
+  load(session) { return readView('movement-form', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    if (!current.roles.includes('admin') || current.selectedRecordKind !== 'inventory')
+      return error('FORBIDDEN', 'Administrator access required.');
+    const route = navigation(current, event);
+    if (route) return route;
+    if (event.event === 'inventory.movement-cancel') return { ok: true,
+      fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+      replayed: false, ops: [], navigate: 'catalog-detail' };
+    if (event.event !== 'inventory.movement-save') return error('VALIDATION', 'Action unavailable.');
+    const result = await api('events/inventory.movement-save', {
+      eventId: event.eventId, view: 'movement-form', stateVersion: String(event.stateVersion),
+      inputs: { ...event.payload, product: String(current.selectedRecord) },
+      param: current.selectedMovement,
+    }, current.accessToken);
+    if (result.code === 'STATE_CONFLICT') return error('STATE_CONFLICT', result.message, 'refresh');
+    if (result.code) return error('VALIDATION', result.message);
+    current.selectedMovement = null;
+    return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+      replayed: false, ops: [], navigate: 'catalog-detail' };
+  },
+};
+
+const users = {
+  viewId: 'users',
+  load(session) { return readView('users', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    if (!current.roles.includes('admin')) return error('FORBIDDEN', 'Administrator access required.');
+    const route = navigation(current, event);
+    if (route) return route;
+    if (event.event === 'user.new') {
+      current.selectedUser = null;
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'user-form' };
+    }
+    if (event.event === 'user.select') {
+      const id = Number(event.param);
+      if (!Number.isSafeInteger(id) || id <= 0) return error('VALIDATION', 'Invalid user.');
+      const result = await api('events/user.select', {
+        eventId: event.eventId, view: 'users', stateVersion: String(event.stateVersion),
+        inputs: {}, param: id,
+      }, current.accessToken);
+      if (result.code) return error('FORBIDDEN', result.message);
+      current.selectedUser = result.selectedId;
+      current.userAgencyPage = 1;
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'user-detail' };
+    }
+    if (event.event === 'users.search') {
+      if (typeof event.payload.query !== 'string' || event.payload.query.length > 80)
+        return error('VALIDATION', 'Invalid search.');
+      current.userQuery = event.payload.query;
+      current.userPage = 1;
+    } else if (event.event === 'users.next') current.userPage += 1;
+    else if (event.event === 'users.previous') current.userPage = Math.max(1, current.userPage - 1);
+    else return error('VALIDATION', 'Action unavailable.');
+    const updated = await readView('users', current);
+    if (event.event === 'users.next' && !updated.zones.items.items.length) {
+      current.userPage -= 1;
+      return error('VALIDATION', 'No more users.');
+    }
+    return changed(event.stateVersion, updated);
+  },
+};
+
+const userForm = {
+  viewId: 'user-form',
+  load(session) { return readView('user-form', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    if (!current.roles.includes('admin')) return error('FORBIDDEN', 'Administrator access required.');
+    const route = navigation(current, event);
+    if (route) return route;
+    if (event.event === 'user.cancel') return { ok: true, fromVersion: event.stateVersion,
+      stateVersion: event.stateVersion + 1, replayed: false, ops: [],
+      navigate: current.selectedUser ? 'user-detail' : 'users' };
+    if (event.event !== 'user.save') return error('VALIDATION', 'Action unavailable.');
+    const result = await api('events/user.save', {
+      eventId: event.eventId, view: 'user-form', stateVersion: String(event.stateVersion),
+      inputs: event.payload, param: current.selectedUser,
+    }, current.accessToken);
+    if (result.code === 'STATE_CONFLICT') return error('STATE_CONFLICT', result.message, 'refresh');
+    if (result.code) return error('VALIDATION', result.message);
+    current.selectedUser = result.selectedId;
+    current.userAgencyPage = 1;
+    return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+      replayed: false, ops: [], navigate: 'user-detail' };
+  },
+};
+
+const userDetail = {
+  viewId: 'user-detail',
+  load(session) { return readView('user-detail', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    if (!current.roles.includes('admin')) return error('FORBIDDEN', 'Administrator access required.');
+    const route = navigation(current, event);
+    if (route) return route;
+    if (event.event === 'user.back' || event.event === 'user.edit') return {
+      ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+      replayed: false, ops: [], navigate: event.event === 'user.back' ? 'users' : 'user-form',
+    };
+    if (event.event === 'user.next' || event.event === 'user.previous') {
+      current.userAgencyPage = event.event === 'user.next' ? current.userAgencyPage + 1 :
+        Math.max(1, current.userAgencyPage - 1);
+      const updated = await readView('user-detail', current);
+      if (event.event === 'user.next' && !updated.zones['access-rows'].items.length) {
+        current.userAgencyPage -= 1;
+        return error('VALIDATION', 'No more agencies.');
+      }
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion,
+        replayed: false, ops: Object.entries(updated.zones).map(([zoneId, state]) => ({ op: 'set', zoneId, state })) };
+    }
+    if (event.event !== 'user.toggle-status' && event.event !== 'user.agency')
+      return error('VALIDATION', 'Action unavailable.');
+    const agencyId = event.event === 'user.agency' ? Number(event.param) : current.selectedUser;
+    if (!Number.isSafeInteger(agencyId) || agencyId <= 0)
+      return error('VALIDATION', 'Invalid selection.');
+    const result = await api(`events/${event.event}`, {
+      eventId: event.eventId, view: 'user-detail', stateVersion: String(event.stateVersion),
+      inputs: event.event === 'user.agency' ? { user_id: String(current.selectedUser) } : {},
+      param: agencyId,
+    }, current.accessToken);
+    if (result.code === 'STATE_CONFLICT') return error('STATE_CONFLICT', result.message, 'refresh');
+    if (result.code) return error('VALIDATION', result.message);
+    const updated = await readView('user-detail', current);
+    return changed(event.stateVersion, updated, event.event === 'user.agency' ?
+      'Agency access updated.' : 'User status updated.');
+  },
+};
+
 export const views = [login, dashboard, agencies, products, collections, agencyDetail, agencyForm,
   agencyConfirm, productDetail, productForm, productConfirm, collectionDetail, collectionPayment,
-  catalogDetail, ...['guides', 'liquidations', 'inventory'].map(catalogView)];
+  catalogDetail, movementForm, users, userForm, userDetail,
+  ...['guides', 'liquidations', 'inventory'].map(catalogView)];

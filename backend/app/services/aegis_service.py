@@ -1,8 +1,11 @@
 import hashlib
 import json
+from datetime import date
 from decimal import Decimal, InvalidOperation
+from sqlalchemy import text
 
 from app.enums.rol_usuario import RolUsuario
+from app.core.security import hash_password
 from app.repositories.aegis_repository import AegisRepository
 
 
@@ -20,15 +23,76 @@ class AegisService:
     def view(self, view: str, user, agency_id: int | None, collection_id: int | None,
              query: str, page: int, size: int, status: str = "ALL", sort: str = "recent",
              product_id: int | None = None, record_kind: str | None = None,
-             record_id: int | None = None) -> dict:
+             record_id: int | None = None, movement_id: int | None = None) -> dict:
         is_admin = user.rol == RolUsuario.ADMIN
+        if view == "movement-form" and is_admin:
+            if not record_id or not self.repository.product(record_id):
+                return {"code": "NOT_FOUND", "message": "Product unavailable."}
+            if movement_id is None:
+                return {"stateVersion": "0", "state": {
+                    "movement.title": "Register movement", "movement.product": str(record_id),
+                    "movement.type": "INGRESO", "movement.quantity": "",
+                    "movement.date": date.today().isoformat(), "movement.notes": "",
+                    "movement.types": [{"key": "INGRESO", "label": "Stock received"},
+                                       {"key": "STOCK_INICIAL", "label": "Opening stock"}]}}
+            row = self.repository.movement(movement_id)
+            if not row or row["producto_id"] != record_id or row["detalle_guia_id"] or row["detalle_liquidacion_id"]:
+                return {"code": "NOT_FOUND", "message": "Movement unavailable."}
+            return {"stateVersion": str(row["row_version"]), "state": {
+                "movement.title": "Edit movement", "movement.product": str(record_id),
+                "movement.type": row["type"], "movement.quantity": str(row["cantidad"]),
+                "movement.date": row["fecha"].isoformat(),
+                "movement.notes": row["observacion"] or "",
+                "movement.types": [{"key": "INGRESO", "label": "Stock received"},
+                                   {"key": "STOCK_INICIAL", "label": "Opening stock"}]}}
+        if view == "users" and is_admin:
+            rows = self.repository.users(query, page, size)
+            items = [{"id": str(row["id"]), "name": row["nombre"],
+                      "username": row["username"], "role": row["role"],
+                      "status": "Active" if row["activo"] else "Inactive"} for row in rows]
+            state = {"users.items": items, "users.total": rows[0]["total"] if rows else 0,
+                     "users.page": page}
+            version = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+            return {"stateVersion": version, "state": state}
+        if view in ("user-form", "user-detail") and is_admin:
+            if record_id is None and view == "user-form":
+                return {"stateVersion": "0", "state": {
+                    "userForm.title": "New user", "userForm.name": "",
+                    "userForm.username": "", "userForm.role": "operador",
+                    "userForm.roles": [{"key": "admin", "label": "Administrator"},
+                                       {"key": "operador", "label": "Operator"}]}}
+            if not record_id:
+                return {"code": "NOT_FOUND", "message": "User unavailable."}
+            row = self.repository.user(record_id)
+            if not row:
+                return {"code": "NOT_FOUND", "message": "User unavailable."}
+            if view == "user-form":
+                return {"stateVersion": str(row["row_version"]), "state": {
+                    "userForm.title": "Edit user", "userForm.name": row["nombre"],
+                    "userForm.username": row["username"],
+                    "userForm.role": row["role"].lower(),
+                    "userForm.roles": [{"key": "admin", "label": "Administrator"},
+                                       {"key": "operador", "label": "Operator"}]}}
+            agencies = self.repository.user_agencies(record_id, page, size) if row["role"] == "OPERADOR" else []
+            return {"stateVersion": str(row["row_version"]), "state": {
+                "user.name": row["nombre"], "user.username": row["username"],
+                "user.role": row["role"],
+                "user.status": "Active" if row["activo"] else "Inactive",
+                "user.accessRows": [{"id": str(a["id"]), "code": a["codigo"],
+                                   "name": a["nombre"], "assigned": "Assigned" if a["assigned"] else "Not assigned",
+                                   "action": "Remove access" if a["assigned"] else "Grant access"}
+                                  for a in agencies],
+                "user.total": agencies[0]["total"] if agencies else 0,
+                "user.page": page}}
         if view == "dashboard":
             row = self.repository.dashboard(user.id, is_admin)
             state = {"dashboard.agencies": row["agencies"],
                      "dashboard.guides": row["guides"],
                      "dashboard.collections": row["collections"],
                      "dashboard.pending": row["pending"],
-                     "dashboard.outstanding": cents(row["outstanding"])}
+                     "dashboard.outstanding": cents(row["outstanding"]),
+                     "dashboard.adminLinks": ([{"id": "users", "label": "Manage users"}]
+                                              if is_admin else [])}
             version = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
             return {"stateVersion": version, "state": state}
         if view == "collections":
@@ -103,7 +167,10 @@ class AegisService:
                     "product.price": cents(row["precio"]),
                     "product.status": str(row["estado"])}}
         if view in ("guides", "liquidations", "inventory"):
-            rows = self.repository.catalog(view, query, page, size, user.id, is_admin)
+            if view == "guides" and status not in ("ALL", "EN_VENTA", "PENDIENTE_LIQUIDACION",
+                                                     "PARCIALMENTE_LIQUIDADA", "LIQUIDADA", "ANULADA"):
+                return {"code": "VALIDATION", "message": "Invalid guide status."}
+            rows = self.repository.catalog(view, query, page, size, user.id, is_admin, status)
             items = [{"id": str(row["id"]), "code": row["code"],
                       "name": row["name"], "status": row["status"].replace("_", " ").title(),
                       "detail": row["detail"] or "—",
@@ -112,6 +179,15 @@ class AegisService:
                      for row in rows]
             state = {"catalog.items": items, "catalog.total": rows[0]["total"] if rows else 0,
                      "catalog.page": page}
+            if view == "guides":
+                state["catalog.statuses"] = [
+                    {"key": "ALL", "label": "All statuses"},
+                    {"key": "EN_VENTA", "label": "In sale"},
+                    {"key": "PENDIENTE_LIQUIDACION", "label": "Pending liquidation"},
+                    {"key": "PARCIALMENTE_LIQUIDADA", "label": "Partially liquidated"},
+                    {"key": "LIQUIDADA", "label": "Liquidated"},
+                    {"key": "ANULADA", "label": "Cancelled"},
+                ]
             version = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
             return {"stateVersion": version, "state": state}
         if view == "catalog-detail":
@@ -125,11 +201,14 @@ class AegisService:
             if record_kind == "guides":
                 items = [{"id": str(row["id"]), "label": row["label"],
                           "detail": f'{row["cantidad"]} delivered · S/ {row["precio"]} · '
-                                    f'{row["porcentaje_cobro"]}% collection'} for row in rows]
+                                    f'{row["porcentaje_cobro"]}% collection · '
+                                    f'S/ {(row["cantidad"] * row["precio"]):.2f} value'} for row in rows]
             elif record_kind == "liquidations":
                 items = [{"id": str(row["id"]), "label": row["label"],
                           "detail": f'{row["cantidad_vendida"]} sold · '
                                     f'{row["cantidad_devuelta"]} returned · '
+                                    f'S/ {row["precio"] if row["precio"] is not None else "—"} price · '
+                                    f'{row["porcentaje_cobro"] if row["porcentaje_cobro"] is not None else "—"}% collection · '
                                     f'S/ {row["amount"]} total'} for row in rows]
             else:
                 items = [{"id": str(row["id"]), "label": row["label"].replace("_", " ").title(),
@@ -144,7 +223,22 @@ class AegisService:
                      "record.status": parent["status"].replace("_", " ").title(),
                      "record.notes": parent["notes"] or "—",
                      "record.notesLabel": "Category" if record_kind == "inventory" else "Notes",
+                     "record.financial": (f'Amount S/ {parent["amount"]} · Paid S/ {parent["paid"]} · '
+                                          f'Outstanding S/ {parent["pending"]}'
+                                          if parent["amount"] is not None else ""),
+                     "record.related": ([{"id": f'guides-{parent["guide_id"]}',
+                                          "label": "Open guide"}] if parent["guide_id"] else [])
+                                       + ([{"id": f'collections-{parent["collection_id"]}',
+                                            "label": "Open collection"}]
+                                          if parent["collection_id"] else []),
                      "record.items": items,
+                     "record.adminActions": ([{"id": "new", "label": "Register manual movement"}]
+                                             if record_kind == "inventory" and is_admin else []),
+                     "record.editableMovements": ([{"id": str(row["id"]),
+                                                   "label": f'{row["label"]} · {row["date"]} · {row["cantidad"]}'}
+                                                  for row in rows if not row["detalle_guia_id"]
+                                                  and not row["detalle_liquidacion_id"]]
+                                                 if record_kind == "inventory" and is_admin else []),
                      "record.total": rows[0]["total"] if rows else 0,
                      "record.page": page}
             version = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
@@ -221,7 +315,12 @@ class AegisService:
         policies["collection.payment"] = "collection-payment"
         policies["product.save"] = "product-form"
         policies["product.confirm"] = "product-confirm"
+        policies.update({"user.select": "users", "user.save": "user-form",
+                         "user.toggle-status": "user-detail", "user.agency": "user-detail"})
+        policies["inventory.movement-save"] = "movement-form"
         if policies.get(event) != request.view:
+            return {"code": "REFUSED", "message": "Action unavailable."}
+        if (event.startswith("user.") or event.startswith("inventory.movement-")) and user.rol != RolUsuario.ADMIN:
             return {"code": "REFUSED", "message": "Action unavailable."}
         payload = request.model_dump(mode="json")
         digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
@@ -242,10 +341,126 @@ class AegisService:
             result = self._save_product(request)
         elif event == "product.confirm":
             result = self._confirm_product(request)
+        elif event == "user.save":
+            result = self._save_user(request, user)
+        elif event == "user.toggle-status":
+            result = self._change_user_status(request, user)
+        elif event == "user.agency":
+            result = self._change_user_agency(request)
+        elif event == "user.select":
+            selected = self.repository.user(request.param) if isinstance(request.param, int) else None
+            result = {"selectedId": request.param} if selected and not request.inputs else {
+                "code": "REFUSED", "message": "User unavailable."}
+        elif event == "inventory.movement-save":
+            result = self._save_movement(request)
         else:
             result = self._select(event, request, user)
         self.repository.store_result(user.id, request.view, request.eventId, result)
         return result
+
+    def _save_movement(self, request) -> dict:
+        fields = request.inputs
+        if (set(fields) != {"product", "type", "quantity", "date", "notes"} or
+                not all(isinstance(value, str) for value in fields.values()) or
+                fields["type"] not in ("INGRESO", "STOCK_INICIAL") or
+                len(fields["notes"]) > 500):
+            return {"code": "VALIDATION", "message": "Check the movement details."}
+        try:
+            product_id = int(fields["product"])
+            quantity = Decimal(fields["quantity"])
+            movement_date = date.fromisoformat(fields["date"])
+        except (ValueError, InvalidOperation):
+            return {"code": "VALIDATION", "message": "Enter a valid quantity and date."}
+        if (product_id <= 0 or not quantity.is_finite() or quantity <= 0 or
+                quantity > Decimal("99999999.99") or quantity.as_tuple().exponent < -2 or
+                not self.repository.product(product_id)):
+            return {"code": "VALIDATION", "message": "Invalid product or quantity."}
+        if request.param is None:
+            if request.stateVersion != "0":
+                return {"code": "STATE_CONFLICT", "message": "Reload the form."}
+            row = self.repository.create_movement(product_id, fields["type"], quantity,
+                                                  movement_date, fields["notes"].strip())
+            return {"selectedId": row["id"], "stateVersion": str(row["row_version"])}
+        if not isinstance(request.param, int) or request.param <= 0:
+            return {"code": "VALIDATION", "message": "Invalid movement."}
+        prior = self.repository.movement(request.param, lock=True)
+        if (not prior or prior["producto_id"] != product_id or
+                prior["detalle_guia_id"] or prior["detalle_liquidacion_id"]):
+            return {"code": "REFUSED", "message": "Movement is not editable."}
+        if str(prior["row_version"]) != request.stateVersion:
+            return {"code": "STATE_CONFLICT", "message": "This movement changed. Reload and try again."}
+        row = self.repository.update_movement(request.param, fields["type"], quantity,
+                                              movement_date, fields["notes"].strip())
+        return {"selectedId": request.param, "stateVersion": str(row["row_version"])}
+
+    def _save_user(self, request, actor) -> dict:
+        fields = request.inputs
+        if (set(fields) != {"name", "username", "password", "role"} or
+                not all(isinstance(value, str) for value in fields.values()) or
+                not fields["name"].strip() or len(fields["name"]) > 150 or
+                not fields["username"].strip() or len(fields["username"]) > 50 or
+                fields["role"].upper() not in ("ADMIN", "OPERADOR")):
+            return {"code": "VALIDATION", "message": "Check the user details."}
+        password = fields["password"]
+        if request.param is None:
+            if request.stateVersion != "0" or not password or len(password) > 256:
+                return {"code": "VALIDATION", "message": "Enter a password for the new user."}
+            if self.repository.db.execute(text("SELECT 1 FROM usuarios WHERE username = :username"),
+                                          {"username": fields["username"].strip()}).scalar():
+                return {"code": "VALIDATION", "message": "Username already exists."}
+            row = self.repository.create_user(fields["name"].strip(), fields["username"].strip(),
+                                              hash_password(password), fields["role"].upper())
+            if row is None:
+                return {"code": "VALIDATION", "message": "Username already exists."}
+            return {"selectedId": row["id"], "stateVersion": str(row["row_version"])}
+        if not isinstance(request.param, int) or request.param <= 0 or len(password) > 256:
+            return {"code": "VALIDATION", "message": "Invalid user."}
+        previous = self.repository.user(request.param, lock=True)
+        if not previous:
+            return {"code": "REFUSED", "message": "User unavailable."}
+        if str(previous["row_version"]) != request.stateVersion:
+            return {"code": "STATE_CONFLICT", "message": "This user changed. Reload and try again."}
+        if fields["username"].strip() != previous["username"]:
+            return {"code": "VALIDATION", "message": "Username cannot be changed."}
+        if request.param == actor.id and fields["role"].upper() != "ADMIN":
+            return {"code": "REFUSED", "message": "You cannot remove your own administrator role."}
+        row = self.repository.update_user(request.param, fields["name"].strip(),
+                                          fields["role"].upper(), hash_password(password) if password else None)
+        return {"selectedId": request.param, "stateVersion": str(row["row_version"])}
+
+    def _change_user_status(self, request, actor) -> dict:
+        if not isinstance(request.param, int) or request.param <= 0 or request.inputs:
+            return {"code": "VALIDATION", "message": "Invalid user."}
+        if request.param == actor.id:
+            return {"code": "REFUSED", "message": "You cannot deactivate your own account."}
+        row = self.repository.user(request.param, lock=True)
+        if not row:
+            return {"code": "REFUSED", "message": "User unavailable."}
+        if str(row["row_version"]) != request.stateVersion:
+            return {"code": "STATE_CONFLICT", "message": "This user changed. Reload and try again."}
+        updated = self.repository.change_user_status(request.param, not row["activo"])
+        return {"stateVersion": str(updated["row_version"])}
+
+    def _change_user_agency(self, request) -> dict:
+        if not isinstance(request.param, int) or request.param <= 0 or set(request.inputs) != {"user_id"}:
+            return {"code": "VALIDATION", "message": "Invalid assignment."}
+        try:
+            user_id = int(request.inputs["user_id"])
+        except (ValueError, TypeError):
+            return {"code": "VALIDATION", "message": "Invalid user."}
+        row = self.repository.user(user_id, lock=True)
+        if not row or row["role"] != "OPERADOR":
+            return {"code": "REFUSED", "message": "Operator unavailable."}
+        if str(row["row_version"]) != request.stateVersion:
+            return {"code": "STATE_CONFLICT", "message": "This user changed. Reload and try again."}
+        agency = self.repository.agency(request.param, user_id, True)
+        if not agency:
+            return {"code": "REFUSED", "message": "Agency unavailable."}
+        assigned = self.repository.db.execute(text("""
+            SELECT 1 FROM aegis_agency_access WHERE user_id = :user_id AND agency_id = :agency_id
+        """), {"user_id": user_id, "agency_id": request.param}).scalar() is not None
+        updated = self.repository.set_user_agency(user_id, request.param, not assigned)
+        return {"stateVersion": str(updated["row_version"])}
 
     def _select(self, event, request, user) -> dict:
         if not isinstance(request.param, int) or request.param <= 0 or request.inputs:

@@ -1,4 +1,4 @@
-import { Action, Row, Stack, Status, Text, View } from '@aegis/ui';
+import { Action, Collection, Row, Stack, Status, Text, View } from '@aegis/ui';
 
 export default function Dashboard() {
   return <View title="Overview" dataClass="internal" as="div" className="workspace">
@@ -70,6 +70,9 @@ export default function Dashboard() {
           <Stack className="dashboard-record"><Text id="agency-title" as="h2">Agencies</Text><Text id="agency-copy" as="p">Contacts and assignments</Text><Action id="open-agencies" event="nav.agencies" status="result" className="dashboard-link">Manage agencies</Action></Stack>
           <Stack className="dashboard-record"><Text id="product-title" as="h2">Products</Text><Text id="product-copy" as="p">Catalog and pricing</Text><Action id="open-products" event="nav.products" status="result" className="dashboard-link">Manage products</Action></Stack>
           <Stack className="dashboard-record"><Text id="inventory-title" as="h2">Inventory</Text><Text id="inventory-copy" as="p">Available stock</Text><Action id="open-inventory" event="nav.inventory" status="result" className="dashboard-link">Check inventory</Action></Stack>
+          <Collection id="admin-links" bind="dashboard.adminLinks" itemKey="id" label="Administration" maxItems={2}>
+            {(item) => <Action event="nav.users" status="result" className="dashboard-link">{item.label}</Action>}
+          </Collection>
         </Row>
       </Stack>
       <Status id="result" className="status" />

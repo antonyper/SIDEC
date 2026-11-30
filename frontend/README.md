@@ -13,13 +13,14 @@ The former Next.js UI is available for comparison at `https://sidecnext.tyc-iaso
 | `/dom/dashboard` | First page after sign-in. Server-calculated agency, guide, collection, and outstanding-balance totals within the user's agency scope. Pilot navigation and sign-out. |
 | `/dom/agencies` | Agency list, search, and paging. |
 | `/dom/collections` | Global collection list with search, status, sort, paging, and outstanding total. |
-| `/dom/products` | Read-only product catalog with search and paging. |
-| `/dom/guides` | Read-only scoped guide list with search and paging. |
+| `/dom/products` | Product catalog with search, paging, create/edit, and lifecycle actions. |
+| `/dom/guides` | Scoped guide list with search, status filter, and paging. |
 | `/dom/liquidations` | Read-only scoped liquidation list with search and paging. |
-| `/dom/inventory` | Read-only stock list with search and paging. |
+| `/dom/inventory` | Stock list with search and paging; admin users can register and edit manual movements. |
 | `/dom/agency-detail` | Agency details and collections for the selected agency. |
 | `/dom/collection-detail` | Collection details and paying the remaining balance. |
-| `/api/*` | In Bifrost, Envoy sends this directly to FastAPI. The frontend also proxies it for the local Caddy setup. |
+| `/dom/users`, `/dom/user-form`, `/dom/user-detail` | Admin-only user management and explicit operator agency assignments. |
+| `/api/*` | The Aegis frontend returns 404. The backend remains an internal Service; the pinned Next.js comparison UI has its own internal API rewrite. |
 
 The existing FastAPI endpoints and PostgreSQL records remain available. Other former UI workflows are still being migrated.
 
@@ -27,14 +28,14 @@ The existing FastAPI endpoints and PostgreSQL records remain available. Other fo
 
 | Area | Work still needed |
 |---|---|
-| Access | Durable shared sessions, operator agency assignments, and host restart recovery. Current sessions live in one process; sign-out is available. |
-| Agencies | Create, edit, status changes, delete, status filtering, and shareable detail URLs. |
-| Collections | The Aegis global list now uses the scoped, paged backend view. Partial payments and payment history remain pending. The current data model stores aggregate paid and pending amounts, not payment events. |
-| Products | Create, edit, status changes, and delete. Read-only listing is live. |
-| Guides | Create, detail, edit, and state actions with the existing detail reconciliation rules. Read-only listing is live. |
+| Access | Durable shared sessions, host restart recovery, stable view-signing key provisioning, and shareable detail URLs. |
+| Agencies | Shareable detail URLs. |
+| Collections | Linked liquidation and shareable detail URL. Payment history is a separate new feature; the current model stores aggregate paid and pending amounts. |
+| Products | Shareable detail URLs. |
+| Guides | Create, edit, state actions, PDF download and print, and full financial tables. Scoped list and detail are available. |
 | Liquidations | Create, per-agency flow, detail, and annulment with the existing stock effects. Read-only listing is live. |
-| Inventory | Movement history and admin-only manual movements. Read-only stock listing is live. |
-| Users | Admin-only user management and operator agency assignments. |
+| Inventory | Shareable detail URL. Admin-only manual movement create/edit is implemented. |
+| Users | Shareable detail URL. New operators require an administrator to assign agencies explicitly. |
 | Reports and PDFs | Report index, detailed collection dashboard, report variants, and server-generated PDF downloads. The new overview only shows current operational totals. |
 
 Do not implement calculations or authorization only in the browser. Reuse SIDEC's backend services and preserve their business rules. The Aegis pilot backend migration is additive: it adds resource-version columns, agency access and event-claim tables, and update triggers. It does not drop SIDEC business tables or reset the database volume.
@@ -53,4 +54,6 @@ SIDEC_AEGIS_BACKEND_URL=http://127.0.0.1:8000 PORT=3000 npm start
 
 Open `http://127.0.0.1:3000/login`. The backend must be running with its normal `SECRET_KEY`, database settings, and an applied Alembic head. The frontend generates a random Aegis view-signing key at startup when `AEGIS_VIEW_KEYS` is absent; that is suitable for the current single-replica deployment, but restart invalidates active sessions. A shared session store and stable key provisioning are pending before multiple replicas.
 
-The existing CI runs `npm ci`, `npm run lint`, and `npm run build` here. The frontend Dockerfile keeps port 3000 and accepts the existing `BACKEND_URL` build argument. In Bifrost it points to `http://sidec-backend:8000`; Docker Compose points to `http://backend:8000`. No database volume or infrastructure file is changed by this frontend replacement. Do not use `docker compose down -v` during migration.
+With the local host running, check the public route and gateway controls using `node scripts/security-smoke.mjs`. Set `SIDEC_TEST_URL` when the host runs on a different port. The check covers API rejection, the session cookie attributes, unauthenticated view denial, origin and CSRF rejection, and the event size limit. It does not replace a manual penetration test or a browser comparison.
+
+The existing CI runs `npm ci`, `npm run lint`, and `npm run build` here. The frontend Dockerfile keeps port 3000 and accepts the existing `BACKEND_URL` build argument. In Bifrost it points to `http://sidec-backend:8000`; Docker Compose points to `http://backend:8000`. The backend Alembic migrations are additive and must preserve the database volume. Do not use `docker compose down -v` during migration.

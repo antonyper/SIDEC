@@ -4,8 +4,6 @@ import { startHost } from '@aegis/gateway';
 
 const publicPort = Number(process.env.PORT ?? 3000);
 const internalPort = Number(process.env.AEGIS_INTERNAL_PORT ?? 3001);
-const backend = new URL(process.env.SIDEC_AEGIS_BACKEND_URL ?? 'http://sidec-backend:8000');
-
 if (!process.env.AEGIS_VIEW_KEYS) {
   process.env.AEGIS_VIEW_KEYS = `local:${randomBytes(32).toString('base64')}`;
 }
@@ -19,12 +17,15 @@ const proxy = createServer((incoming, outgoing) => {
   }
 
   const isApi = path === '/api' || path.startsWith('/api/');
-  const target = isApi ? backend : new URL(`http://127.0.0.1:${internalPort}`);
-  const upstreamPath = isApi ? path.slice('/api'.length) || '/' : path;
+  if (isApi) {
+    outgoing.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('Not Found');
+    return;
+  }
+  const target = new URL(`http://127.0.0.1:${internalPort}`);
   const upstream = request(target, {
     method: incoming.method,
-    path: upstreamPath,
-    headers: { ...incoming.headers, host: isApi ? target.host : incoming.headers.host },
+    path,
+    headers: incoming.headers,
   }, (response) => {
     outgoing.writeHead(response.statusCode ?? 502, response.headers);
     response.pipe(outgoing);

@@ -10,13 +10,15 @@ const navigation = {
   'nav.liquidations': allow(staff, { effect: 'read' }),
   'nav.inventory': allow(staff, { effect: 'read' }),
   'session.logout': allow(staff),
+  'nav.users': allow(['admin'], { effect: 'read' }),
 };
 
 export default defineContract({
   login: { state: {}, events: { 'session.login': publicEvent() } },
   dashboard: {
-    state: { identity: { name: text(), role: text() }, dashboard: { agencies: text(), guides: text(), collections: text(), pending: text(), outstanding: money() } },
-    events: { ...navigation },
+    state: { identity: { name: text(), role: text() }, dashboard: { agencies: text(), guides: text(), collections: text(), pending: text(), outstanding: money(),
+      adminLinks: collection({ key: 'id', fields: { label: text() } }) } },
+    events: { ...navigation, 'nav.users': allow(['admin'], { effect: 'read', refs: { param: LOCAL } }) },
   },
   agencies: {
     state: { identity: { name: text(), role: text() }, agencies: { items: collection({ key: 'id', fields: {
@@ -45,7 +47,7 @@ export default defineContract({
   },
   collections: {
     state: { identity: { name: text(), role: text() }, collectionList: {
-      items: collection({ key: 'id', fields: { guide: text(), agency: text(), status: text(), pending: money() } }),
+      items: collection({ key: 'id', fields: { guide: text(), agency: text(), status: text(), amount: money(), paid: money(), pending: money() } }),
       total: text(), page: text(), pendingTotal: money(),
       statuses: options({ max: 4 }), sorts: options({ max: 4 }),
     } },
@@ -58,9 +60,9 @@ export default defineContract({
     },
   },
   ...Object.fromEntries(['guides', 'liquidations', 'inventory'].map((view) => [view, {
-    state: { identity: { name: text(), role: text() }, catalog: { items: collection({ key: 'id', fields: { code: text(), name: text(), detail: text(), status: text(), amount: text() } }), total: text(), page: text() } },
+    state: { identity: { name: text(), role: text() }, catalog: { items: collection({ key: 'id', fields: { code: text(), name: text(), detail: text(), status: text(), amount: text() } }), total: text(), page: text(), ...(view === 'guides' ? { statuses: options({ max: 6 }) } : {}) } },
     events: { ...navigation,
-      [`${view}.search`]: allow(staff, { effect: 'read' }),
+      [`${view}.search`]: allow(staff, { effect: 'read', ...(view === 'guides' ? { refs: { status: LOCAL } } : {}) }),
       [`${view}.next`]: allow(staff, { effect: 'read' }),
       [`${view}.previous`]: allow(staff, { effect: 'read' }),
       [`${view}.open`]: allow(staff, { effect: 'read', refs: { param: 'record' } }),
@@ -69,13 +71,55 @@ export default defineContract({
   'catalog-detail': {
     state: { identity: { name: text(), role: text() }, record: {
       title: text(), kind: text(), code: text(), date: text(), dateLabel: text(),
-      status: text(), notes: text(), notesLabel: text(),
+      status: text(), notes: text(), notesLabel: text(), financial: text(),
+      related: collection({ key: 'id', fields: { label: text() } }),
       total: text(), page: text(),
       items: collection({ key: 'id', fields: { label: text(), detail: text() } }),
+      adminActions: collection({ key: 'id', fields: { label: text() } }),
+      editableMovements: collection({ key: 'id', fields: { label: text() } }),
     } },
     events: { ...navigation, 'record.back': allow(staff, { effect: 'read' }),
+      'record.open-related': allow(staff, { effect: 'read', refs: { param: LOCAL } }),
       'record.next': allow(staff, { effect: 'read' }),
-      'record.previous': allow(staff, { effect: 'read' }) },
+      'record.previous': allow(staff, { effect: 'read' }),
+      'inventory.movement-new': allow(['admin'], { refs: { param: LOCAL } }),
+      'inventory.movement-edit': allow(['admin'], { refs: { param: 'movement' } }) },
+  },
+  'movement-form': {
+    state: { identity: { name: text(), role: text() }, movement: {
+      title: text(), product: text(), type: text(), quantity: text(), date: text(),
+      notes: text(), types: options({ max: 2 }) } },
+    events: { ...navigation,
+      'inventory.movement-save': allow(['admin'], { refs: { type: LOCAL } }),
+      'inventory.movement-cancel': allow(['admin']) },
+  },
+  users: {
+    state: { identity: { name: text(), role: text() }, users: {
+      items: collection({ key: 'id', fields: { name: text(), username: text(), role: text(), status: text() } }),
+      total: text(), page: text() } },
+    events: { ...navigation, 'users.search': allow(['admin'], { effect: 'read' }),
+      'users.next': allow(['admin'], { effect: 'read' }),
+      'users.previous': allow(['admin'], { effect: 'read' }),
+      'user.select': allow(['admin'], { effect: 'read', refs: { param: 'user' } }),
+      'user.new': allow(['admin']) },
+  },
+  'user-form': {
+    state: { identity: { name: text(), role: text() }, userForm: {
+      title: text(), name: text(), username: text(), role: text(),
+      roles: options({ max: 2 }) } },
+    events: { ...navigation, 'user.save': allow(['admin'], { refs: { role: LOCAL } }),
+      'user.cancel': allow(['admin']) },
+  },
+  'user-detail': {
+    state: { identity: { name: text(), role: text() }, user: {
+      name: text(), username: text(), role: text(), status: text(),
+      accessRows: collection({ key: 'id', fields: { code: text(), name: text(), assigned: text(), action: text() } }),
+      total: text(), page: text() } },
+    events: { ...navigation, 'user.edit': allow(['admin']),
+      'user.toggle-status': allow(['admin']), 'user.agency': allow(['admin'], { refs: { param: 'agency' } }),
+      'user.next': allow(['admin'], { effect: 'read' }),
+      'user.previous': allow(['admin'], { effect: 'read' }),
+      'user.back': allow(['admin'], { effect: 'read' }) },
   },
   'agency-detail': {
     state: { identity: { name: text(), role: text() }, agency: { name: text(), code: text(), address: text(), owner: text(),
