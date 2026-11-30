@@ -18,13 +18,13 @@ export default function MovementForm() {
     <Row className="workspace-topbar"><Text id="topbar-context" as="span">SIDEC / Inventory</Text><Text id="topbar-title" as="strong">Manual movement</Text></Row>
     <Stack as="main" className="workspace-main agency-main"><Text bind="movement.title" as="h1" className="workspace-title" />
       <Row className="detail-kicker"><Text id="product-label">Product ID</Text><Text bind="movement.product" /></Row>
-      <Stack as="form" className="workspace-panel agency-form">
+      <Stack as="div" className="workspace-panel agency-form">
         <Text id="form-heading" as="h2" className="agency-form-heading">Movement details</Text>
         <Stack className="agency-field"><Select name="type" label="Movement type" options="movement.types" required /></Stack>
         <Stack className="agency-field"><Field name="quantity" label="Quantity" type="decimal" required /></Stack>
         <Stack className="agency-field"><Field name="date" label="Date" type="date" required /></Stack>
         <Stack className="agency-field"><Field name="notes" label="Notes" maxLength={500} /></Stack>
-        <Row className="controls agency-form-actions"><Action id="save" event="inventory.movement-save" status="result" busyLabel="Saving…" className="button">Save movement</Action><Action id="cancel" event="inventory.movement-cancel" fields={[]} status="result" className="button button-secondary">Cancel</Action></Row>
+        <Row className="controls agency-form-actions"><Action id="save" event="inventory.movement-save" fields={['type', 'quantity', 'date', 'notes']} status="result" busyLabel="Saving…" className="button">Save movement</Action><Action id="cancel" event="inventory.movement-cancel" fields={[]} status="result" className="button button-secondary">Cancel</Action></Row>
         <Status id="result" className="status" />
       </Stack>
     </Stack>

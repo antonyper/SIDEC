@@ -87,8 +87,6 @@ function vocabularyOf(parts, into = emptyVocabulary(), firstPaint = false) {
             for (const [open, close] of slot.children)
                 addHtml(into, `${open}1${close}`);
     }
-    if (!firstPaint && into.classes.has('aegis-searchable'))
-        addHtml(into, '<div class="aegis-combobox"><input role="combobox"><div class="aegis-combobox-list" hidden><div class="aegis-combobox-option aegis-combobox-active" role="option" aria-selected="true"></div><p class="aegis-combobox-empty"></p></div></div>');
     addHtml(into, '<div data-aegis-context data-aegis-view data-aegis-manifest data-aegis-manifest-integrity data-aegis-renderer="dom" data-aegis-gateway data-aegis-route data-aegis-timeout-ms data-aegis-phase></div>');
     for (const open of ['aria-busy', 'data-aegis-phase', 'data-aegis-view'])
         into.openAttrs.add(open);

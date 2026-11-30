@@ -48,7 +48,7 @@ function inputDecl() {
         inputType: req(oneOf(['text', 'money', 'secret', 'integer', 'date', 'select'])),
         maxLength: req(integer(1, LIMITS.maxInputLength)),
         required: req(boolean),
-        autocomplete: opt(oneOf(['off', 'username', 'current-password', 'tel', 'street-address'])),
+        autocomplete: opt(oneOf(['off', 'username', 'current-password'])),
         placeholder: opt(text(64)),
         min: opt(integer(Number.MIN_SAFE_INTEGER)),
         max: opt(integer(Number.MIN_SAFE_INTEGER)),

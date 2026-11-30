@@ -95,7 +95,7 @@ export interface FieldProps {
     min?: number;
     max?: number;
     placeholder?: string;
-    autoComplete?: 'off' | 'username' | 'current-password' | 'tel' | 'street-address';
+    autoComplete?: 'off' | 'username' | 'current-password';
     /** Maximum length (default 512, the protocol limit). */
     maxLength?: number;
     required?: boolean;
@@ -148,8 +148,6 @@ export interface ActionProps {
     status?: string;
     /** Label while the event is in flight (e.g. "Autorizando…"). */
     busyLabel?: string;
-    /** A draft action may submit incomplete fields without native validation. */
-    noValidate?: boolean;
     /** Local transitions after a successful answer, e.g. `{{ clear: ["amount"] }}`. */
     onSuccess?: Transitions;
     /**
