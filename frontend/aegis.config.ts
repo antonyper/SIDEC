@@ -8,6 +8,8 @@ export default defineConfig({
   styles: ['src/styles.css'],
   views: {
     login: { public: true, whenAuthenticated: 'dashboard' },
+    'warehouse-intro': { loginView: 'login' },
+    'warehouse-open': { loginView: 'login' },
     dashboard: { loginView: 'login' },
     agencies: { loginView: 'login' },
     collections: { loginView: 'login' },

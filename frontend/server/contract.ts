@@ -15,6 +15,13 @@ const navigation = {
 
 export default defineContract({
   login: { state: {}, events: { 'session.login': publicEvent() } },
+  'warehouse-intro': { state: {}, events: {
+    'intro.open': allow(staff, { effect: 'read' }),
+    'nav.dashboard': allow(staff, { effect: 'read' }),
+  } },
+  'warehouse-open': { state: {}, events: {
+    'intro.enter': allow(staff, { effect: 'read' }),
+  } },
   dashboard: {
     state: { identity: { name: text(), role: text() }, dashboard: { agencies: text(), guides: text(), collections: text(), pending: text(), outstanding: money(),
       adminLinks: collection({ key: 'id', fields: { label: text() } }) } },
