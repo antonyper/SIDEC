@@ -25,7 +25,7 @@ function createSession(userId = null, role = null, accessToken = null, name = nu
     selectedMovement: null,
     selectedUser: null, userQuery: '', userPage: 1, userAgencyPage: 1,
     guideStatus: 'ALL',
-    guideDraft: null, guideProducts: new Map(),
+    guideDraft: null, guideProducts: new Map(), entryUntil: 0,
   };
   sessions.set(session.id, session);
   return session;
@@ -358,6 +358,7 @@ function navigation(session, event) {
     'session.logout': 'login' }[event.event];
   if (!target) return null;
   if (target === 'users' && !session.roles.includes('admin')) return null;
+  session.entryUntil = 0;
   const logout = event.event === 'session.logout';
   if (logout) sessions.delete(session.id);
   return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
@@ -380,10 +381,11 @@ const login = {
         username: event.payload.username, password: event.payload.password,
       });
       const rotated = createSession(String(result.userId), result.role, result.accessToken, result.name);
+      rotated.entryUntil = Date.now() + 3000;
       sessions.delete(session.id);
       return { ok: true, fromVersion: event.stateVersion, stateVersion: 1, replayed: false,
         ops: [{ op: 'set', zoneId: 'result', state: { status: 'idle' } }],
-        navigate: 'warehouse-intro', setCookies: [cookie(rotated)] };
+        navigate: 'dashboard', setCookies: [cookie(rotated)] };
     } catch {
       return error('VALIDATION', 'Sign in failed. Check your credentials.');
     }
@@ -392,34 +394,17 @@ const login = {
 
 const dashboard = {
   viewId: 'dashboard',
-  load(session) { return readView('dashboard', storedSession(session.id)); },
+  async load(session) {
+    const current = storedSession(session.id);
+    const view = await readView('dashboard', current);
+    if (current.entryUntil > Date.now())
+      view.zones['entry-indicator'] = { status: 'success', text: 'Entering workspace' };
+    return view;
+  },
   async handleEvent(session, event) {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
     return navigation(current, event) ?? error('VALIDATION', 'Action unavailable.');
-  },
-};
-
-const warehouseIntro = {
-  viewId: 'warehouse-intro',
-  load() { return { stateVersion: 0, zones: {} }; },
-  handleEvent(session, event) {
-    const current = storedSession(session.id);
-    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
-    if (event.event === 'intro.open') return { ok: true, fromVersion: event.stateVersion,
-      stateVersion: event.stateVersion + 1, replayed: false, ops: [], navigate: 'warehouse-open' };
-    return navigation(current, event) ?? error('VALIDATION', 'Action unavailable.');
-  },
-};
-
-const warehouseOpen = {
-  viewId: 'warehouse-open',
-  load() { return { stateVersion: 0, zones: {} }; },
-  handleEvent(session, event) {
-    if (!storedSession(session.id)) return error('UNAUTHENTICATED', 'Session expired.');
-    if (event.event !== 'intro.enter') return error('VALIDATION', 'Action unavailable.');
-    return { ok: true, fromVersion: event.stateVersion,
-      stateVersion: event.stateVersion + 1, replayed: false, ops: [], navigate: 'dashboard' };
   },
 };
 
@@ -1132,7 +1117,7 @@ const guideForm = {
   },
 };
 
-export const views = [login, warehouseIntro, warehouseOpen, dashboard, agencies, products, collections, agencyDetail, agencyForm,
+export const views = [login, dashboard, agencies, products, collections, agencyDetail, agencyForm,
   agencyConfirm, productDetail, productForm, productConfirm, collectionDetail, collectionPayment,
   catalogDetail, movementForm, users, userForm, userDetail, guideForm,
   ...['guides', 'liquidations', 'inventory'].map(catalogView)];
