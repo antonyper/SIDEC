@@ -1,0 +1,56 @@
+name: Pinned Next.js comparison image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  image:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the last Next.js frontend
+        uses: actions/checkout@v4
+        with:
+          ref: 9a4dfc1a486f133e130ac3367e1a6df714464eaa
+          path: next-baseline
+          persist-credentials: false
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: us-east-1
+          role-to-assume: ${{ vars.SIDEC_ECR_ROLE_ARN }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Check immutable baseline tag
+        id: image
+        run: |
+          if aws ecr describe-images --repository-name sidec-frontend-next --image-ids imageTag=9a4dfc1 >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.image.outputs.exists != 'true'
+
+      - name: Build and publish pinned image
+        if: steps.image.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: next-baseline/frontend
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          build-args: BACKEND_URL=http://sidec-backend:8000
+          tags: ${{ steps.ecr.outputs.registry }}/sidec-frontend-next:9a4dfc1
+
+      - name: Record comparison source
+        run: |
+          echo 'Next.js comparison source: IntiOps/SIDEC commit 9a4dfc1 (UI from d6aefda, patched dependencies)' >> "$GITHUB_STEP_SUMMARY"
+          echo 'The image uses the existing sidec-backend Service and database.' >> "$GITHUB_STEP_SUMMARY"
