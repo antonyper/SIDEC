@@ -131,3 +131,20 @@ def test_invalid_collection_filter_is_rejected_before_query():
         None, None, "", 1, 20, "INVALID", "recent"
     )
     assert result["code"] == "VALIDATION"
+
+
+def test_dashboard_prepares_server_totals_for_the_user_scope():
+    class DashboardRepository:
+        def dashboard(self, user_id, is_admin):
+            assert (user_id, is_admin) == (3, False)
+            return {"agencies": 2, "guides": 7, "collections": 4,
+                    "pending": 1, "outstanding": Decimal("73.20")}
+
+    user = SimpleNamespace(id=3, rol=RolUsuario.OPERADOR)
+    result = AegisService(DashboardRepository()).view("dashboard", user, None, None, "", 1, 20)
+    assert result["state"] == {
+        "dashboard.agencies": 2, "dashboard.guides": 7,
+        "dashboard.collections": 4, "dashboard.pending": 1,
+        "dashboard.outstanding": 7320,
+    }
+    assert len(result["stateVersion"]) == 64

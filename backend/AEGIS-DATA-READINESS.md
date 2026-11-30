@@ -4,7 +4,7 @@ Reviewed against Aegis `97b4dae` and SIDEC's vendored `24b89ec` on 2026-11-30. S
 
 ## Ready now
 
-`GET /aegis/v1/views/collections` prepares the global collections list. It accepts `query`, `status`, `sort`, `page`, and `size` (at most 30). It returns collection rows, an exact filtered count, an outstanding total in cents, and bounded status and sort options. The query joins collection, liquidation, guide, and agency in a read-only snapshot, excludes deleted agencies, and applies `aegis_agency_access` for operators. It returns totals even when the requested page is empty. `collection.open` checks access before selecting a row. The Aegis UI does not yet consume this view.
+`GET /aegis/v1/views/dashboard` prepares scoped counts of agencies, guides, collections, pending collections, and outstanding balance. `GET /aegis/v1/views/collections` prepares the global collections list. It accepts `query`, `status`, `sort`, `page`, and `size` (at most 30). It returns collection rows, an exact filtered count, an outstanding total in cents, and bounded status and sort options. The queries exclude deleted agencies and apply `aegis_agency_access` for operators. The list returns totals even when the requested page is empty. `collection.open` checks access before selecting a row. Both views are now consumed by the Aegis frontend.
 
 Existing Aegis views already prepare the agency list, agency detail, and collection detail. Existing FastAPI endpoints remain available for other domains, but their unrestricted list responses are not substitutes for scoped Aegis view contracts.
 
@@ -12,7 +12,6 @@ Existing Aegis views already prepare the agency list, agency detail, and collect
 
 | Priority | Area | Backend data to prepare | Rule or dependency |
 |---|---|---|---|
-| 1 | Global collections UI | Bind the ready `collections` view to a DOM collection, filters, pager, and `collection.open` action. | Keep search, sort, count, totals, and authorization on the server. |
 | 1 | Guides | Paged list; per-guide detail with line items; bounded agency and product options; server-calculated quantities and amounts. | Preserve the guide service's reconciliation and state transitions. Operator results must be scoped to assigned agencies. |
 | 1 | Liquidations | Paged list; guide-specific draft with current lines, stock, totals, and eligible actions; detail view. | Reuse liquidation service for stock effects and annulment. Re-read stock and row versions before each write. |
 | 2 | Inventory | Paged stock summary and movement history; product filter options. | Manual movement actions are admin-only; generated movements are not freely editable. |

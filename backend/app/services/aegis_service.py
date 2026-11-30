@@ -19,6 +19,15 @@ class AegisService:
     def view(self, view: str, user, agency_id: int | None, collection_id: int | None,
              query: str, page: int, size: int, status: str = "ALL", sort: str = "recent") -> dict:
         is_admin = user.rol == RolUsuario.ADMIN
+        if view == "dashboard":
+            row = self.repository.dashboard(user.id, is_admin)
+            state = {"dashboard.agencies": row["agencies"],
+                     "dashboard.guides": row["guides"],
+                     "dashboard.collections": row["collections"],
+                     "dashboard.pending": row["pending"],
+                     "dashboard.outstanding": cents(row["outstanding"])}
+            version = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+            return {"stateVersion": version, "state": state}
         if view == "collections":
             if status not in self.COLLECTION_STATUSES or sort not in self.COLLECTION_SORTS:
                 return {"code": "VALIDATION", "message": "Invalid collection filter."}

@@ -19,6 +19,31 @@ class AegisRepository:
     def snapshot(self) -> None:
         self.db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
 
+    def dashboard(self, user_id: int, is_admin: bool):
+        return self.db.execute(text("""
+            WITH visible_agencies AS (
+                SELECT a.id FROM agencias a
+                WHERE NOT a.eliminado
+                  AND (:is_admin OR EXISTS (SELECT 1 FROM aegis_agency_access s
+                      WHERE s.user_id = :user_id AND s.agency_id = a.id))
+            ), collection_totals AS (
+                SELECT count(*) AS collections,
+                       count(*) FILTER (WHERE c.estado::text = 'PENDIENTE') AS pending,
+                       coalesce(sum(c.monto_pendiente) FILTER
+                           (WHERE c.estado::text = 'PENDIENTE'), 0) AS outstanding
+                FROM cobranzas c
+                JOIN liquidaciones l ON l.id = c.liquidacion_id
+                JOIN guia g ON g.id = l.guia_id
+                JOIN visible_agencies a ON a.id = g.agencia_id
+            )
+            SELECT (SELECT count(*) FROM visible_agencies) AS agencies,
+                   (SELECT count(*) FROM guia g JOIN visible_agencies a
+                       ON a.id = g.agencia_id) AS guides,
+                   collection_totals.collections, collection_totals.pending,
+                   collection_totals.outstanding
+            FROM collection_totals
+        """), {"user_id": user_id, "is_admin": is_admin}).mappings().one()
+
     def agency(self, agency_id: int, user_id: int, is_admin: bool):
         return self.db.execute(text("""
             SELECT a.id, a.codigo, a.nombre, a.agente, a.propietario,
