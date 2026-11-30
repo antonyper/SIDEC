@@ -1,7 +1,18 @@
 import { defineConfig } from '@aegis/compiler/config';
 
 export default defineConfig({
-  lang: 'en',
+  lang: 'en-US',
+  locale: { lang: 'en-US', currency: 'PEN' },
+  i18n: {
+    source: 'en', languages: { en: 'en-US', es: 'es-PE' },
+    views: Object.fromEntries([
+      'login', 'dashboard', 'agencies', 'collections', 'products', 'product-detail',
+      'product-form', 'product-confirm', 'guides', 'guide-form', 'liquidations',
+      'inventory', 'catalog-detail', 'agency-detail', 'agency-form', 'agency-confirm',
+      'collection-detail', 'collection-payment', 'users', 'user-detail', 'user-form',
+      'movement-form',
+    ].map((view) => [view, ['es']])),
+  },
   titleSuffix: ' · SIDEC',
   outDir: '.',
   server: { bindings: 'server/bindings.mjs', contract: 'server/contract.ts' },

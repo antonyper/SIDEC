@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createDelegatedSessionStore, storeSessions, hashSessionId, clearedSessionCookie } from '@aegis/gateway';
+import { languageCookie, languageOf, localizedView } from './language.mjs';
+import { localizeError, localizeState } from './translations.mjs';
 
 const sessions = new Map();
 const sessionLifetimeMs = 8 * 60 * 60 * 1000;
@@ -52,10 +54,12 @@ const delegate = {
 };
 export const sessionStore = createDelegatedSessionStore(delegate);
 const frameworkSessions = storeSessions(sessionStore);
-const currency = new Intl.NumberFormat(process.env.SIDEC_LOCALE ?? 'es-PE', {
-  style: 'currency', currency: process.env.SIDEC_CURRENCY ?? 'PEN',
-});
-const number = new Intl.NumberFormat(process.env.SIDEC_LOCALE ?? 'es-PE');
+const currency = Object.fromEntries(['en', 'es'].map((lang) => [lang,
+  new Intl.NumberFormat(lang === 'es' ? (process.env.SIDEC_LOCALE ?? 'es-PE') : 'en-US', {
+    style: 'currency', currency: process.env.SIDEC_CURRENCY ?? 'PEN',
+  })]));
+const numbers = { en: new Intl.NumberFormat('en-US'),
+  es: new Intl.NumberFormat(process.env.SIDEC_LOCALE ?? 'es-PE') };
 
 export function createSession(userId = null, role = null, accessToken = null, name = null, id = randomUUID()) {
   const session = {
@@ -73,7 +77,7 @@ export function createSession(userId = null, role = null, accessToken = null, na
     selectedUser: null, userQuery: '', userPage: 1, userAgencyPage: 1,
     guideStatus: 'ALL',
     guideDraft: null, guideDraftVersion: 0, guideAgencies: new Set(),
-    guideRates: new Set(), guideProducts: new Map(), entryUntil: 0,
+    guideRates: new Set(), guideProducts: new Map(), entryUntil: 0, lang: 'es',
   };
   sessions.set(session.id, session);
   return session;
@@ -102,6 +106,7 @@ export async function resolveSession(cookieHeader) {
   local.name = resolved.displayName ?? null;
   local.accessToken = record.accessToken ?? null;
   local.expiresAt = record.expiresAt;
+  local.lang = languageOf(cookieHeader);
   return { ...resolved, name: local.name };
 }
 
@@ -129,8 +134,8 @@ function version(value) {
   return Number.parseInt(value.slice(0, 13), 16);
 }
 
-function money(cents) {
-  return currency.format(cents / 100);
+function money(cents, language) {
+  return currency[language === 'en' ? 'en' : 'es'].format(cents / 100);
 }
 
 function guideLinesZone(draft) {
@@ -145,7 +150,7 @@ function guideLinesZone(draft) {
 }
 
 function guideProductOptions(session) {
-  return [{ key: '0', text: 'Choose a product' },
+  return [{ key: '0', text: session.lang === 'es' ? 'Elige un producto' : 'Choose a product' },
     ...session.guideVisibleProducts.map((item) => ({ key: item.key, text: item.label }))];
 }
 
@@ -156,18 +161,35 @@ function guideTotal(draft) {
   }, 0).toFixed(2);
 }
 
+function localizeCatalogNote(note, language) {
+  if (language !== 'es' || !note) return note;
+  if (note.startsWith('No products match'))
+    return 'No hay productos que coincidan. Usa Mostrar todos los productos para borrar el filtro.';
+  if (note === 'No active products are available.') return 'No hay productos activos disponibles.';
+  if (note.startsWith('Showing the first 120 active products'))
+    return 'Se muestran los primeros 120 productos activos. Refina la búsqueda para encontrar otro producto.';
+  const count = /^(\d+) (matching products?|active products available)\.$/.exec(note);
+  if (!count) return note;
+  const amount = Number(count[1]);
+  return count[2].startsWith('matching')
+    ? `${amount} producto${amount === 1 ? '' : 's'} encontrado${amount === 1 ? '' : 's'}.`
+    : `${amount} producto${amount === 1 ? '' : 's'} activo${amount === 1 ? '' : 's'} disponible${amount === 1 ? '' : 's'}.`;
+}
+
 function zones(viewId, state, session = null) {
+  const number = numbers[session?.lang === 'en' ? 'en' : 'es'];
+  const formatMoney = (cents) => money(cents, session?.lang);
   if (viewId === 'guide-form') {
     const draft = session.guideDraft;
     return {
       number: { value: draft.number }, date: { value: draft.date },
-      agency: { items: [{ key: '0', text: 'Choose an agency' }, ...state['guideForm.agencies'].map((item) => ({ key: item.key, text: item.label }))], value: draft.agency },
+      agency: { items: [{ key: '0', text: session.lang === 'es' ? 'Elige una agencia' : 'Choose an agency' }, ...state['guideForm.agencies'].map((item) => ({ key: item.key, text: item.label }))], value: draft.agency },
       defaultrate: { items: state['guideForm.rates'].map((item) => ({ key: item.key, text: item.label })), value: draft.defaultrate },
       notes: { value: draft.notes },
       productquery: { value: draft.productquery },
       lines: guideLinesZone(draft),
       total: { text: guideTotal(draft) },
-      'catalog-note': { text: state['guideForm.catalogNote'] },
+      'catalog-note': { text: localizeCatalogNote(state['guideForm.catalogNote'], session.lang) },
     };
   }
   if (viewId === 'dashboard') return {
@@ -175,7 +197,7 @@ function zones(viewId, state, session = null) {
     guides: { text: number.format(state['dashboard.guides']) },
     collections: { text: number.format(state['dashboard.collections']) },
     pending: { text: number.format(state['dashboard.pending']) },
-    outstanding: { text: money(state['dashboard.outstanding']) },
+    outstanding: { text: formatMoney(state['dashboard.outstanding']) },
     'admin-links': { items: state['dashboard.adminLinks'].map((item) => ({ key: item.id, text: item.label })) },
   };
   if (viewId === 'users') return {
@@ -210,10 +232,10 @@ function zones(viewId, state, session = null) {
   };
   if (viewId === 'collections') return {
     items: { items: state['collections.items'].map((item) => ({ key: item.id,
-      text: [item.guide, item.agency, item.status, money(item.amount), money(item.paid), money(item.pending)] })) },
+      text: [item.guide, item.agency, item.status, formatMoney(item.amount), formatMoney(item.paid), formatMoney(item.pending)] })) },
     total: { text: number.format(state['collections.total']) },
     page: { text: String(state['collections.page']) },
-    'pending-total': { text: money(state['collections.pendingTotal']) },
+    'pending-total': { text: formatMoney(state['collections.pendingTotal']) },
     status: { items: state['collections.statuses'].map((item) => ({ key: item.key.toLowerCase(), text: item.label })),
       value: session?.collectionStatus.toLowerCase() ?? 'all' },
     sort: { items: state['collections.sorts'].map((item) => ({ key: item.key, text: item.label })),
@@ -230,7 +252,7 @@ function zones(viewId, state, session = null) {
   };
   if (viewId === 'products') return {
     items: { items: state['products.items'].map((item) => ({ key: item.id,
-      text: [item.code, item.name, item.category, money(item.price), item.status] })) },
+      text: [item.code, item.name, item.category, formatMoney(item.price), item.status] })) },
     total: { text: String(state['products.total']) },
     page: { text: String(state['products.page']) },
     status: { items: state['products.statuses'].map((item) => ({
@@ -290,7 +312,7 @@ function zones(viewId, state, session = null) {
   if (viewId === 'product-detail') return {
     name: { text: state['product.name'] }, code: { text: state['product.code'] },
     category: { text: state['product.category'] },
-    price: { text: money(state['product.price']) }, status: { text: state['product.status'] },
+    price: { text: formatMoney(state['product.price']) }, status: { text: state['product.status'] },
   };
   if (viewId === 'product-form') return {
     title: { text: state['productForm.title'] },
@@ -307,13 +329,13 @@ function zones(viewId, state, session = null) {
   };
   if (viewId === 'collection-payment') return {
     agency: { text: state['payment.agency'] },
-    amount: { text: money(state['payment.amount']) },
-    current: { text: money(state['payment.current']) },
+    amount: { text: formatMoney(state['payment.amount']) },
+    current: { text: formatMoney(state['payment.current']) },
     status: { text: state['payment.status'] },
   };
   return {
-    agency: { text: state['collection.agency'] }, amount: { text: money(state['collection.amount']) },
-    paid: { text: money(state['collection.paid']) }, pending: { text: money(state['collection.pending']) },
+    agency: { text: state['collection.agency'] }, amount: { text: formatMoney(state['collection.amount']) },
+    paid: { text: formatMoney(state['collection.paid']) }, pending: { text: formatMoney(state['collection.pending']) },
     status: { text: state['collection.status'] },
   };
 }
@@ -408,14 +430,17 @@ async function readView(viewId, session) {
       agency: '0', defaultrate: 'r2000', notes: '', productquery: '',
       lines: [{ id: randomBytes(12).toString('hex'), product: '0', qty: '1', price: '', rate: '20' }] };
   }
+  const displayState = localizeState(result.state, session.lang);
   return { stateVersion: viewId === 'guide-form' ? session.guideDraftVersion : version(result.stateVersion),
     ...(viewId === 'guide-form' ? { fill: { lines: { options: [
       ...guideProductOptions(session),
     ] } } } : {}),
     zones: {
-    ...zones(viewId, result.state, session),
-    'account-name': { text: session.name || 'SIDEC staff' },
-    'account-role': { text: session.roles.includes('admin') ? 'Administrator' : 'Operator' },
+    ...zones(viewId, displayState, session),
+    'account-name': { text: session.name || (session.lang === 'es' ? 'Personal de SIDEC' : 'SIDEC staff') },
+    'account-role': { text: session.roles.includes('admin')
+      ? session.lang === 'es' ? 'Administrador' : 'Administrator'
+      : session.lang === 'es' ? 'Operador' : 'Operator' },
   } };
 }
 
@@ -486,7 +511,8 @@ const dashboard = {
     const current = storedSession(session.id);
     const view = await readView('dashboard', current);
     if (current.entryUntil > Date.now())
-      view.zones['entry-indicator'] = { status: 'success', text: 'Entering workspace' };
+      view.zones['entry-indicator'] = { status: 'success',
+        text: localizeError('Entering workspace', current.lang) };
     return view;
   },
   async handleEvent(session, event) {
@@ -1246,7 +1272,35 @@ const guideForm = {
   },
 };
 
-export const views = [login, dashboard, agencies, products, collections, agencyDetail, agencyForm,
+const baseViews = [login, dashboard, agencies, products, collections, agencyDetail, agencyForm,
   agencyConfirm, productDetail, productForm, productConfirm, collectionDetail, collectionPayment,
   catalogDetail, movementForm, users, userForm, userDetail, guideForm,
   ...['guides', 'liquidations', 'inventory'].map(catalogView)];
+
+export const views = baseViews.flatMap((view) => {
+  const adapter = {
+  ...view,
+  async handleEvent(session, event) {
+    const language = /^nav\.language-(en|es)$/.exec(event.event)?.[1];
+    if (language) {
+      if (!view.public && !session?.userId)
+        return error('UNAUTHENTICATED', 'Session expired.');
+      const current = session?.id ? storedSession(session.id) : null;
+      if (current) current.lang = language;
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: localizedView(view.viewId, language),
+        setCookies: [languageCookie(language)] };
+    }
+    const result = await view.handleEvent(session, event);
+    const current = session?.id ? storedSession(session.id) : null;
+    if (!result.ok && current?.lang === 'es')
+      return { ...result, message: localizeError(result.message, 'es') };
+    if (result.ok && current?.lang === 'es' && result.ops?.length)
+      result.ops = result.ops.map((op) => op.state?.status === 'success' && op.state.text
+        ? { ...op, state: { ...op.state, text: localizeError(op.state.text, 'es') } } : op);
+    return result.ok && result.navigate && current?.lang === 'es'
+      ? { ...result, navigate: localizedView(result.navigate, 'es') } : result;
+  },
+  };
+  return [adapter, { ...adapter, viewId: `${view.viewId}-es` }];
+});

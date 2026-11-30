@@ -62,7 +62,8 @@ The fifteen report variants in the dynamic Next.js route are: `cobranzas-por-per
 - Payment history is absent from both versions. `cobranzas` stores cumulative paid and pending amounts; the Next.js form and Aegis form both set the cumulative amount paid. A payment ledger is a new product feature requiring its own model and migration, not a Next.js parity item.
 - The Aegis generic record detail still compresses line values into one text field. It now shows more financial values and related guide and collection navigation, but a full table and PDF remain outstanding.
 - Aegis sessions currently live in one host process's memory. A restart or a request sent to a different replica can lose the session, so a shared durable store is needed for a reliable multi-replica deployment.
-- The pinned Next.js UI is in Spanish, while the Aegis views and document language are currently English. Labels, status terms, validation messages, and PDF entry points remain a visible localization gap.
+- The Aegis frontend now compiles all 22 views in Spanish and English, defaults to Spanish, and keeps the selected language across navigation and guide drafts. The shared runtime serves both languages. Known server labels, statuses, and validation messages are localized; free-form business data stays verbatim. PDF entry points are still pending.
+- Aegis compiles translated manifests for hand-written adapters but does not register aliases for those adapters in the host. SIDEC registers each `-es` view with the same server handler to avoid a login redirect loop. Aegis should register translated aliases automatically in a future sprint.
 
 ## Why some work takes longer in Aegis
 
