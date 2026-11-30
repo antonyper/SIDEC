@@ -1,0 +1,29 @@
+{
+  "name": "@aegis/compiler",
+  "version": "0.1.0",
+  "description": "Aegis compiler: TSX views written with @aegis/ui \u2192 HTML templates, slot maps, VSA 0.5 manifests and the server event contract, deterministic and content-hashed. Build time only.",
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    },
+    "./config": {
+      "types": "./dist/src/config.d.ts",
+      "default": "./dist/src/config.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/src",
+    "DIAGNOSTICS.md"
+  ],
+  "dependencies": {
+    "@aegis/protocol": "file:../protocol",
+    "@aegis/ui": "file:../ui",
+    "esbuild": "^0.28.2",
+    "@aegis/check": "file:../check"
+  }
+}

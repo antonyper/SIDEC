@@ -13,9 +13,14 @@
 # testing
 /coverage
 
-# next.js
+# generated frontend output
 /.next/
 /out/
+/.aegis/
+/assets/
+/manifests/
+/pages/
+/aegis.config.json
 
 # production
 /build

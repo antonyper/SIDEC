@@ -1,26 +1,20 @@
 {
-  "name": "fronted",
-  "version": "0.1.0",
+  "name": "sidec-aegis-frontend",
   "private": true,
+  "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "lint": "tsc -p tsconfig.json && node --check server/bindings.mjs && node --check server/start.mjs",
+    "build": "aegis build && aegis-host aegis.config.json --check && aegis check",
+    "start": "node server/start.mjs"
   },
   "dependencies": {
-    "next": "16.2.10",
-    "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "@aegis/gateway": "file:vendor/aegis/packages/gateway",
+    "@aegis/runtime": "file:vendor/aegis/packages/runtime"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^9",
-    "eslint-config-next": "16.2.10",
-    "tailwindcss": "^4",
-    "typescript": "^5"
+    "@aegis/cli": "file:vendor/aegis/packages/cli",
+    "@aegis/compiler": "file:vendor/aegis/packages/compiler",
+    "@aegis/ui": "file:vendor/aegis/packages/ui",
+    "typescript": "^7.0.2"
   }
 }

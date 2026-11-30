@@ -1,0 +1,5 @@
+!packages/*/dist/
+!packages/*/dist/**
+packages/*/dist/**/test/
+packages/*/dist/**/*.map
+packages/*/dist/**/tsconfig.tsbuildinfo

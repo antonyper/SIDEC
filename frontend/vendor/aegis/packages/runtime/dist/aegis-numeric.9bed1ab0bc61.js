@@ -1,0 +1,1 @@
+var n=(e,r)=>`${e.pre??""}${r}${e.post??""}`;function s(e,r){let t=r.decl.number,i=r.state.number;if(!t||i===void 0)return;if(!Array.isArray(i))return void e.setAttribute(t.attr,n(t,i));let o=[...e.children];for(let[c,f]of i.entries())o[c]?.setAttribute(t.attr,n(t,f))}export{s as paint};

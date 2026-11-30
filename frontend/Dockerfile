@@ -1,33 +1,18 @@
-FROM node:22-alpine AS deps
-WORKDIR /app
-COPY package.json package-lock.json* ./
-RUN npm ci
-
 FROM node:22-alpine AS builder
 WORKDIR /app
-# Next.js resuelve los rewrites de next.config.ts durante `next build` y los deja
-# fijos en .next/routes-manifest.json: BACKEND_URL tiene que existir AQUÍ. Como
-# variable de entorno del contenedor llega tarde y el proxy /api apunta a localhost.
-ARG BACKEND_URL=http://backend:8000
-ENV BACKEND_URL=$BACKEND_URL
-ENV NEXT_TELEMETRY_DISABLED=1
-COPY --from=deps /app/node_modules ./node_modules
+COPY package.json package-lock.json ./
+COPY vendor ./vendor
+RUN npm ci --no-audit --no-fund
 COPY . .
-RUN npm run build
+RUN npm run lint && npm run build
 
-FROM node:22-alpine AS runner
+FROM node:22-alpine
 WORKDIR /app
+ARG BACKEND_URL=http://sidec-backend:8000
 ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
-# server.js escucha en HOSTNAME: sin fijarlo usa el hostname del contenedor/pod.
-ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
-
-COPY --from=builder --chown=node:node /app/public ./public
-COPY --from=builder --chown=node:node /app/.next/standalone ./
-COPY --from=builder --chown=node:node /app/.next/static ./.next/static
-
+ENV SIDEC_AEGIS_BACKEND_URL=$BACKEND_URL
+COPY --from=builder --chown=node:node /app ./
 USER node
-
 EXPOSE 3000
-CMD ["node", "server.js"]
+CMD ["node", "server/start.mjs"]

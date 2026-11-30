@@ -1,5 +1,7 @@
-<!-- BEGIN:nextjs-agent-rules -->
-# This is NOT the Next.js you know
+# SIDEC Aegis frontend
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
-<!-- END:nextjs-agent-rules -->
+- This directory is the only deployed frontend. It runs Aegis on port 3000.
+- Keep generated files (`assets/`, `manifests/`, `pages/`, `.aegis/`, `aegis.config.json`) out of version control. Run `npm run build` to regenerate them.
+- The vendored Aegis packages under `vendor/aegis/` are pinned to the commit in `vendor/aegis/REVISION`. Update them together and rerun the build and browser smoke checks.
+- Keep backend business authorization and object scope checks in place. Aegis contract policies describe the UI events; the hand-written bindings still call the SIDEC backend for those checks.
+- The PostgreSQL database belongs to the backend. Frontend changes must not reset or recreate it.

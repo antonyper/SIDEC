@@ -1,0 +1,97 @@
+// HTTP transport (separate module). Request/response only, no persistent
+// connection (decision 11). Every response is validated by @aegis/protocol
+// before the core sees it.
+import { decodeEventAnswer, encodeEventRequest, parseJson, checkDynamicState, } from '@aegis/protocol';
+import { TransportError } from '../core/types.js';
+const GATEWAY = /^\/[A-Za-z0-9/_-]*$/;
+/** A request (headers and body) that takes longer than this is a network error. */
+export const DEFAULT_TIMEOUT_MS = 15_000;
+export function createHttpTransport(gateway, options = {}) {
+    if (!GATEWAY.test(gateway))
+        throw new Error('gateway');
+    const base = gateway.replace(/\/$/, '');
+    const fetchImpl = options.fetch ?? ((...args) => fetch(...args));
+    const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1)
+        throw new Error('timeoutMs');
+    /**
+     * The caller's signal (the context unmounting) or the timeout, whichever comes first.
+     * A timeout is a network error: same message, same eventId on retry (VSA-0001 §9).
+     */
+    const request = async (url, init, read) => {
+        const timeout = AbortSignal.timeout(timeoutMs);
+        const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+        try {
+            const response = await fetchImpl(url, { credentials: 'same-origin', ...init, signal });
+            return await read(response);
+        }
+        catch (error) {
+            if (init.signal?.aborted)
+                throw error;
+            if (error instanceof TransportError)
+                throw error;
+            throw new TransportError('network', timeout.aborted ? 'timeout' : 'network error');
+        }
+    };
+    // Sprint 7: parsed with the protocol's parser (no prototype keys at any depth, objects without
+    // a prototype), never with response.json().
+    const json = async (response) => {
+        const parsed = parseJson(await response.text());
+        if (!parsed.ok)
+            throw new TransportError('protocol', 'not JSON', response.status);
+        return parsed.value;
+    };
+    return {
+        // Sprint 6 (ADR-016): the manifest is fetched with its Subresource Integrity, written by the
+        // host into the page from the bytes it validated at start-up. The browser refuses any other
+        // bytes, so the runtime does not carry the manifest grammar: it checks only the version and,
+        // in the context, the view. State and event answers (user data) are always validated.
+        async fetchManifest(url, integrity, signal) {
+            if (!/^sha256-[A-Za-z0-9+/]{43}=$/.test(integrity))
+                throw new TransportError('protocol', 'integrity');
+            // Sprint 7: no protocol-version re-check here. The bytes are the ones the host negotiated at
+            // start-up against these very modules (ADR-016), and SRI refuses any other bytes.
+            return (await request(url, { signal, integrity }, async (response) => {
+                if (!response.ok)
+                    throw new TransportError('http', `HTTP ${response.status}`, response.status);
+                return json(response);
+            }));
+        },
+        // Default cache mode (ADR-008): the response is `Cache-Control: no-store`, so nothing is
+        // stored, and a `<link rel=preload>` of the state from the boot page can be consumed.
+        async fetchState(viewId, signal) {
+            const { body, csrfToken } = await request(`${base}/view/${encodeURIComponent(viewId)}`, { signal }, async (response) => {
+                if (!response.ok)
+                    throw new TransportError('http', `HTTP ${response.status}`, response.status);
+                return { body: await json(response), csrfToken: response.headers.get('X-Aegis-CSRF') };
+            });
+            const checked = checkDynamicState(body);
+            if (!checked.ok)
+                throw new TransportError('protocol', 'state');
+            if (checked.value.viewId !== viewId)
+                throw new TransportError('protocol', 'state');
+            return { state: checked.value, csrfToken };
+        },
+        // VSA 0.6: the compact request (event and field indices from the manifest); the answer is
+        // decoded against the same manifest (addresses, message templates) and validated.
+        async sendEvent(manifest, event, csrfToken, signal) {
+            const { text, status } = await request(`${base}/event`, {
+                method: 'POST',
+                signal,
+                headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) },
+                body: encodeEventRequest(manifest, event),
+            }, 
+            // A body cut off mid-way (or by the timeout) is a network error too.
+            async (response) => ({ text: await response.text(), status: response.status }));
+            const parsed = parseJson(text);
+            const view = { viewId: manifest.viewId, zones: new Set(manifest.zones.map((z) => z.zoneId)), ...(manifest.addresses ? { addresses: manifest.addresses } : {}), ...(manifest.texts ? { texts: manifest.texts } : {}) };
+            const answer = parsed.ok ? decodeEventAnswer(view, parsed.value, event.eventId) : parsed;
+            // The modules and the gateway come from one deployment: an answer this runtime cannot read
+            // is a protocol error (the gateway answers older runtimes in their own format, ADR-016).
+            if (!answer.ok)
+                throw new TransportError('protocol', `answer (HTTP ${status})`, status);
+            return answer.value.kind === 'success' ? answer.value.response : answer.value.error;
+        },
+    };
+}
+//# sourceMappingURL=http.js.map

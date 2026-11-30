@@ -1,0 +1,31 @@
+// Text stamping for Aegis Visual: every overlay is painted with fillText into
+// a slot from the manifest (decision 8: never markup). Pure apart from the 2D
+// context it is given, so it is unit-tested with a recording fake.
+import { wrapText } from './geometry.js';
+export const FONT_STACK = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+export const fontFor = (style) => `${style.weight} ${style.size}px ${FONT_STACK}`;
+/**
+ * Stamps `text` inside `box`: wrapped to its width, vertically centred when it
+ * fits, clipped to the lines that fit otherwise. Returns the lines drawn.
+ */
+export function stampText(ctx, text, box, style, padding = 0) {
+    if (!text)
+        return [];
+    ctx.font = fontFor(style);
+    ctx.fillStyle = style.color;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = style.align;
+    const inner = { x: box.x + padding, y: box.y, w: Math.max(1, box.w - 2 * padding), h: box.h };
+    const lineHeight = Math.round(style.size * 1.35);
+    const all = wrapText(text, inner.w, (s) => ctx.measureText(s).width);
+    const fit = Math.max(1, Math.floor(inner.h / lineHeight));
+    const lines = all.slice(0, fit);
+    const blockHeight = lines.length * lineHeight;
+    const top = inner.y + Math.max(0, (inner.h - blockHeight) / 2);
+    const x = style.align === 'left' ? inner.x : style.align === 'right' ? inner.x + inner.w : inner.x + inner.w / 2;
+    lines.forEach((line, index) => {
+        ctx.fillText(line, x, top + lineHeight * index + lineHeight / 2);
+    });
+    return lines;
+}
+//# sourceMappingURL=stamp.js.map
