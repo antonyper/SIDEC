@@ -1,12 +1,14 @@
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Enum, Numeric, String
+from sqlalchemy import Boolean, Enum, Numeric, String, Integer
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.enums.estado import Estado
 from app.models.base_model import BaseModel
 
 class Agencia(BaseModel):
     __tablename__ = "agencias"
+
+    row_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
 
     codigo: Mapped[str] = mapped_column(
         String(20),

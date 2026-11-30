@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from sqlalchemy import ForeignKey, Numeric, Enum as SQLEnum
+from sqlalchemy import ForeignKey, Numeric, Integer, Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.enums.estado_cobranza import EstadoCobranza
@@ -9,6 +9,8 @@ from app.models.base_model import BaseModel
 
 class Cobranza(BaseModel):
     __tablename__ = "cobranzas"
+
+    row_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
 
     liquidacion_id: Mapped[int] = mapped_column(
         ForeignKey("liquidaciones.id"),
