@@ -2,6 +2,8 @@ import { Action, Collection, Row, Stack, Status, Text, View } from '@aegis/ui';
 
 export default function Dashboard() {
   return <View title="Overview" dataClass="internal" as="div" className="workspace">
+    <Stack className="entry-shutter" />
+    <Status id="entry-indicator" className="entry-signal" successClassName="entry-active" />
     <Stack as="header" className="workspace-header">
       <Row className="workspace-brand"><Text id="brand-mark" as="span" className="workspace-mark">SD</Text><Stack className="workspace-brand-copy"><Text id="brand-name" as="strong">SIDEC</Text><Text id="brand-description" as="span">Distribution and consignment</Text></Stack></Row>
       <Stack className="workspace-menu">
