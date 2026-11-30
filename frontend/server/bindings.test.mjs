@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+process.env.SIDEC_AEGIS_BACKEND_URL = 'http://sidec-test.invalid';
+const { startSession, views } = await import('./bindings.mjs');
+const guide = views.find((view) => view.viewId === 'guide-form');
+
+test('guide draft rejects unavailable references, invalid values, and stale versions without losing the form', async () => {
+  const { session } = startSession();
+  session.userId = 1;
+  session.roles = ['admin'];
+  session.accessToken = 'test-token';
+  const requests = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    requests.push(String(url));
+    const agency = new URL(url).searchParams.get('agency_id');
+    if (agency && agency !== '1')
+      return Response.json({ code: 'NOT_FOUND' }, { status: 404 });
+    return Response.json({ stateVersion: '0', state: {
+      'guideForm.number': 'G000001', 'guideForm.date': '2026-11-30',
+      'guideForm.agency': agency ?? '', 'guideForm.notes': '', 'guideForm.productquery': '',
+      'guideForm.agencies': [{ key: '1', label: 'Agency 1' }],
+      'guideForm.products': [{ key: '3', label: 'Product 3', price: '12.50' }],
+      'guideForm.rates': [{ key: 'r2000', label: '20%' }],
+      'guideForm.catalogNote': '',
+    } });
+  };
+  try {
+    const loaded = await guide.load(session);
+    assert.equal(loaded.stateVersion, 0);
+    const line = session.guideDraft.lines[0];
+    const fields = { number: 'G000001', date: '2026-11-30', agency: '1',
+      defaultrate: 'r2000', notes: '', productquery: '',
+      lines: [[line.id, '3', '2', '12.50', '20']] };
+    const send = (name, payload, stateVersion = 0, param) => guide.handleEvent(session,
+      { event: name, eventId: `test-${name}`, stateVersion, payload, param });
+    const initialRequests = requests.length;
+    const missingAgency = await send('guide.agency', { ...fields, agency: '999999' });
+    assert.equal(missingAgency.code, 'VALIDATION');
+    assert.equal(session.guideDraft.agency, '0');
+    assert.equal(requests.length, initialRequests);
+    assert.equal((await guide.load(session)).stateVersion, 0);
+
+    for (const lines of [
+      [['invented-line', '3', '2', '12.50', '20']],
+      [[line.id, '999999', '2', '12.50', '20']],
+      [[line.id, '3', '-5', '12.50', '20']],
+      [[line.id, '3', '2', '12.50', '999']],
+    ]) {
+      const rejected = await send('guide.line-change', { lines }, 0, line.id);
+      assert.equal(rejected.code, 'VALIDATION');
+      assert.equal(session.guideDraftVersion, 0);
+      assert.equal(session.guideDraft.lines[0].product, '0');
+    }
+    assert.equal((await send('guide.agency', { ...fields, date: '9999-99-99' })).code, 'VALIDATION');
+    const accepted = await send('guide.agency', fields);
+    assert.equal(accepted.ok, true);
+    assert.equal(session.guideDraftVersion, 1);
+    assert.equal((await guide.load(session)).stateVersion, 1);
+    assert.equal((await send('guide.agency', fields)).code, 'STATE_CONFLICT');
+    assert.equal((await send('guide.agency', fields, 50)).code, 'STATE_CONFLICT');
+    assert.equal(session.guideDraftVersion, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

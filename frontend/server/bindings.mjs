@@ -25,7 +25,8 @@ function createSession(userId = null, role = null, accessToken = null, name = nu
     selectedMovement: null,
     selectedUser: null, userQuery: '', userPage: 1, userAgencyPage: 1,
     guideStatus: 'ALL',
-    guideDraft: null, guideProducts: new Map(), entryUntil: 0,
+    guideDraft: null, guideDraftVersion: 0, guideAgencies: new Set(),
+    guideRates: new Set(), guideProducts: new Map(), entryUntil: 0,
   };
   sessions.set(session.id, session);
   return session;
@@ -63,7 +64,11 @@ async function api(path, body, accessToken) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const result = await response.json();
-  if (!response.ok) throw new Error('SIDEC view is unavailable');
+  if (!response.ok) {
+    const failure = new Error('SIDEC view is unavailable');
+    failure.status = response.status;
+    throw failure;
+  }
   return result;
 }
 
@@ -304,14 +309,29 @@ async function readView(viewId, session) {
       throw new Error('No inventory product selected');
     params.set('record_id', String(session.selectedRecord));
     if (session.selectedMovement) params.set('movement_id', String(session.selectedMovement));
-  } else if (viewId === 'guide-form' && Number(session.guideDraft?.agency) > 0) {
+  } else if (viewId === 'guide-form' && session.guideDraft?.agency !== '0' &&
+             session.guideAgencies.has(session.guideDraft?.agency)) {
     params.set('agency_id', session.guideDraft.agency);
     if (session.guideDraft.productquery) params.set('query', session.guideDraft.productquery);
   } else if (viewId === 'guide-form' && session.guideDraft?.productquery) {
     params.set('query', session.guideDraft.productquery);
   }
-  const result = await api(`views/${viewId}?${params}`, undefined, session.accessToken);
+  let result;
+  try {
+    result = await api(`views/${viewId}?${params}`, undefined, session.accessToken);
+  } catch (failure) {
+    if (viewId !== 'guide-form' || failure.status !== 404 || !params.has('agency_id')) throw failure;
+    session.guideDraft.agency = '0';
+    params.delete('agency_id');
+    result = await api(`views/${viewId}?${params}`, undefined, session.accessToken);
+  }
   if (viewId === 'guide-form') {
+    session.guideAgencies = new Set(result.state['guideForm.agencies'].map((item) => item.key));
+    session.guideRates = new Set(result.state['guideForm.rates'].map((item) => item.key));
+    if (session.guideDraft && session.guideDraft.agency !== '0' &&
+        !session.guideAgencies.has(session.guideDraft.agency)) session.guideDraft.agency = '0';
+    if (session.guideDraft && !session.guideRates.has(session.guideDraft.defaultrate))
+      session.guideDraft.defaultrate = 'r2000';
     const selected = (session.guideDraft?.lines ?? []).map((line) => session.guideProducts.get(line.product))
       .filter(Boolean);
     const visible = new Map([...selected, ...result.state['guideForm.products']]
@@ -323,7 +343,7 @@ async function readView(viewId, session) {
       agency: '0', defaultrate: 'r2000', notes: '', productquery: '',
       lines: [{ id: randomBytes(12).toString('hex'), product: '0', qty: '1', price: '', rate: '20' }] };
   }
-  return { stateVersion: version(result.stateVersion),
+  return { stateVersion: viewId === 'guide-form' ? session.guideDraftVersion : version(result.stateVersion),
     ...(viewId === 'guide-form' ? { fill: { lines: { options: [
       { key: '0', text: 'Choose a product' },
       ...session.guideVisibleProducts.map((item) => ({ key: item.key, text: item.label })),
@@ -785,6 +805,10 @@ function catalogView(viewId) {
       if (route) return route;
       if (viewId === 'guides' && event.event === 'guide.new') {
         current.guideDraft = null;
+        current.guideDraftVersion = 0;
+        current.guideAgencies = new Set();
+        current.guideRates = new Set();
+        current.guideProducts = new Map();
         return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
           replayed: false, ops: [], navigate: 'guide-form' };
       }
@@ -1051,9 +1075,12 @@ const guideForm = {
     if (!current || !current.guideDraft) return error('UNAUTHENTICATED', 'Session expired.');
     const route = navigation(current, event);
     if (route) return route;
+    if (event.stateVersion !== current.guideDraftVersion)
+      return error('STATE_CONFLICT', 'The guide draft changed. Reload the form.', 'refresh');
     const draft = current.guideDraft;
     if (event.event === 'guide.cancel') {
       current.guideDraft = null;
+      current.guideDraftVersion = 0;
       return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
         replayed: false, ops: [], navigate: 'guides' };
     }
@@ -1063,14 +1090,20 @@ const guideForm = {
       const rows = readGuideRows(event.payload.lines);
       if (!rows) return error('VALIDATION', 'Check the product lines.');
       const prior = new Map(draft.lines.map((line) => [line.id, line]));
+      if (rows.length !== prior.size || rows.some((row) => !prior.has(row.id) ||
+          (row.product !== '0' && !current.guideProducts.has(row.product))))
+        return error('VALIDATION', 'Choose a product from the available lines.');
       for (const row of rows) {
         if (row.product !== prior.get(row.id)?.product && row.product !== '0')
           row.price = current.guideProducts.get(row.product)?.price ?? '';
       }
-      draft.lines = rows;
+      if (rows.some((row) =>
+        (row.qty !== '' && (!/^\d{1,6}$/.test(row.qty) || Number(row.qty) < 1)) ||
+        (row.price !== '' && !/^\d{1,8}(?:\.\d{1,2})?$/.test(row.price)) ||
+        (row.rate !== '' && (!/^\d{1,3}(?:\.\d{1,2})?$/.test(row.rate) || Number(row.rate) > 100))))
+        return error('VALIDATION', 'Check the quantity, price, and percentage in every line.');
       if (event.event === 'guide.remove-line') {
-        if (!draft.lines.some((line) => line.id === event.param)) return error('VALIDATION', 'Line unavailable.');
-        draft.lines = draft.lines.filter((line) => line.id !== event.param);
+        if (!prior.has(event.param)) return error('VALIDATION', 'Line unavailable.');
       }
       if (event.event === 'guide.agency' || event.event === 'guide.add-line' ||
           event.event === 'guide.find-products') {
@@ -1078,23 +1111,36 @@ const guideForm = {
         if (['number', 'date', 'agency', 'defaultrate', 'notes', 'productquery'].some((key) =>
           typeof payload[key] !== 'string' || payload[key].length > 512))
           return error('VALIDATION', 'Check the guide fields.');
-        if (payload.productquery.length > 80) return error('VALIDATION', 'Product search is too long.');
+        if (payload.number.length > 10 || payload.notes.length > 500 ||
+            payload.productquery.length > 80 ||
+            (payload.date !== '' && (!/^\d{4}-\d{2}-\d{2}$/.test(payload.date) ||
+              Number.isNaN(Date.parse(payload.date)) ||
+              new Date(payload.date).toISOString().slice(0, 10) !== payload.date)) ||
+            (payload.agency !== '0' && !current.guideAgencies.has(payload.agency)) ||
+            !current.guideRates.has(payload.defaultrate))
+          return error('VALIDATION', 'Choose valid guide fields and an available agency.');
+      }
+      if (event.event === 'guide.add-line' && rows.length >= 30)
+        return error('VALIDATION', 'A guide can have up to 30 product lines.');
+      draft.lines = event.event === 'guide.remove-line' ? rows.filter((line) => line.id !== event.param) : rows;
+      if (event.event === 'guide.agency' || event.event === 'guide.add-line' ||
+          event.event === 'guide.find-products') {
+        const payload = event.payload;
         Object.assign(draft, { number: payload.number, date: payload.date,
           agency: payload.agency, defaultrate: payload.defaultrate,
           notes: payload.notes, productquery: payload.productquery });
       }
       if (event.event === 'guide.agency' || event.event === 'guide.find-products') {
-        if (draft.agency !== '0' && (!/^\d+$/.test(draft.agency) || Number(draft.agency) <= 0))
-          return error('VALIDATION', 'Choose an agency.');
+        current.guideDraftVersion += 1;
         return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
           replayed: false, ops: [], navigate: 'guide-form' };
       }
       if (event.event === 'guide.add-line') {
-        if (draft.lines.length >= 30) return error('VALIDATION', 'A guide can have up to 30 product lines.');
         draft.lines.push({ id: randomBytes(12).toString('hex'), product: '0', qty: '1', price: '',
           rate: /^r\d{1,5}$/.test(draft.defaultrate) && Number(draft.defaultrate.slice(1)) <= 10000
             ? String(Number(draft.defaultrate.slice(1)) / 100) : '20' });
       }
+      current.guideDraftVersion += 1;
       return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
         replayed: false, ops: [{ op: 'set', zoneId: 'lines', state: guideLinesZone(draft) }] };
     }
