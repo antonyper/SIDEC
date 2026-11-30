@@ -44,6 +44,7 @@ class AegisService:
                 "guideForm.agency": str(agency_id) if agency_id else "",
                 "guideForm.notes": "",
                 "guideForm.productquery": query,
+                "guideForm.total": "0.00",
                 "guideForm.agencies": [{"key": str(row["id"]), "label": row["nombre"]}
                                        for row in choices["agencies"]],
                 "guideForm.products": [{"key": str(row["id"]), "label": row["nombre"],

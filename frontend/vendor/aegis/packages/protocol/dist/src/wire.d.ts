@@ -18,6 +18,7 @@ export interface WireState {
     o?: string;
     n?: number | number[];
     l?: WireItem[];
+    p?: WireItem[];
 }
 type WireItemState = Omit<WireItem, 'k'>;
 export type WireOp = [WireAddress, WireState] | [WireAddress] | [WireAddress, string, WireItemState | 0] | [WireAddress, string, WireItemState | 0, string];

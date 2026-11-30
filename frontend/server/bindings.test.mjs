@@ -16,14 +16,18 @@ test('guide draft rejects unavailable references, invalid values, and stale vers
   globalThis.fetch = async (url) => {
     requests.push(String(url));
     const agency = new URL(url).searchParams.get('agency_id');
+    const query = new URL(url).searchParams.get('query');
     if (agency && agency !== '1')
       return Response.json({ code: 'NOT_FOUND' }, { status: 404 });
     return Response.json({ stateVersion: '0', state: {
       'guideForm.number': 'G000001', 'guideForm.date': '2026-11-30',
       'guideForm.agency': agency ?? '', 'guideForm.notes': '', 'guideForm.productquery': '',
+      'guideForm.total': '0.00',
       'guideForm.agencies': [{ key: '1', label: 'Agency 1' }],
-      'guideForm.products': [{ key: '3', label: 'Product 3', price: '12.50' }],
-      'guideForm.rates': [{ key: 'r2000', label: '20%' }],
+      'guideForm.products': [{ key: '3', label: 'Product 3', price: '12.50' },
+        ...(query ? [] : [{ key: '4', label: 'Product 4', price: '14.00' }])],
+      'guideForm.rates': [{ key: 'r2000', label: '20%' },
+        ...(agency ? [{ key: 'r8000', label: '80%' }] : [])],
       'guideForm.catalogNote': '',
     } });
   };
@@ -57,11 +61,19 @@ test('guide draft rejects unavailable references, invalid values, and stale vers
     assert.equal((await send('guide.agency', { ...fields, date: '9999-99-99' })).code, 'VALIDATION');
     const accepted = await send('guide.agency', fields);
     assert.equal(accepted.ok, true);
+    assert.equal(accepted.navigate, undefined);
+    assert.ok(accepted.ops.find((op) => op.zoneId === 'defaultrate').state.items.some((rate) => rate.key === 'r8000'));
+    assert.equal(accepted.ops.find((op) => op.zoneId === 'total').state.text, '5.00');
     assert.equal(session.guideDraftVersion, 1);
     assert.equal((await guide.load(session)).stateVersion, 1);
     assert.equal((await send('guide.agency', fields)).code, 'STATE_CONFLICT');
     assert.equal((await send('guide.agency', fields, 50)).code, 'STATE_CONFLICT');
     assert.equal(session.guideDraftVersion, 1);
+    const searched = await send('guide.find-products', { ...fields, productquery: 'Product 3' }, 1);
+    assert.equal(searched.ok, true);
+    assert.equal(searched.navigate, undefined);
+    assert.deepEqual(searched.ops.find((op) => op.zoneId === 'lines').state.options.map((option) => option.key), ['0', '3']);
+    assert.equal(session.guideDraft.productquery, 'Product 3');
   } finally {
     globalThis.fetch = originalFetch;
   }

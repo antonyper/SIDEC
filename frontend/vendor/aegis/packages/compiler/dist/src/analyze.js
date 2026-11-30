@@ -541,12 +541,26 @@ export function analyzeView(viewId, nodes, contract, fallback, diagnostics, defa
         const requiredValue = node.props['required'] === true;
         const cls = classOf(node, 'className');
         const labelCls = classOf(node, 'labelClassName');
-        const input = { inputType: 'select', maxLength: 32, required: requiredValue, maxOptions: opts.leaf.max };
+        const changeEvent = node.props['changeEvent'] === undefined ? undefined : checkEventProp(node, 'changeEvent');
+        const changeStatus = str(node, 'changeStatus');
+        const changeFields = node.props['changeFields'];
+        if (changeEvent === undefined && (changeStatus !== undefined || changeFields !== undefined))
+            report('AEGIS-E011', node.at, 'changeStatus and changeFields require changeEvent.', 'Add changeEvent or remove the change props.');
+        if (changeFields !== undefined && (!Array.isArray(changeFields) || changeFields.some((f) => typeof f !== 'string')))
+            report('AEGIS-E011', node.at, 'changeFields must be a list of field names.', 'Write changeFields={["agency"]}.');
+        const input = { inputType: 'select', maxLength: 32, required: requiredValue, maxOptions: opts.leaf.max,
+            ...(changeEvent ? { change: { event: changeEvent, ...(changeStatus ? { statusZone: changeStatus } : {}) } } : {}) };
         if (!registerZone({ zoneId: name, kind: 'input', label, input }, node.at))
             return null;
         form?.fields.push(name);
         fieldSpecs.set(name, { name, type: 'text', input: 'select', maxLength: 32, required: requiredValue });
         server.zones[name] = { kind: 'input', options: opts.path };
+        if (changeEvent) {
+            seenEvent(changeEvent);
+            pending.push({ zoneId: name, event: changeEvent, at: node.at, form,
+                ...(Array.isArray(changeFields) ? { explicitFields: changeFields } : {}),
+                ...(changeStatus ? { status: changeStatus } : {}) });
+        }
         const id = `${viewId}-${name}`;
         const index = slot({ zone: name, kind: 'select', path: `${name}.value` });
         const html = `<label${attrs([['class', labelCls], ['for', id]])}>${escapeText(label)}</label>` +
@@ -830,6 +844,11 @@ export function analyzeView(viewId, nodes, contract, fallback, diagnostics, defa
                     const cls = classOf(node, 'className');
                     const requiredValue = node.props['required'] === true;
                     if (node.name === 'Select') {
+                        if (node.props['changeEvent'] !== undefined || node.props['changeStatus'] !== undefined || node.props['changeFields'] !== undefined) {
+                            report('AEGIS-E015', node.at, 'A row select uses the collection changeEvent.', 'Move the change props to <Collection>.');
+                            fail();
+                            return;
+                        }
                         const opts = optionsPath(node);
                         if (!opts) {
                             fail();

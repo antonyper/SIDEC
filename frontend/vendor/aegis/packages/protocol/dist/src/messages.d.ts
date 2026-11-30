@@ -28,6 +28,11 @@ export interface InputDecl {
     max?: number;
     /** select (0.7): the most options the server may send. */
     maxOptions?: number;
+    /** A selection change may send a declared event without a separate button. */
+    change?: {
+        event: string;
+        statusZone?: string;
+    };
 }
 export interface ActionDecl {
     /** The declared event this action sends. Its fields are read from the input zones of the same name. */
@@ -207,6 +212,8 @@ export interface ItemState {
 export interface ZoneState {
     /** Collection zones: the items, in order. Select inputs (0.7): the options, in order. */
     items?: ItemState[];
+    /** Available choices for select inputs inside collection rows. */
+    options?: ItemState[];
     /** Number zones (0.7): the number, or the list. */
     number?: number | number[];
     text?: string;

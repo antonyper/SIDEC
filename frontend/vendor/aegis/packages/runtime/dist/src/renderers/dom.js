@@ -93,6 +93,8 @@ class DomRenderer {
             const row = event.target.closest?.('[data-key]');
             if (row && host.contains(row))
                 actions.submit(row.dataset['zone'], row.dataset['key'], 'c');
+            else if (event.target instanceof HTMLSelectElement && event.target.dataset['zone'] && host.contains(event.target))
+                actions.submit(event.target.dataset['zone']);
         };
         const on = [
             ['input', onInput],
@@ -124,7 +126,14 @@ class DomRenderer {
             const kind = decl.kind;
             if (kind === 'text' || kind === 'money')
                 zone.text = node.textContent ?? '';
-            else if (kind === 'input' || kind === 'action')
+            else if (kind === 'input') {
+                zone.disabled = node.hasAttribute('disabled');
+                const input = node;
+                zone.value = input.value;
+                if (input instanceof HTMLSelectElement)
+                    zone.items = [...input.options].map((option) => ({ key: option.value, text: option.textContent ?? '' }));
+            }
+            else if (kind === 'action')
                 zone.disabled = node.hasAttribute('disabled');
             else if (kind === 'status') {
                 const message = node.firstElementChild;
