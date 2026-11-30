@@ -28,13 +28,23 @@ export default function CatalogDetail() {
           <Stack className="detail-fact"><Text id="date-label" bind="record.dateLabel" as="span" /><Text bind="record.date" as="strong" /></Stack>
           <Stack className="detail-fact"><Text id="status-label" as="span">Status</Text><Text bind="record.status" as="strong" /></Stack>
           <Stack className="detail-fact detail-fact-wide"><Text id="notes-label" bind="record.notesLabel" as="span" /><Text bind="record.notes" as="strong" /></Stack>
+          <Stack className="detail-fact detail-fact-wide"><Text id="financial-label" as="span">Financial summary</Text><Text bind="record.financial" as="strong" /></Stack>
         </Stack>
+        <Collection id="related" bind="record.related" itemKey="id" label="Related records" maxItems={2}>
+          {(item) => <Action event="record.open-related" param={item.id} status="result" className="button button-secondary">{item.label}</Action>}
+        </Collection>
       </Stack>
       <Stack as="section" className="detail-related">
         <Text id="entries-heading" as="h2">Record lines</Text>
+        <Collection id="movement-actions" bind="record.adminActions" itemKey="id" label="Inventory actions" maxItems={1}>
+          {(item) => <Action event="inventory.movement-new" param={item.id} status="result" className="button">{item.label}</Action>}
+        </Collection>
         <Row className="agency-register-meta"><Row><Text id="entries-label">Record lines</Text><Text bind="record.total" /></Row><Row><Text id="page-label">Page</Text><Text bind="record.page" /></Row></Row>
         <Collection bind="record.items" itemKey="id" label="Record entries" maxItems={30} as="ul" className="record-entries">
           {(item) => <Stack as="li" className="record-entry"><Text as="strong">{item.label}</Text><Text as="span">{item.detail}</Text></Stack>}
+        </Collection>
+        <Collection id="editable-movements" bind="record.editableMovements" itemKey="id" label="Editable inventory movements" maxItems={30} as="ul" className="record-entries">
+          {(item) => <Stack as="li" className="record-entry"><Text as="span">{item.label}</Text><Action event="inventory.movement-edit" param={item.id} status="result" className="agency-open">Edit</Action></Stack>}
         </Collection>
         <Row className="agency-pager"><Action id="previous" event="record.previous" status="result" className="button button-secondary">Previous page</Action><Action id="next" event="record.next" status="result" className="button button-secondary">Next page</Action></Row>
       </Stack>

@@ -19,6 +19,12 @@ from app.enums.rol_usuario import RolUsuario
 from app.services.aegis_service import AegisService
 
 
+def test_public_api_documentation_is_disabled():
+    client = TestClient(app)
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 404
+
+
 class FakeRepository:
     def __init__(self, row):
         self.row = row
@@ -146,5 +152,6 @@ def test_dashboard_prepares_server_totals_for_the_user_scope():
         "dashboard.agencies": 2, "dashboard.guides": 7,
         "dashboard.collections": 4, "dashboard.pending": 1,
         "dashboard.outstanding": 7320,
+        "dashboard.adminLinks": [],
     }
     assert len(result["stateVersion"]) == 64

@@ -1,4 +1,4 @@
-import { Action, Collection, Field, Row, Stack, Status, Text, View } from '@aegis/ui';
+import { Action, Collection, Field, Row, Select, Stack, Status, Text, View } from '@aegis/ui';
 
 export default function Guides() {
   return <View title="Guides" dataClass="internal" as="div" className="workspace">
@@ -22,7 +22,7 @@ export default function Guides() {
     <Stack as="main" className="workspace-main agency-main">
       <Text id="title" as="h1" className="workspace-title">Guides</Text>
       <Text id="intro" as="p" className="workspace-intro">Review deliveries and guide status.</Text>
-      <Stack as="form" className="agency-filters catalog-filters"><Stack><Field name="query" label="Search by code or name" maxLength={80} autoComplete="off" /></Stack><Action id="search" event="guides.search" status="result" className="button agency-filter-action">Search</Action></Stack>
+      <Stack as="form" className="agency-filters guide-filters"><Stack><Field name="query" label="Search by code or name" maxLength={80} autoComplete="off" /></Stack><Stack><Select name="status" label="Status" options="catalog.statuses" /></Stack><Action id="search" event="guides.search" status="result" className="button agency-filter-action">Search</Action></Stack>
       <Row className="agency-register-meta"><Row><Text id="results-label">Guides</Text><Text bind="catalog.total" /></Row><Row><Text id="page-label">Page</Text><Text bind="catalog.page" /></Row></Row>
       <Stack as="table" className="agency-table catalog-table">
         <Stack as="thead"><Stack as="tr"><Text as="th" id="code-heading">Guide</Text><Text as="th" id="name-heading">Agency</Text><Text as="th" id="detail-heading">Date</Text><Text as="th" id="status-heading">Status</Text><Text as="th" id="details-heading">Details</Text></Stack></Stack>

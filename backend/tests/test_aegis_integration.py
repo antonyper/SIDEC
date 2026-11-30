@@ -44,7 +44,8 @@ def records():
         second = Agencia(codigo=f"P{suffix}B", nombre=f"Pilot B {suffix}")
         db.add_all([admin, operator, first, second])
         db.flush()
-        db.execute(text("INSERT INTO aegis_agency_access(user_id, agency_id) VALUES (:user_id, :agency_id)"),
+        db.execute(text("INSERT INTO aegis_agency_access (user_id, agency_id) "
+                        "VALUES (:user_id, :agency_id)"),
                    {"user_id": operator.id, "agency_id": first.id})
         collections = []
         for index, agency in enumerate((first, second)):
@@ -137,3 +138,115 @@ def test_snapshot_keeps_version_and_state_together(records):
         second = repository.collection(collections[0], admin_id, True)
         assert first["row_version"] == second["row_version"]
         assert first["monto_pagado"] == second["monto_pagado"]
+
+
+def test_admin_user_and_manual_movement_workflows(records):
+    admin_id, operator_id, first_agency, _, _ = records
+    suffix = uuid4().hex[:8]
+    with SessionLocal.begin() as db:
+        product = Producto(codigo=f"P{suffix}", nombre=f"Test product {suffix}",
+                          precio=Decimal("12.50"))
+        db.add(product)
+        db.flush()
+        product_id = product.id
+    client = TestClient(app)
+    admin_headers = headers(admin_id)
+    operator_headers = headers(operator_id)
+    assert client.get("/aegis/v1/views/users", headers=operator_headers).status_code == 404
+    assert client.get("/aegis/v1/views/movement-form",
+                      params={"record_id": product_id}, headers=operator_headers).status_code == 404
+
+    user_form = client.get("/aegis/v1/views/user-form", headers=admin_headers)
+    assert user_form.status_code == 200
+    user_data = {"name": "Test operator", "username": f"pilot-{suffix}",
+                 "password": "test-password", "role": "operador"}
+    create = client.post("/aegis/v1/events/user.save", headers=admin_headers,
+                         json={"eventId": uuid4().hex, "view": "user-form",
+                               "stateVersion": "0", "inputs": user_data}).json()
+    assert "selectedId" in create, create
+    user_id = create["selectedId"]
+    user_detail = client.get("/aegis/v1/views/user-detail", params={"record_id": user_id},
+                             headers=admin_headers).json()
+    assert user_detail["state"]["user.role"] == "OPERADOR"
+    assert any(row["id"] == str(first_agency) and row["assigned"] == "Not assigned"
+               for row in user_detail["state"]["user.accessRows"])
+    stale = client.post("/aegis/v1/events/user.toggle-status", headers=admin_headers,
+                        json={"eventId": uuid4().hex, "view": "user-detail",
+                              "stateVersion": "0", "inputs": {}, "param": user_id}).json()
+    assert stale["code"] == "STATE_CONFLICT"
+    grant_access = client.post("/aegis/v1/events/user.agency", headers=admin_headers,
+                                json={"eventId": uuid4().hex, "view": "user-detail",
+                                      "stateVersion": user_detail["stateVersion"],
+                                      "inputs": {"user_id": str(user_id)},
+                                      "param": first_agency}).json()
+    assert "stateVersion" in grant_access, grant_access
+    with SessionLocal() as db:
+        assert db.execute(text("SELECT 1 FROM aegis_agency_access WHERE user_id=:user_id "
+                               "AND agency_id=:agency_id"),
+                          {"user_id": user_id, "agency_id": first_agency}).scalar() == 1
+    denied = client.post("/aegis/v1/events/user.save", headers=operator_headers,
+                         json={"eventId": uuid4().hex, "view": "user-form",
+                               "stateVersion": "0", "inputs": user_data}).json()
+    assert denied["code"] == "REFUSED"
+    self_detail = client.get("/aegis/v1/views/user-form", params={"record_id": admin_id},
+                             headers=admin_headers).json()
+    self_demote = client.post("/aegis/v1/events/user.save", headers=admin_headers,
+                              json={"eventId": uuid4().hex, "view": "user-form",
+                                    "stateVersion": self_detail["stateVersion"],
+                                    "inputs": {"name": self_detail["state"]["userForm.name"],
+                                               "username": self_detail["state"]["userForm.username"],
+                                               "password": "", "role": "operador"},
+                                    "param": admin_id}).json()
+    assert self_demote["code"] == "REFUSED"
+
+    movement_form = client.get("/aegis/v1/views/movement-form",
+                               params={"record_id": product_id}, headers=admin_headers)
+    assert movement_form.status_code == 200
+    movement_data = {"product": str(product_id), "type": "INGRESO", "quantity": "3.50",
+                     "date": date.today().isoformat(), "notes": "Pilot receipt"}
+    movement = client.post("/aegis/v1/events/inventory.movement-save", headers=admin_headers,
+                           json={"eventId": uuid4().hex, "view": "movement-form",
+                                 "stateVersion": "0", "inputs": movement_data}).json()
+    assert "selectedId" in movement, movement
+    movement_id = movement["selectedId"]
+    prefilled = client.get("/aegis/v1/views/movement-form",
+                           params={"record_id": product_id, "movement_id": movement_id},
+                           headers=admin_headers).json()
+    assert prefilled["state"]["movement.quantity"] == "3.50"
+    change = client.post("/aegis/v1/events/inventory.movement-save", headers=admin_headers,
+                         json={"eventId": uuid4().hex, "view": "movement-form",
+                               "stateVersion": prefilled["stateVersion"],
+                               "inputs": {**movement_data, "quantity": "4.00"},
+                               "param": movement_id}).json()
+    assert int(change["stateVersion"]) == int(prefilled["stateVersion"]) + 1
+    denied = client.post("/aegis/v1/events/inventory.movement-save", headers=operator_headers,
+                         json={"eventId": uuid4().hex, "view": "movement-form",
+                               "stateVersion": "0", "inputs": movement_data}).json()
+    assert denied["code"] == "REFUSED"
+
+
+def test_scoped_guide_filter_and_liquidation_financial_context(records):
+    admin_id, operator_id, first_agency, _, collections = records
+    client = TestClient(app)
+    visible = client.get("/aegis/v1/views/guides",
+                         params={"status": "EN_VENTA"}, headers=headers(operator_id))
+    assert visible.status_code == 200
+    assert visible.json()["state"]["catalog.total"] >= 1
+    absent = client.get("/aegis/v1/views/guides",
+                        params={"status": "ANULADA"}, headers=headers(operator_id))
+    assert absent.status_code == 200
+    with SessionLocal() as db:
+        liquidation_id = db.execute(text("""
+            SELECT l.id FROM liquidaciones l JOIN guia g ON g.id = l.guia_id
+            WHERE g.agencia_id = :agency_id ORDER BY l.id DESC LIMIT 1
+        """), {"agency_id": first_agency}).scalar_one()
+    detail = client.get("/aegis/v1/views/catalog-detail",
+                        params={"record_kind": "liquidations", "record_id": liquidation_id},
+                        headers=headers(operator_id))
+    assert detail.status_code == 200
+    state = detail.json()["state"]
+    assert "Amount S/ 125.00" in state["record.financial"]
+    assert {entry["label"] for entry in state["record.related"]} == {
+        "Open guide", "Open collection"}
+    assert any(entry["id"] == f"collections-{collections[0]}"
+               for entry in state["record.related"])

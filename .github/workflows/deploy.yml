@@ -97,8 +97,8 @@ jobs:
           - componente: frontend
             ecr: sidec-frontend
             values: charts/bifrost-app-chart/values-sidec-frontend.yaml
-            # En el clúster /api lo enruta el Gateway directo al backend; el rewrite de Next
-            # queda como respaldo apuntando al Service del mismo namespace.
+            # Aegis bindings call the backend Service inside the namespace.
+            # The public Aegis hostname does not proxy /api.
             build_args: BACKEND_URL=http://sidec-backend:8000
     env:
       # El `if` de un paso no ve el `env` de ese mismo paso: el indicador va a nivel de job.

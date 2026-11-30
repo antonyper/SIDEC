@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     # Prefijo con el que el proxy publica la API (p. ej. "/api"). Solo afecta a
     # las URLs que genera FastAPI, como la de openapi.json que usa Swagger.
     API_ROOT_PATH: str = ""
+    API_DOCS_ENABLED: bool = False
 
     # Primer administrador. Se crea al arrancar solo si la tabla de usuarios está
     # vacía; después estas variables se ignoran y las cuentas se gestionan desde /usuarios.
