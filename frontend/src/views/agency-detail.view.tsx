@@ -22,7 +22,15 @@ export default function AgencyDetail() {
       <Stack as="section" className="workspace-panel">
       <Text id="code-label">Code</Text><Text bind="agency.code" as="p" />
       <Text id="address-label">Address</Text><Text bind="agency.address" as="p" />
+      <Text id="owner-label">Owner</Text><Text bind="agency.owner" as="p" />
+      <Text id="agent-label">Agent</Text><Text bind="agency.agent" as="p" />
+      <Text id="phone-label">Phone</Text><Text bind="agency.phone" as="p" />
       <Text id="status-label">Status</Text><Text bind="agency.status" as="p" />
+      <Row className="controls">
+        <Action id="edit-agency" event="agency.edit" status="result" className="button">Edit agency</Action>
+        <Action id="change-agency-status" event="agency.change-status-request" status="result" className="button button-secondary">Change status</Action>
+        <Action id="delete-agency" event="agency.delete-request" status="result" className="button button-danger">Delete agency</Action>
+      </Row>
       <Text id="collections-title" as="h2">Collections</Text>
       <Collection bind="agency.collections" itemKey="id" label="Collections" maxItems={30} className="list">
         {(collection) => <Action event="collection.select" param={collection.id} status="result" className="list-item">{collection.label}</Action>}

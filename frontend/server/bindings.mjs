@@ -14,7 +14,9 @@ function createSession(userId = null, role = null, accessToken = null) {
     id: randomUUID(), userId, roles: role ? [role.toLowerCase()] : [], accessToken,
     csrfToken: randomBytes(32).toString('base64url'),
     expiresAt: Date.now() + sessionLifetimeMs, selectedAgency: null,
-    selectedCollection: null, query: '', page: 1,
+    pendingAgencyAction: null,
+    selectedProduct: null, pendingProductAction: null,
+    productStatus: 'ALL', selectedCollection: null, query: '', agencyStatus: 'ALL', page: 1,
     collectionQuery: '', collectionStatus: 'ALL', collectionSort: 'recent', collectionPage: 1,
     catalogFilters: Object.fromEntries(['products', 'guides', 'liquidations', 'inventory']
       .map((view) => [view, { query: '', page: 1 }])),
@@ -88,11 +90,24 @@ function zones(viewId, state, session = null) {
       value: session?.collectionSort ?? 'recent' },
   };
   if (viewId === 'agencies') return {
-    items: { items: state['agencies.items'].map((item) => ({ key: item.id, text: item.label })) },
+    items: { items: state['agencies.items'].map((item) => ({ key: item.id,
+      text: [item.code, item.name, item.owner, item.agent, item.phone, item.status] })) },
     total: { text: String(state['agencies.total']) },
     page: { text: String(state['agencies.page']) },
+    status: { items: state['agencies.statuses'].map((item) => ({
+      key: item.key.toLowerCase(), text: item.label })),
+      value: session?.agencyStatus.toLowerCase() ?? 'all' },
   };
-  if (['products', 'guides', 'liquidations', 'inventory'].includes(viewId)) return {
+  if (viewId === 'products') return {
+    items: { items: state['products.items'].map((item) => ({ key: item.id,
+      text: [item.code, item.name, item.category, money(item.price), item.status] })) },
+    total: { text: String(state['products.total']) },
+    page: { text: String(state['products.page']) },
+    status: { items: state['products.statuses'].map((item) => ({
+      key: item.key.toLowerCase(), text: item.label })),
+      value: session?.productStatus.toLowerCase() ?? 'all' },
+  };
+  if (['guides', 'liquidations', 'inventory'].includes(viewId)) return {
     items: { items: state['catalog.items'].map((item) => ({ key: item.id, text: item.label })) },
     total: { text: number.format(state['catalog.total']) },
     page: { text: String(state['catalog.page']) },
@@ -100,7 +115,46 @@ function zones(viewId, state, session = null) {
   if (viewId === 'agency-detail') return {
     name: { text: state['agency.name'] }, code: { text: state['agency.code'] },
     address: { text: state['agency.address'] }, status: { text: state['agency.status'] },
+    owner: { text: state['agency.owner'] }, agent: { text: state['agency.agent'] },
+    phone: { text: state['agency.phone'] },
     collections: { items: state['agency.collections'].map((item) => ({ key: item.id, text: item.label })) },
+  };
+  if (viewId === 'agency-form') return {
+    title: { text: state['agencyForm.title'] },
+    summary: { text: state['agencyForm.summary'] },
+    name: { value: state['agencyForm.name'] }, owner: { value: state['agencyForm.owner'] },
+    agent: { value: state['agencyForm.agent'] }, phone: { value: state['agencyForm.phone'] },
+    address: { value: state['agencyForm.address'] },
+  };
+  if (viewId === 'agency-confirm') return {
+    name: { text: state['agencyConfirm.name'] },
+    status: { text: state['agencyConfirm.status'] },
+    action: { text: session?.pendingAgencyAction === 'delete' ? 'Delete agency' :
+      session?.pendingAgencyAction === 'deactivate' ? 'Deactivate agency' : 'Reactivate agency' },
+  };
+  if (viewId === 'product-detail') return {
+    name: { text: state['product.name'] }, code: { text: state['product.code'] },
+    category: { text: state['product.category'] },
+    price: { text: money(state['product.price']) }, status: { text: state['product.status'] },
+  };
+  if (viewId === 'product-form') return {
+    title: { text: state['productForm.title'] },
+    summary: { text: state['productForm.summary'] },
+    name: { value: state['productForm.name'] },
+    category: { value: state['productForm.category'] },
+    price: { value: state['productForm.price'] },
+  };
+  if (viewId === 'product-confirm') return {
+    name: { text: state['productConfirm.name'] },
+    status: { text: state['productConfirm.status'] },
+    action: { text: session?.pendingProductAction === 'delete' ? 'Delete product' :
+      session?.pendingProductAction === 'deactivate' ? 'Deactivate product' : 'Reactivate product' },
+  };
+  if (viewId === 'collection-payment') return {
+    agency: { text: state['payment.agency'] },
+    amount: { text: money(state['payment.amount']) },
+    current: { text: money(state['payment.current']) },
+    status: { text: state['payment.status'] },
   };
   return {
     agency: { text: state['collection.agency'] }, amount: { text: money(state['collection.amount']) },
@@ -113,6 +167,7 @@ async function readView(viewId, session) {
   const params = new URLSearchParams();
   if (viewId === 'agencies') {
     params.set('query', session.query);
+    params.set('status', session.agencyStatus);
     params.set('page', String(session.page));
     params.set('size', String(pageSize));
   } else if (viewId === 'collections') {
@@ -121,15 +176,24 @@ async function readView(viewId, session) {
     params.set('sort', session.collectionSort);
     params.set('page', String(session.collectionPage));
     params.set('size', String(pageSize));
-  } else if (['products', 'guides', 'liquidations', 'inventory'].includes(viewId)) {
+  } else if (viewId === 'products') {
+    const filter = session.catalogFilters.products;
+    params.set('query', filter.query);
+    params.set('status', session.productStatus);
+    params.set('page', String(filter.page));
+    params.set('size', String(pageSize));
+  } else if (['guides', 'liquidations', 'inventory'].includes(viewId)) {
     const filter = session.catalogFilters[viewId];
     params.set('query', filter.query);
     params.set('page', String(filter.page));
     params.set('size', String(pageSize));
-  } else if (viewId === 'agency-detail') {
-    if (!session.selectedAgency) throw new Error('No agency selected');
-    params.set('agency_id', String(session.selectedAgency));
-  } else if (viewId === 'collection-detail') {
+  } else if (['agency-detail', 'agency-form', 'agency-confirm'].includes(viewId)) {
+    if (!session.selectedAgency && viewId !== 'agency-form') throw new Error('No agency selected');
+    if (session.selectedAgency) params.set('agency_id', String(session.selectedAgency));
+  } else if (['product-detail', 'product-form', 'product-confirm'].includes(viewId)) {
+    if (!session.selectedProduct && viewId !== 'product-form') throw new Error('No product selected');
+    if (session.selectedProduct) params.set('product_id', String(session.selectedProduct));
+  } else if (viewId === 'collection-detail' || viewId === 'collection-payment') {
     if (!session.selectedCollection) throw new Error('No collection selected');
     params.set('collection_id', String(session.selectedCollection));
   }
@@ -220,9 +284,17 @@ const agencies = {
       return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
         replayed: false, ops: [{ op: 'set', zoneId: 'result', state: { status: 'idle' } }], navigate: 'agency-detail' };
     }
+    if (event.event === 'agency.new') {
+      current.selectedAgency = null;
+      return { ok: true, fromVersion: event.stateVersion,
+        stateVersion: event.stateVersion + 1, replayed: false, ops: [], navigate: 'agency-form' };
+    }
     if (event.event === 'agencies.search') {
-      if (typeof event.payload.query !== 'string' || event.payload.query.length > 80) return error('VALIDATION', 'Invalid search.');
+      if (typeof event.payload.query !== 'string' || event.payload.query.length > 80 ||
+          !['all', 'activo', 'inactivo'].includes(event.payload.status))
+        return error('VALIDATION', 'Invalid search.');
       current.query = event.payload.query;
+      current.agencyStatus = event.payload.status.toUpperCase();
       current.page = 1;
     } else if (event.event === 'agencies.next') {
       current.page += 1;
@@ -233,6 +305,52 @@ const agencies = {
     if (event.event === 'agencies.next' && !updated.zones.items.items.length) {
       current.page -= 1;
       return error('VALIDATION', 'No more agencies.');
+    }
+    return changed(event.stateVersion, updated);
+  },
+};
+
+const products = {
+  viewId: 'products',
+  load(session) { return readView('products', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    const route = navigation(current, event);
+    if (route) return route;
+    if (event.event === 'product.select') {
+      const selectedId = Number(event.param);
+      if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid product.');
+      const result = await api('events/product.select', {
+        eventId: event.eventId, view: 'products', stateVersion: String(event.stateVersion),
+        inputs: {}, param: selectedId,
+      }, current.accessToken);
+      if (result.code) return error('FORBIDDEN', result.message);
+      current.selectedProduct = result.selectedId;
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [{ op: 'set', zoneId: 'result', state: { status: 'idle' } }], navigate: 'product-detail' };
+    }
+    if (event.event === 'product.new') {
+      current.selectedProduct = null;
+      return { ok: true, fromVersion: event.stateVersion,
+        stateVersion: event.stateVersion + 1, replayed: false, ops: [], navigate: 'product-form' };
+    }
+    if (event.event === 'products.search') {
+      if (typeof event.payload.query !== 'string' || event.payload.query.length > 80 ||
+          !['all', 'activo', 'inactivo'].includes(event.payload.status))
+        return error('VALIDATION', 'Invalid search.');
+      current.catalogFilters.products.query = event.payload.query;
+      current.productStatus = event.payload.status.toUpperCase();
+      current.catalogFilters.products.page = 1;
+    } else if (event.event === 'products.next') {
+      current.catalogFilters.products.page += 1;
+    } else if (event.event === 'products.previous') {
+      current.catalogFilters.products.page = Math.max(1, current.catalogFilters.products.page - 1);
+    } else return error('VALIDATION', 'Action unavailable.');
+    const updated = await readView('products', current);
+    if (event.event === 'products.next' && !updated.zones.items.items.length) {
+      current.catalogFilters.products.page -= 1;
+      return error('VALIDATION', 'No more products.');
     }
     return changed(event.stateVersion, updated);
   },
@@ -291,6 +409,20 @@ const agencyDetail = {
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
     const route = navigation(current, event);
     if (route) return route;
+    if (event.event === 'agency.edit') {
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'agency-form' };
+    }
+    if (event.event === 'agency.change-status-request' || event.event === 'agency.delete-request') {
+      const detail = await api(`views/agency-detail?agency_id=${current.selectedAgency}`,
+        undefined, current.accessToken);
+      if (version(detail.stateVersion) !== event.stateVersion)
+        return error('STATE_CONFLICT', 'This agency changed. Reload and try again.', 'refresh');
+      current.pendingAgencyAction = event.event === 'agency.delete-request' ? 'delete' :
+        detail.state['agency.status'] === 'ACTIVO' ? 'deactivate' : 'reactivate';
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'agency-confirm' };
+    }
     if (event.event !== 'collection.select') return error('VALIDATION', 'Action unavailable.');
     const selectedId = Number(event.param);
     if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid collection.');
@@ -305,6 +437,140 @@ const agencyDetail = {
   },
 };
 
+const agencyForm = {
+  viewId: 'agency-form',
+  load(session) { return readView('agency-form', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    const route = navigation(current, event);
+    if (route) return route;
+    if (event.event === 'agency.cancel') return { ok: true,
+      fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+      replayed: false, ops: [], navigate: current.selectedAgency ? 'agency-detail' : 'agencies' };
+    if (event.event !== 'agency.save') return error('VALIDATION', 'Action unavailable.');
+    try {
+      const result = await api('events/agency.save', {
+        eventId: event.eventId, view: 'agency-form', stateVersion: String(event.stateVersion),
+        inputs: event.payload, param: current.selectedAgency,
+      }, current.accessToken);
+      if (result.code === 'STATE_CONFLICT') return error('STATE_CONFLICT', result.message, 'refresh');
+      if (result.code) return error('VALIDATION', result.message);
+      current.selectedAgency = result.selectedId;
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'agency-detail' };
+    } catch { return error('VALIDATION', 'Agency could not be saved.'); }
+  },
+};
+
+const agencyConfirm = {
+  viewId: 'agency-confirm',
+  load(session) { return readView('agency-confirm', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    const route = navigation(current, event);
+    if (route) return route;
+    if (event.event === 'agency.cancel') {
+      current.pendingAgencyAction = null;
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'agency-detail' };
+    }
+    if (event.event !== 'agency.confirm' || !current.pendingAgencyAction)
+      return error('VALIDATION', 'Action unavailable.');
+    const result = await api('events/agency.confirm', {
+      eventId: event.eventId, view: 'agency-confirm', stateVersion: String(event.stateVersion),
+      inputs: { action: current.pendingAgencyAction }, param: current.selectedAgency,
+    }, current.accessToken);
+    if (result.code === 'STATE_CONFLICT') return error('STATE_CONFLICT', result.message, 'refresh');
+    if (result.code) return error('VALIDATION', result.message);
+    current.pendingAgencyAction = null;
+    if (result.deleted) current.selectedAgency = null;
+    return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+      replayed: false, ops: [], navigate: result.deleted ? 'agencies' : 'agency-detail' };
+  },
+};
+
+const productDetail = {
+  viewId: 'product-detail',
+  load(session) { return readView('product-detail', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    const route = navigation(current, event);
+    if (route) return route;
+    if (event.event === 'product.edit') {
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'product-form' };
+    }
+    if (event.event === 'product.change-status-request' || event.event === 'product.delete-request') {
+      const detail = await api(`views/product-detail?product_id=${current.selectedProduct}`,
+        undefined, current.accessToken);
+      if (version(detail.stateVersion) !== event.stateVersion)
+        return error('STATE_CONFLICT', 'This product changed. Reload and try again.', 'refresh');
+      current.pendingProductAction = event.event === 'product.delete-request' ? 'delete' :
+        detail.state['product.status'] === 'ACTIVO' ? 'deactivate' : 'reactivate';
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'product-confirm' };
+    }
+    return error('VALIDATION', 'Action unavailable.');
+  },
+};
+
+const productForm = {
+  viewId: 'product-form',
+  load(session) { return readView('product-form', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    const route = navigation(current, event);
+    if (route) return route;
+    if (event.event === 'product.cancel') return { ok: true,
+      fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+      replayed: false, ops: [], navigate: current.selectedProduct ? 'product-detail' : 'products' };
+    if (event.event !== 'product.save') return error('VALIDATION', 'Action unavailable.');
+    try {
+      const result = await api('events/product.save', {
+        eventId: event.eventId, view: 'product-form', stateVersion: String(event.stateVersion),
+        inputs: event.payload, param: current.selectedProduct,
+      }, current.accessToken);
+      if (result.code === 'STATE_CONFLICT') return error('STATE_CONFLICT', result.message, 'refresh');
+      if (result.code) return error('VALIDATION', result.message);
+      current.selectedProduct = result.selectedId;
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'product-detail' };
+    } catch { return error('VALIDATION', 'Product could not be saved.'); }
+  },
+};
+
+const productConfirm = {
+  viewId: 'product-confirm',
+  load(session) { return readView('product-confirm', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    const route = navigation(current, event);
+    if (route) return route;
+    if (event.event === 'product.cancel') {
+      current.pendingProductAction = null;
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'product-detail' };
+    }
+    if (event.event !== 'product.confirm' || !current.pendingProductAction)
+      return error('VALIDATION', 'Action unavailable.');
+    const result = await api('events/product.confirm', {
+      eventId: event.eventId, view: 'product-confirm', stateVersion: String(event.stateVersion),
+      inputs: { action: current.pendingProductAction }, param: current.selectedProduct,
+    }, current.accessToken);
+    if (result.code === 'STATE_CONFLICT') return error('STATE_CONFLICT', result.message, 'refresh');
+    if (result.code) return error('VALIDATION', result.message);
+    current.pendingProductAction = null;
+    if (result.deleted) current.selectedProduct = null;
+    return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+      replayed: false, ops: [], navigate: result.deleted ? 'products' : 'product-detail' };
+  },
+};
+
 const collectionDetail = {
   viewId: 'collection-detail',
   load(session) { return readView('collection-detail', storedSession(session.id)); },
@@ -313,6 +579,9 @@ const collectionDetail = {
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
     const route = navigation(current, event);
     if (route) return route;
+    if (event.event === 'collection.payment-request' && current.selectedCollection)
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'collection-payment' };
     if (event.event !== 'collection.mark-collected' || !current.selectedCollection) return error('VALIDATION', 'Action unavailable.');
     const result = await api('events/collection.mark-collected', {
       eventId: event.eventId, view: 'collection-detail', stateVersion: String(event.stateVersion),
@@ -334,6 +603,30 @@ const collectionDetail = {
         { op: 'set', zoneId: 'status', state: state.status },
         { op: 'set', zoneId: 'result', state: { status: 'success', text: 'Collection marked as paid.' } },
       ] };
+  },
+};
+
+const collectionPayment = {
+  viewId: 'collection-payment',
+  load(session) { return readView('collection-payment', storedSession(session.id)); },
+  async handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    const route = navigation(current, event);
+    if (route) return route;
+    if (event.event === 'collection.cancel') return { ok: true,
+      fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+      replayed: false, ops: [], navigate: 'collection-detail' };
+    if (event.event !== 'collection.payment' || !current.selectedCollection)
+      return error('VALIDATION', 'Action unavailable.');
+    const result = await api('events/collection.payment', {
+      eventId: event.eventId, view: 'collection-payment', stateVersion: String(event.stateVersion),
+      inputs: event.payload, param: current.selectedCollection,
+    }, current.accessToken);
+    if (result.code === 'STATE_CONFLICT') return error('STATE_CONFLICT', result.message, 'refresh');
+    if (result.code) return error('VALIDATION', result.message);
+    return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+      replayed: false, ops: [], navigate: 'collection-detail' };
   },
 };
 
@@ -367,5 +660,6 @@ function catalogView(viewId) {
   };
 }
 
-export const views = [login, dashboard, agencies, collections, agencyDetail, collectionDetail,
-  ...['products', 'guides', 'liquidations', 'inventory'].map(catalogView)];
+export const views = [login, dashboard, agencies, products, collections, agencyDetail, agencyForm,
+  agencyConfirm, productDetail, productForm, productConfirm, collectionDetail, collectionPayment,
+  ...['guides', 'liquidations', 'inventory'].map(catalogView)];

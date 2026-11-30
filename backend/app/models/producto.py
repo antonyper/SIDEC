@@ -9,6 +9,7 @@ class Producto(Base):
     __tablename__ = "producto"
 
     id = mapped_column(Integer, primary_key=True)
+    row_version = mapped_column(Integer, nullable=False, default=1)
     codigo = mapped_column(String(10), unique=True, nullable=False)
     nombre = mapped_column(String(100), nullable=False)
     categoria = mapped_column(String(50), nullable=True)

@@ -26,6 +26,7 @@ export default function CollectionDetail() {
       <Text bind="collection.pending" as="p" label="Outstanding" />
       <Text id="status-label">Status</Text><Text bind="collection.status" as="p" />
       <Action id="mark" event="collection.mark-collected" status="result" busyLabel="Recording…" className="button">Mark as collected</Action>
+      <Action id="partial-payment" event="collection.payment-request" status="result" className="button button-secondary">Record payment</Action>
       <Status id="result" className="status" />
       </Stack>
     </Stack>

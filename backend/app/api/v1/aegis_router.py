@@ -70,9 +70,10 @@ def session_token(data: SessionTokenRequest, x_aegis_service: str | None = Heade
 
 @router.get("/views/{view}")
 def get_view(view: str, agency_id: int | None = None, collection_id: int | None = None,
+             product_id: int | None = None,
              query: str = Query(default="", max_length=80), page: int = Query(default=1, ge=1),
              size: int = Query(default=20, ge=1, le=30),
-             status: Literal["ALL", "PENDIENTE", "COBRADO", "ANULADA"] = "ALL",
+             status: Literal["ALL", "PENDIENTE", "COBRADO", "ANULADA", "ACTIVO", "INACTIVO"] = "ALL",
              sort: Literal["recent", "oldest", "pending-high", "pending-low"] = "recent",
              authorization: str | None = Header(default=None)):
     if not authorization or not authorization.startswith("Bearer "):
@@ -82,7 +83,7 @@ def get_view(view: str, agency_id: int | None = None, collection_id: int | None 
         repository.snapshot()
         user = current_user(db, authorization)
         result = AegisService(repository).view(
-            view, user, agency_id, collection_id, query, page, size, status, sort
+            view, user, agency_id, collection_id, query, page, size, status, sort, product_id
         )
         if "code" in result:
             raise HTTPException(status_code=404, detail=result)

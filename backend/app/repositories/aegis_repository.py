@@ -44,29 +44,131 @@ class AegisRepository:
             FROM collection_totals
         """), {"user_id": user_id, "is_admin": is_admin}).mappings().one()
 
-    def agency(self, agency_id: int, user_id: int, is_admin: bool):
-        return self.db.execute(text("""
+    def agency(self, agency_id: int, user_id: int, is_admin: bool, lock: bool = False):
+        suffix = "FOR UPDATE OF a" if lock else ""
+        return self.db.execute(text(f"""
             SELECT a.id, a.codigo, a.nombre, a.agente, a.propietario,
                    a.telefono, a.direccion, a.ruta, a.estado, a.row_version
             FROM agencias a
             WHERE a.id = :agency_id AND NOT a.eliminado
               AND (:is_admin OR EXISTS (SELECT 1 FROM aegis_agency_access s
                   WHERE s.user_id = :user_id AND s.agency_id = a.id))
+            {suffix}
         """), {"agency_id": agency_id, "user_id": user_id, "is_admin": is_admin}).mappings().first()
 
-    def agencies(self, query: str, page: int, size: int, user_id: int, is_admin: bool):
+    def create_agency(self, fields: dict, user_id: int, is_admin: bool):
+        self.db.execute(text("SELECT pg_advisory_xact_lock(hashtext('sidec-agency-code'))"))
+        next_code = self.db.execute(text("""
+            SELECT coalesce(max(substring(codigo FROM 2)::int), 0) + 1
+            FROM agencias WHERE codigo ~ '^A[0-9]+$'
+        """)).scalar_one()
+        row = self.db.execute(text("""
+            INSERT INTO agencias(codigo, nombre, propietario, agente, telefono, direccion,
+                                 estado, eliminado, row_version)
+            VALUES (:code, :name, :owner, :agent, :phone, :address,
+                    'ACTIVO', false, 1)
+            RETURNING id, row_version
+        """), {"code": f"A{next_code:03d}", **fields}).mappings().one()
+        if not is_admin:
+            self.db.execute(text("""
+                INSERT INTO aegis_agency_access(user_id, agency_id)
+                VALUES (:user_id, :agency_id)
+                ON CONFLICT DO NOTHING
+            """), {"user_id": user_id, "agency_id": row["id"]})
+        return row
+
+    def update_agency(self, agency_id: int, fields: dict):
         return self.db.execute(text("""
-            SELECT a.id, a.codigo, a.nombre, a.estado, a.row_version,
+            UPDATE agencias SET nombre = :name, propietario = :owner,
+                agente = :agent, telefono = :phone, direccion = :address
+            WHERE id = :agency_id RETURNING row_version
+        """), {"agency_id": agency_id, **fields}).mappings().one()
+
+    def change_agency(self, agency_id: int, action: str):
+        if action == "delete":
+            active = self.db.execute(text("""
+                SELECT count(*) FROM guia WHERE agencia_id = :agency_id
+                  AND estado::text IN ('EN_VENTA', 'PENDIENTE_LIQUIDACION',
+                                       'PARCIALMENTE_LIQUIDADA')
+            """), {"agency_id": agency_id}).scalar_one()
+            if active:
+                return None
+            statement = "UPDATE agencias SET eliminado = true WHERE id = :agency_id RETURNING row_version"
+        else:
+            status = "INACTIVO" if action == "deactivate" else "ACTIVO"
+            statement = f"UPDATE agencias SET estado = '{status}' WHERE id = :agency_id RETURNING row_version"
+        return self.db.execute(text(statement), {"agency_id": agency_id}).mappings().one()
+
+    def agencies(self, query: str, status: str, page: int, size: int,
+                 user_id: int, is_admin: bool):
+        return self.db.execute(text("""
+            SELECT a.id, a.codigo, a.nombre, a.propietario, a.agente,
+                   a.telefono, a.estado, a.row_version,
                    count(*) OVER () AS total
             FROM agencias a
             WHERE NOT a.eliminado
               AND (:is_admin OR EXISTS (SELECT 1 FROM aegis_agency_access s
                   WHERE s.user_id = :user_id AND s.agency_id = a.id))
-              AND (:query = '' OR a.nombre ILIKE :pattern OR a.codigo ILIKE :pattern)
-            ORDER BY a.nombre, a.id
+              AND (:status = 'ALL' OR a.estado::text = :status)
+              AND (:query = '' OR a.nombre ILIKE :pattern OR a.codigo ILIKE :pattern
+                   OR a.propietario ILIKE :pattern OR a.agente ILIKE :pattern)
+            ORDER BY CASE WHEN a.estado::text = 'ACTIVO' THEN 0 ELSE 1 END,
+                     a.nombre, a.id
             LIMIT :size OFFSET :offset
-        """), {"query": query, "pattern": f"%{query}%", "size": size,
+        """), {"query": query, "pattern": f"%{query}%", "status": status, "size": size,
                "offset": (page - 1) * size, "user_id": user_id, "is_admin": is_admin}).mappings().all()
+
+    def products(self, query: str, status: str, page: int, size: int):
+        return self.db.execute(text("""
+            SELECT id, codigo, nombre, categoria, precio, estado, row_version,
+                   count(*) OVER () AS total
+            FROM producto
+            WHERE NOT eliminado AND (:status = 'ALL' OR estado::text = :status)
+              AND (:query = '' OR codigo ILIKE :pattern OR nombre ILIKE :pattern
+                   OR categoria ILIKE :pattern)
+            ORDER BY nombre, id LIMIT :size OFFSET :offset
+        """), {"query": query, "pattern": f"%{query}%", "status": status,
+               "size": size, "offset": (page - 1) * size}).mappings().all()
+
+    def product(self, product_id: int, lock: bool = False):
+        suffix = "FOR UPDATE" if lock else ""
+        return self.db.execute(text(f"""
+            SELECT id, codigo, nombre, categoria, precio, estado, row_version
+            FROM producto WHERE id = :product_id AND NOT eliminado {suffix}
+        """), {"product_id": product_id}).mappings().first()
+
+    def create_product(self, fields: dict):
+        self.db.execute(text("SELECT pg_advisory_xact_lock(hashtext('sidec-product-code'))"))
+        next_code = self.db.execute(text("""
+            SELECT coalesce(max(substring(codigo FROM 2)::int), 0) + 1
+            FROM producto WHERE codigo ~ '^P[0-9]+$'
+        """)).scalar_one()
+        return self.db.execute(text("""
+            INSERT INTO producto(codigo, nombre, categoria, precio, estado, eliminado, row_version)
+            VALUES (:code, :name, :category, :price, 'ACTIVO', false, 1)
+            RETURNING id, row_version
+        """), {"code": f"P{next_code:03d}", **fields}).mappings().one()
+
+    def update_product(self, product_id: int, fields: dict):
+        return self.db.execute(text("""
+            UPDATE producto SET nombre = :name, categoria = :category, precio = :price
+            WHERE id = :product_id RETURNING row_version
+        """), {"product_id": product_id, **fields}).mappings().one()
+
+    def change_product(self, product_id: int, action: str):
+        if action == "delete":
+            active = self.db.execute(text("""
+                SELECT count(*) FROM detalle_guia d JOIN guia g ON g.id = d.guia_id
+                WHERE d.producto_id = :product_id AND g.estado::text IN
+                    ('EN_VENTA', 'PENDIENTE_LIQUIDACION', 'PARCIALMENTE_LIQUIDADA')
+            """), {"product_id": product_id}).scalar_one()
+            if active:
+                return None
+            statement = "UPDATE producto SET eliminado = true WHERE id = :product_id RETURNING row_version"
+        else:
+            status = "INACTIVO" if action == "deactivate" else "ACTIVO"
+            statement = f"UPDATE producto SET estado = '{status}' WHERE id = :product_id RETURNING row_version"
+        return self.db.execute(text(statement), {"product_id": product_id}).mappings().one()
 
     def catalog(self, view: str, query: str, page: int, size: int,
                 user_id: int, is_admin: bool):
@@ -212,6 +314,17 @@ class AegisRepository:
                 estado = 'COBRADO' WHERE id = :collection_id
             RETURNING row_version, monto_pagado, monto_pendiente, estado
         """), {"collection_id": collection_id, "amount": amount}).mappings().one()
+
+    def record_payment(self, collection_id: int, paid):
+        return self.db.execute(text("""
+            UPDATE cobranzas
+            SET monto_pagado = :paid,
+                monto_pendiente = monto - :paid,
+                estado = CASE WHEN monto = :paid THEN 'COBRADO'::estadocobranza
+                              ELSE 'PENDIENTE'::estadocobranza END
+            WHERE id = :collection_id
+            RETURNING row_version, monto_pagado, monto_pendiente, estado
+        """), {"collection_id": collection_id, "paid": paid}).mappings().one()
 
     def store_result(self, user_id: int, view: str, event_id: str, result: dict):
         self.db.execute(text("""

@@ -1,5 +1,6 @@
 import hashlib
 import json
+from decimal import Decimal, InvalidOperation
 
 from app.enums.rol_usuario import RolUsuario
 from app.repositories.aegis_repository import AegisRepository
@@ -17,7 +18,8 @@ class AegisService:
         self.repository = repository
 
     def view(self, view: str, user, agency_id: int | None, collection_id: int | None,
-             query: str, page: int, size: int, status: str = "ALL", sort: str = "recent") -> dict:
+             query: str, page: int, size: int, status: str = "ALL", sort: str = "recent",
+             product_id: int | None = None) -> dict:
         is_admin = user.rol == RolUsuario.ADMIN
         if view == "dashboard":
             row = self.repository.dashboard(user.id, is_admin)
@@ -60,7 +62,46 @@ class AegisService:
                     {"key": "pending-low", "label": "Lowest outstanding"},
                 ],
             }}
-        if view in ("products", "guides", "liquidations", "inventory"):
+        if view == "products":
+            if status not in ("ALL", "ACTIVO", "INACTIVO"):
+                return {"code": "VALIDATION", "message": "Invalid product status."}
+            rows = self.repository.products(query, status, page, size)
+            items = [{"id": str(row["id"]), "code": row["codigo"],
+                      "name": row["nombre"], "category": row["categoria"] or "—",
+                      "price": cents(row["precio"]), "status": str(row["estado"])}
+                     for row in rows]
+            version = hashlib.sha256(json.dumps({"items": items, "query": query,
+                "status": status, "page": page}, sort_keys=True).encode()).hexdigest()
+            return {"stateVersion": version, "state": {
+                "products.items": items, "products.total": rows[0]["total"] if rows else 0,
+                "products.page": page,
+                "products.statuses": [{"key": "ALL", "label": "All statuses"},
+                    {"key": "ACTIVO", "label": "Active"},
+                    {"key": "INACTIVO", "label": "Inactive"}]}}
+        if view == "product-form" and product_id is None:
+            return {"stateVersion": "0", "state": {
+                "productForm.title": "New product", "productForm.name": "",
+                "productForm.category": "", "productForm.price": "",
+                "productForm.summary": "Enter the product details."}}
+        if view in ("product-detail", "product-form", "product-confirm") and product_id is not None:
+            row = self.repository.product(product_id)
+            if row:
+                if view == "product-form":
+                    return {"stateVersion": str(row["row_version"]), "state": {
+                        "productForm.title": "Edit product", "productForm.name": row["nombre"],
+                        "productForm.category": row["categoria"] or "",
+                        "productForm.price": str(row["precio"]),
+                        "productForm.summary": f'Current: {row["nombre"]} · {row["categoria"] or "No category"} · {row["precio"]}. Re-enter the fields before saving.'}}
+                if view == "product-confirm":
+                    return {"stateVersion": str(row["row_version"]), "state": {
+                        "productConfirm.name": row["nombre"],
+                        "productConfirm.status": str(row["estado"])}}
+                return {"stateVersion": str(row["row_version"]), "state": {
+                    "product.name": row["nombre"], "product.code": row["codigo"],
+                    "product.category": row["categoria"] or "—",
+                    "product.price": cents(row["precio"]),
+                    "product.status": str(row["estado"])}}
+        if view in ("guides", "liquidations", "inventory"):
             rows = self.repository.catalog(view, query, page, size, user.id, is_admin)
             items = []
             for row in rows:
@@ -74,19 +115,47 @@ class AegisService:
             version = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
             return {"stateVersion": version, "state": state}
         if view == "agencies":
-            rows = self.repository.agencies(query, page, size, user.id, is_admin)
-            items = [{"id": str(row["id"]), "label": f'{row["codigo"]} · {row["nombre"]}'} for row in rows]
-            version = hashlib.sha256(json.dumps([(row["id"], row["row_version"]) for row in rows]).encode()).hexdigest()
+            if status not in ("ALL", "ACTIVO", "INACTIVO"):
+                return {"code": "VALIDATION", "message": "Invalid agency status."}
+            rows = self.repository.agencies(query, status, page, size, user.id, is_admin)
+            items = [{"id": str(row["id"]), "code": row["codigo"],
+                      "name": row["nombre"], "owner": row["propietario"] or "—",
+                      "agent": row["agente"] or "—", "phone": row["telefono"] or "—",
+                      "status": str(row["estado"]), "version": row["row_version"]}
+                     for row in rows]
+            version = hashlib.sha256(json.dumps({"items": items, "query": query,
+                "status": status, "page": page}, sort_keys=True).encode()).hexdigest()
             return {"stateVersion": version, "state": {"agencies.items": items,
                     "agencies.total": rows[0]["total"] if rows else 0,
-                    "agencies.page": page}}
-        if view == "agency-detail" and agency_id is not None:
+                    "agencies.page": page,
+                    "agencies.statuses": [
+                        {"key": "ALL", "label": "All statuses"},
+                        {"key": "ACTIVO", "label": "Active"},
+                        {"key": "INACTIVO", "label": "Inactive"},
+                    ]}}
+        if view == "agency-form" and agency_id is None:
+            return {"stateVersion": "0", "state": {
+                "agencyForm.name": "", "agencyForm.owner": "", "agencyForm.agent": "",
+                "agencyForm.phone": "", "agencyForm.address": "", "agencyForm.title": "New agency",
+                "agencyForm.summary": "Enter the agency details."}}
+        if view in ("agency-detail", "agency-form", "agency-confirm") and agency_id is not None:
             row = self.repository.agency(agency_id, user.id, is_admin)
             if row:
+                if view == "agency-form":
+                    return {"stateVersion": str(row["row_version"]), "state": {
+                        "agencyForm.name": row["nombre"], "agencyForm.owner": row["propietario"] or "",
+                        "agencyForm.agent": row["agente"] or "", "agencyForm.phone": row["telefono"] or "",
+                        "agencyForm.address": row["direccion"] or "", "agencyForm.title": "Edit agency",
+                        "agencyForm.summary": f'Current: {row["nombre"]} · Owner: {row["propietario"] or "—"} · Agent: {row["agente"] or "—"} · Phone: {row["telefono"] or "—"} · Address: {row["direccion"] or "—"}. Re-enter the fields before saving.'}}
+                if view == "agency-confirm":
+                    return {"stateVersion": str(row["row_version"]), "state": {
+                        "agencyConfirm.name": row["nombre"], "agencyConfirm.status": str(row["estado"])}}
                 collections = self.repository.agency_collections(agency_id)
                 return {"stateVersion": str(row["row_version"]), "state": {
                     "agency.name": row["nombre"], "agency.code": row["codigo"],
                     "agency.address": row["direccion"] or "", "agency.status": str(row["estado"]),
+                    "agency.owner": row["propietario"] or "—", "agency.agent": row["agente"] or "—",
+                    "agency.phone": row["telefono"] or "—",
                     "agency.collections": [{"id": str(item["id"]),
                         "label": f'#{item["id"]} · {item["estado"]} · {cents(item["monto_pendiente"])} cents pending'}
                         for item in collections]}}
@@ -98,12 +167,25 @@ class AegisService:
                     "collection.paid": cents(row["monto_pagado"]),
                     "collection.pending": cents(row["monto_pendiente"]),
                     "collection.status": str(row["estado"])}}
+        if view == "collection-payment" and collection_id is not None:
+            row = self.repository.collection(collection_id, user.id, is_admin)
+            if row:
+                return {"stateVersion": str(row["row_version"]), "state": {
+                    "payment.agency": row["agency_name"],
+                    "payment.amount": cents(row["monto"]),
+                    "payment.current": cents(row["monto_pagado"]),
+                    "payment.status": str(row["estado"])}}
         return {"code": "NOT_FOUND", "message": "The requested item is unavailable."}
 
     def event(self, event: str, request, user) -> dict:
-        policies = {"agency.select": "agencies", "collection.select": "agency-detail",
+        policies = {"agency.select": "agencies", "product.select": "products",
+                    "collection.select": "agency-detail",
                     "collection.open": "collections",
-                    "collection.mark-collected": "collection-detail"}
+                    "collection.mark-collected": "collection-detail",
+                    "agency.save": "agency-form", "agency.confirm": "agency-confirm"}
+        policies["collection.payment"] = "collection-payment"
+        policies["product.save"] = "product-form"
+        policies["product.confirm"] = "product-confirm"
         if policies.get(event) != request.view:
             return {"code": "REFUSED", "message": "Action unavailable."}
         payload = request.model_dump(mode="json")
@@ -113,7 +195,20 @@ class AegisService:
             if claim["request_hash"] != digest:
                 return {"code": "EVENT_MISMATCH", "message": "Action unavailable."}
             return claim["result"]
-        result = self._select(event, request, user) if event != "collection.mark-collected" else self._mark_collected(request, user)
+        if event == "collection.mark-collected":
+            result = self._mark_collected(request, user)
+        elif event == "agency.save":
+            result = self._save_agency(request, user)
+        elif event == "agency.confirm":
+            result = self._confirm_agency(request, user)
+        elif event == "collection.payment":
+            result = self._record_payment(request, user)
+        elif event == "product.save":
+            result = self._save_product(request)
+        elif event == "product.confirm":
+            result = self._confirm_product(request)
+        else:
+            result = self._select(event, request, user)
         self.repository.store_result(user.id, request.view, request.eventId, result)
         return result
 
@@ -123,10 +218,13 @@ class AegisService:
         is_admin = user.rol == RolUsuario.ADMIN
         selected = (self.repository.agency(request.param, user.id, is_admin)
                     if event == "agency.select" else
+                    self.repository.product(request.param) if event == "product.select" else
                     self.repository.collection(request.param, user.id, is_admin))
         if not selected:
             return {"code": "REFUSED", "message": "Action unavailable."}
-        return {"selectedId": request.param, "navigate": "agency-detail" if event == "agency.select" else "collection-detail"}
+        return {"selectedId": request.param, "navigate":
+                "agency-detail" if event == "agency.select" else
+                "product-detail" if event == "product.select" else "collection-detail"}
 
     def _mark_collected(self, request, user) -> dict:
         if request.inputs or not isinstance(request.param, int) or request.param <= 0:
@@ -144,3 +242,128 @@ class AegisService:
             "collection.pending": cents(updated["monto_pendiente"]),
             "collection.status": str(updated["estado"])},
             "message": {"key": "collectionMarked", "args": []}}
+
+    def _save_agency(self, request, user) -> dict:
+        expected = {"name", "owner", "agent", "phone", "address"}
+        if set(request.inputs) != expected:
+            return {"code": "VALIDATION", "message": "Complete the agency form."}
+        limits = {"name": 150, "owner": 150, "agent": 150, "phone": 20, "address": 250}
+        if any(not isinstance(request.inputs[key], str) or len(request.inputs[key]) > limit
+               for key, limit in limits.items()):
+            return {"code": "VALIDATION", "message": "An agency field is too long."}
+        name = request.inputs["name"].strip()
+        if not name:
+            return {"code": "VALIDATION", "message": "Agency name is required."}
+        fields = {key: request.inputs[key].strip() or None for key in expected}
+        fields["name"] = name
+        is_admin = user.rol == RolUsuario.ADMIN
+        if request.param is None:
+            if request.stateVersion != "0":
+                return {"code": "STATE_CONFLICT", "message": "Reload the agency form."}
+            row = self.repository.create_agency(fields, user.id, is_admin)
+        else:
+            if not isinstance(request.param, int) or request.param <= 0:
+                return {"code": "REFUSED", "message": "Invalid agency."}
+            previous = self.repository.agency(request.param, user.id, is_admin, lock=True)
+            if not previous:
+                return {"code": "REFUSED", "message": "Agency unavailable."}
+            if str(previous["row_version"]) != request.stateVersion:
+                return {"code": "STATE_CONFLICT", "message": "This agency changed. Reload and try again."}
+            row = self.repository.update_agency(request.param, fields)
+        return {"selectedId": row["id"] if request.param is None else request.param,
+                "stateVersion": str(row["row_version"])}
+
+    def _confirm_agency(self, request, user) -> dict:
+        if (not isinstance(request.param, int) or request.param <= 0 or
+                set(request.inputs) != {"action"} or
+                request.inputs["action"] not in ("deactivate", "reactivate", "delete")):
+            return {"code": "REFUSED", "message": "Action unavailable."}
+        row = self.repository.agency(request.param, user.id, user.rol == RolUsuario.ADMIN, lock=True)
+        if not row:
+            return {"code": "REFUSED", "message": "Agency unavailable."}
+        if str(row["row_version"]) != request.stateVersion:
+            return {"code": "STATE_CONFLICT", "message": "This agency changed. Reload and try again."}
+        action = request.inputs["action"]
+        if (action == "deactivate" and str(row["estado"]) != "ACTIVO") or (
+            action == "reactivate" and str(row["estado"]) != "INACTIVO"):
+            return {"code": "REFUSED", "message": "Agency status changed."}
+        updated = self.repository.change_agency(request.param, action)
+        if updated is None:
+            return {"code": "REFUSED", "message": "Agency has active guides."}
+        return {"selectedId": request.param, "deleted": action == "delete",
+                "stateVersion": str(updated["row_version"])}
+
+    def _record_payment(self, request, user) -> dict:
+        if (not isinstance(request.param, int) or request.param <= 0 or
+                set(request.inputs) != {"paid"} or not isinstance(request.inputs["paid"], str)):
+            return {"code": "VALIDATION", "message": "Enter the total paid amount."}
+        try:
+            paid = Decimal(request.inputs["paid"])
+        except InvalidOperation:
+            return {"code": "VALIDATION", "message": "Enter a valid amount."}
+        if not paid.is_finite() or paid.as_tuple().exponent < -2:
+            return {"code": "VALIDATION", "message": "Use at most two decimal places."}
+        row = self.repository.collection(request.param, user.id, user.rol == RolUsuario.ADMIN, lock=True)
+        if not row:
+            return {"code": "REFUSED", "message": "Collection unavailable."}
+        if str(row["row_version"]) != request.stateVersion:
+            return {"code": "STATE_CONFLICT", "message": "This collection changed. Reload and try again."}
+        if str(row["estado"]) == "ANULADA" or paid < 0 or paid > row["monto"]:
+            return {"code": "VALIDATION", "message": "The total paid amount must be between zero and the collection total."}
+        if paid == row["monto_pagado"]:
+            return {"code": "VALIDATION", "message": "Enter a higher paid amount."}
+        updated = self.repository.record_payment(request.param, paid)
+        return {"stateVersion": str(updated["row_version"]), "selectedId": request.param}
+
+    def _save_product(self, request) -> dict:
+        if set(request.inputs) != {"name", "category", "price"}:
+            return {"code": "VALIDATION", "message": "Complete the product form."}
+        values = request.inputs
+        if (not all(isinstance(values[key], str) for key in values) or
+                not values["name"].strip() or len(values["name"]) > 100 or
+                len(values["category"]) > 50):
+            return {"code": "VALIDATION", "message": "Check the product name and category."}
+        try:
+            price = Decimal(values["price"])
+        except InvalidOperation:
+            return {"code": "VALIDATION", "message": "Enter a valid price."}
+        if (not price.is_finite() or price < 0 or price > Decimal("99999999.99") or
+                price.as_tuple().exponent < -2):
+            return {"code": "VALIDATION", "message": "Enter a valid price with two decimal places."}
+        fields = {"name": values["name"].strip(),
+                  "category": values["category"].strip() or None, "price": price}
+        if request.param is None:
+            if request.stateVersion != "0":
+                return {"code": "STATE_CONFLICT", "message": "Reload the product form."}
+            row = self.repository.create_product(fields)
+        else:
+            if not isinstance(request.param, int) or request.param <= 0:
+                return {"code": "REFUSED", "message": "Invalid product."}
+            previous = self.repository.product(request.param, lock=True)
+            if not previous:
+                return {"code": "REFUSED", "message": "Product unavailable."}
+            if str(previous["row_version"]) != request.stateVersion:
+                return {"code": "STATE_CONFLICT", "message": "This product changed. Reload and try again."}
+            row = self.repository.update_product(request.param, fields)
+        return {"selectedId": row["id"] if request.param is None else request.param,
+                "stateVersion": str(row["row_version"])}
+
+    def _confirm_product(self, request) -> dict:
+        if (not isinstance(request.param, int) or request.param <= 0 or
+                set(request.inputs) != {"action"} or
+                request.inputs["action"] not in ("deactivate", "reactivate", "delete")):
+            return {"code": "REFUSED", "message": "Action unavailable."}
+        row = self.repository.product(request.param, lock=True)
+        if not row:
+            return {"code": "REFUSED", "message": "Product unavailable."}
+        if str(row["row_version"]) != request.stateVersion:
+            return {"code": "STATE_CONFLICT", "message": "This product changed. Reload and try again."}
+        action = request.inputs["action"]
+        if (action == "deactivate" and str(row["estado"]) != "ACTIVO") or (
+            action == "reactivate" and str(row["estado"]) != "INACTIVO"):
+            return {"code": "REFUSED", "message": "Product status changed."}
+        updated = self.repository.change_product(request.param, action)
+        if updated is None:
+            return {"code": "REFUSED", "message": "Product has active guides."}
+        return {"selectedId": request.param, "deleted": action == "delete",
+                "stateVersion": str(updated["row_version"])}

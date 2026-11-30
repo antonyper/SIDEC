@@ -9,6 +9,18 @@ Checked against the pinned Next.js source at commit `9a4dfc1` and the deployed A
 
 The local untracked `aegis/` directory is an older prototype. The deployed Aegis application is `frontend/`; its `package.json` contains no Next.js dependency. The Next.js comparison source stays outside that directory.
 
+## Feature parity branch (not deployed)
+
+The `codex/aegis-feature-parity` branch adds six Aegis views and backend actions. The deployed site remains at the pilot coverage described below until this branch is reviewed and deployed.
+
+| Area | Added in this branch | Still pending |
+|---|---|---|
+| Agencies | Owner, agent, phone, status filter; create, edit, deactivate, reactivate, soft delete with scoped writes, resource versions, and idempotency | Shareable detail URLs; prefilled edit inputs |
+| Products | Table, status filter, detail, create/edit, deactivate/reactivate, soft delete with resource versions and idempotency | Prefilled edit inputs |
+| Collections | Partial payment form with amount validation, scope and version checks | Payment history and shareable detail URLs |
+
+The current Aegis runtime resumes server supplied input values without painting them into the DOM on initial load. Edit screens show current values in a summary and require users to re-enter fields. This UX gap should be resolved in Aegis before claiming full form parity.
+
 ## Screen and workflow coverage
 
 | Next.js screen | Next.js actions | Aegis view and current coverage | Remaining migration |
