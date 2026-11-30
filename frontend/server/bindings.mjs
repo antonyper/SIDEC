@@ -383,7 +383,7 @@ const login = {
       sessions.delete(session.id);
       return { ok: true, fromVersion: event.stateVersion, stateVersion: 1, replayed: false,
         ops: [{ op: 'set', zoneId: 'result', state: { status: 'idle' } }],
-        navigate: 'dashboard', setCookies: [cookie(rotated)] };
+        navigate: 'warehouse-intro', setCookies: [cookie(rotated)] };
     } catch {
       return error('VALIDATION', 'Sign in failed. Check your credentials.');
     }
@@ -397,6 +397,29 @@ const dashboard = {
     const current = storedSession(session.id);
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
     return navigation(current, event) ?? error('VALIDATION', 'Action unavailable.');
+  },
+};
+
+const warehouseIntro = {
+  viewId: 'warehouse-intro',
+  load() { return { stateVersion: 0, zones: {} }; },
+  handleEvent(session, event) {
+    const current = storedSession(session.id);
+    if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+    if (event.event === 'intro.open') return { ok: true, fromVersion: event.stateVersion,
+      stateVersion: event.stateVersion + 1, replayed: false, ops: [], navigate: 'warehouse-open' };
+    return navigation(current, event) ?? error('VALIDATION', 'Action unavailable.');
+  },
+};
+
+const warehouseOpen = {
+  viewId: 'warehouse-open',
+  load() { return { stateVersion: 0, zones: {} }; },
+  handleEvent(session, event) {
+    if (!storedSession(session.id)) return error('UNAUTHENTICATED', 'Session expired.');
+    if (event.event !== 'intro.enter') return error('VALIDATION', 'Action unavailable.');
+    return { ok: true, fromVersion: event.stateVersion,
+      stateVersion: event.stateVersion + 1, replayed: false, ops: [], navigate: 'dashboard' };
   },
 };
 
@@ -1109,7 +1132,7 @@ const guideForm = {
   },
 };
 
-export const views = [login, dashboard, agencies, products, collections, agencyDetail, agencyForm,
+export const views = [login, warehouseIntro, warehouseOpen, dashboard, agencies, products, collections, agencyDetail, agencyForm,
   agencyConfirm, productDetail, productForm, productConfirm, collectionDetail, collectionPayment,
   catalogDetail, movementForm, users, userForm, userDetail, guideForm,
   ...['guides', 'liquidations', 'inventory'].map(catalogView)];

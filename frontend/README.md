@@ -10,6 +10,7 @@ The former Next.js UI is available for comparison at `https://sidecnext.tyc-iaso
 |---|---|
 | `/login` | Redirects to `/dom/login`; the existing Bifrost probes still work. |
 | `/dom/login` | Staff sign-in. The backend returns a JWT held only in the host's server-side session. |
+| `/dom/warehouse-intro`, `/dom/warehouse-open` | Optional warehouse entrance after sign-in. An Aegis action opens the doors; CSS animates the reveal, and staff can enter or skip to the dashboard. Reduced-motion users see the open state without animation. |
 | `/dom/dashboard` | First page after sign-in. Server-calculated agency, guide, collection, and outstanding-balance totals within the user's agency scope. Pilot navigation and sign-out. |
 | `/dom/agencies` | Agency list, search, and paging. |
 | `/dom/collections` | Global collection list with search, status, sort, paging, and outstanding total. |

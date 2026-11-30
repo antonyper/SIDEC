@@ -5,7 +5,7 @@ Checked against the pinned Next.js source at commit `9a4dfc1` and the Aegis pilo
 | Site | Framework | Source of views |
 |---|---|---|
 | `https://sidecnext.tyc-iasolutions.com` | Next.js comparison UI | `frontend/app/**/page.tsx` in the separate pinned comparison commit (18 page files) |
-| `https://sidec.tyc-iasolutions.com` | Aegis pilot | `frontend/src/views/*.view.tsx` (22 compiled views deployed) |
+| `https://sidec.tyc-iasolutions.com` | Aegis pilot | `frontend/src/views/*.view.tsx` (22 deployed views; the warehouse entrance adds two views in this branch) |
 
 The local untracked `aegis/` directory is an older prototype. The deployed Aegis application is `frontend/`; its `package.json` contains no Next.js dependency. The Next.js comparison source stays outside that directory.
 
@@ -35,7 +35,7 @@ The Aegis runtime restores server supplied input values on resume while preservi
 
 | Next.js screen | Next.js actions | Aegis view and current coverage | Remaining migration |
 |---|---|---|---|
-| `/login` | Sign in | `/dom/login`: sign in; sign out from the main navigation | Durable shared sessions and recovery after host restart |
+| `/login` | Sign in | `/dom/login`: sign in; this branch adds `/dom/warehouse-intro` and `/dom/warehouse-open` before the dashboard, with a skip action; sign out from the main navigation | Durable shared sessions and recovery after host restart |
 | `/` | Navigation cards for the main modules | `/dom/dashboard`: navigation plus scoped agency, guide, collection, and balance totals; signed-in name and role in the sidebar | Role-aware navigation for future admin-only views and deeper dashboard links |
 | `/agencias` | Search, create, edit, deactivate, reactivate, delete | `/dom/agencies`: search, status filter, contact table and paging; detail, prefilled create/edit form, confirmation and lifecycle actions | Shareable detail URL |
 | `/productos` | Search, create, edit, deactivate, reactivate, delete | `/dom/products`: search, status filter and paging; detail, prefilled create/edit form, confirmation and lifecycle actions | Shareable detail URL |

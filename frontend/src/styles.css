@@ -451,6 +451,59 @@ body { margin: 0; background: var(--sidec-bg); }
 .login-title { color: var(--sidec-ink); }
 .login-form input { border-color: var(--sidec-line); color: var(--sidec-ink); }
 :where(button, input, select):focus-visible { outline: 3px solid var(--sidec-green); outline-offset: 3px; }
+
+.warehouse-page { min-block-size: 100vh; color: #f4f7ec; background: #132b21; }
+.warehouse-layout { display: grid; grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); min-block-size: 100vh; }
+.warehouse-copy { display: flex; flex-direction: column; justify-content: space-between; gap: 3rem; padding: clamp(1.5rem, 4vw, 4.5rem); }
+.warehouse-brand { display: flex; align-items: center; gap: .8rem; font-size: 1.05rem; letter-spacing: -.03em; }
+.warehouse-brand span { display: grid; place-items: center; inline-size: 2.8rem; block-size: 2.8rem; border-radius: .6rem; color: #143021; background: #a4dfaa; font-weight: 800; }
+.warehouse-message { max-inline-size: 34rem; }
+.warehouse-kicker { margin: 0 0 1.5rem; color: #a4dfaa; font-size: .86rem; font-weight: 650; letter-spacing: .03em; }
+.warehouse-message h1 { max-inline-size: 11ch; margin: 0; font-family: "Avenir Next", "Segoe UI", Arial, sans-serif; font-size: clamp(3.2rem, 5.5vw, 6.4rem); font-weight: 750; letter-spacing: -.065em; line-height: .99; text-wrap: balance; }
+.warehouse-message > p:not(.warehouse-kicker) { max-inline-size: 36ch; margin: 1.5rem 0 0; color: #c7d8cb; font-size: clamp(1rem, 1.3vw, 1.14rem); line-height: 1.6; }
+.warehouse-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-block-start: 2.2rem; }
+.warehouse-actions button { min-block-size: 3.4rem; padding: .85rem 1.3rem; border-radius: .55rem; font: inherit; font-weight: 750; cursor: pointer; }
+.warehouse-primary { border: 1px solid #a4dfaa; background: #a4dfaa; color: #143021; }
+.warehouse-primary:hover { background: #c2edc3; }
+.warehouse-secondary { border: 1px solid #668f74; background: transparent; color: #e4f2e4; }
+.warehouse-secondary:hover { background: #214634; }
+.warehouse-actions button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.warehouse-status { color: #f6d9b5; }
+.warehouse-footer { margin: 0; color: #94af9b; font-size: .8rem; }
+.warehouse-scene { display: flex; flex-direction: column; align-items: center; justify-content: center; min-inline-size: 0; padding: 2rem; background: radial-gradient(circle at 54% 44%, #f5f5dd 0, #dbe9d8 42%, #b4cebd 100%); }
+.warehouse-building { position: relative; inline-size: min(100%, 43rem); aspect-ratio: 1.2; overflow: hidden; border: clamp(.7rem, 1.8vw, 1.4rem) solid #3a5949; border-block-start-width: clamp(4.4rem, 8vw, 7rem); border-radius: .35rem .35rem .1rem .1rem; background: radial-gradient(ellipse at 50% 30%, #fff5d6 0, #f2d9a0 37%, #a1a78a 100%); box-shadow: 0 2rem 3rem rgba(28, 55, 36, .18), inset 0 0 0 .4rem #78957d; }
+.warehouse-sign { position: absolute; inset: 0 0 auto; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .45rem .8rem; color: #e6f3db; background: #284d38; font-size: clamp(.6rem, 1.3vw, .85rem); }
+.warehouse-building::before { position: absolute; inset: 0 0 auto; z-index: 3; block-size: .35rem; background: #193f30; content: ""; }
+.warehouse-rack { position: absolute; z-index: 1; inset-block: 19% 13%; inline-size: 31%; border: .5rem solid #3f5944; background: repeating-linear-gradient(180deg, transparent 0 26%, #48614b 26% 30%), repeating-linear-gradient(90deg, #aa7951 0 27%, #d0a976 27% 29%, #ad8156 29% 60%); box-shadow: .5rem .7rem 0 rgba(28, 52, 38, .2); }
+.warehouse-rack-left { inset-inline-start: 5%; transform: skewY(5deg); }
+.warehouse-rack-right { inset-inline-end: 5%; transform: skewY(-5deg); }
+.warehouse-aisle { position: absolute; inset: 76% 32% 0; background: linear-gradient(#d6c49b, #eee0b6); clip-path: polygon(37% 0, 63% 0, 100% 100%, 0 100%); }
+.warehouse-door { position: absolute; z-index: 2; inset-block: 0; inline-size: 50%; border: .35rem solid #1f4938; background: repeating-linear-gradient(180deg, #326a4a 0 11%, #23543d 11.2% 12%), linear-gradient(#2a6246, #1d4b37); box-shadow: inset 0 0 0 .45rem rgba(192, 228, 181, .14); }
+.warehouse-door::after { position: absolute; top: 48%; inline-size: .45rem; block-size: 2.2rem; border-radius: .4rem; background: #bdd8ab; content: ""; }
+.warehouse-door-left { inset-inline-start: 0; border-inline-end-color: #143c2a; }
+.warehouse-door-left::after { inset-inline-end: 1.1rem; }
+.warehouse-door-right { inset-inline-end: 0; border-inline-start-color: #143c2a; }
+.warehouse-door-right::after { inset-inline-start: 1.1rem; }
+.warehouse-threshold { position: absolute; z-index: 3; inset: auto 0 0; block-size: .65rem; background: #254435; }
+.warehouse-caption { margin: 1.1rem 0 0; color: #315644; font-size: .78rem; font-weight: 650; }
+.warehouse-open-page .warehouse-door-left { transform: translateX(-100%); }
+.warehouse-open-page .warehouse-door-right { transform: translateX(100%); }
+@media (prefers-reduced-motion: no-preference) {
+  .warehouse-open-page .warehouse-door-left { animation: warehouse-open-left .85s cubic-bezier(.2,.72,.18,1) both; }
+  .warehouse-open-page .warehouse-door-right { animation: warehouse-open-right .85s cubic-bezier(.2,.72,.18,1) both; }
+}
+@keyframes warehouse-open-left { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+@keyframes warehouse-open-right { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@media (max-width: 52rem) {
+  .warehouse-layout { display: flex; flex-direction: column; }
+  .warehouse-copy { display: contents; }
+  .warehouse-brand { order: 0; padding: 1.25rem 1.5rem; }
+  .warehouse-scene { order: 1; min-block-size: 18rem; padding: 1rem 1.5rem; }
+  .warehouse-message { order: 2; padding: 1.5rem; }
+  .warehouse-footer { order: 3; padding: 0 1.5rem 1.5rem; }
+  .warehouse-message h1 { font-size: clamp(2.8rem, 11vw, 4.5rem); }
+  .warehouse-building { inline-size: min(100%, 17rem); }
+}
 @media (max-width: 900px) {
   .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 56px minmax(0, 1fr); }
   .workspace-header { grid-column: 1; grid-row: 1; position: static; block-size: auto; padding: 10px 18px; gap: .5rem; border-inline-end: 0; border-block-end: 1px solid var(--sidec-line); overflow: visible; }
