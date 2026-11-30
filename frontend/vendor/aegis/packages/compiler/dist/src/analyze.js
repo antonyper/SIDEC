@@ -343,7 +343,7 @@ export function analyzeView(viewId, nodes, contract, fallback, diagnostics, defa
         }
         const type = oneOf(node, 'type', ['text', 'decimal', 'password', 'integer', 'date']) ?? 'text';
         const bounds = integerBounds(node, type);
-        const autocomplete = oneOf(node, 'autoComplete', ['off', 'username', 'current-password', 'tel', 'street-address']);
+        const autocomplete = oneOf(node, 'autoComplete', ['off', 'username', 'current-password']);
         const placeholder = tr(str(node, 'placeholder'), node.at);
         const maxValue = node.props['maxLength'];
         let maxLength = 512;
@@ -385,9 +385,6 @@ export function analyzeView(viewId, nodes, contract, fallback, diagnostics, defa
                 ['inputmode', inputType === 'money' ? 'decimal' : inputType === 'integer' ? 'numeric' : undefined],
                 ['autocomplete', autocomplete ?? 'off'],
                 ['maxlength', String(maxLength)],
-                ['required', input.required ? true : undefined],
-                ['min', type === 'integer' && bounds.min !== undefined ? String(bounds.min) : undefined],
-                ['max', type === 'integer' && bounds.max !== undefined ? String(bounds.max) : undefined],
                 ['placeholder', placeholder],
                 ['data-zone', name],
                 ['data-s', String(index)],
@@ -477,7 +474,7 @@ export function analyzeView(viewId, nodes, contract, fallback, diagnostics, defa
         const polling = poll === true && defaults.pollMs !== undefined;
         if (polling)
             polls = true;
-        const html = `<button${attrs([['class', cls], ['type', form ? 'submit' : 'button'], ['formnovalidate', node.props['noValidate'] === true ? true : undefined], ['data-zone', id], ['data-s', String(index)], ['aria-busy', 'false'], ...(polling ? [['hidden', true], ['data-aegis-poll', String(defaults.pollMs)]] : [])])}>${escapeText(label)}</button>`;
+        const html = `<button${attrs([['class', cls], ['type', form ? 'submit' : 'button'], ['data-zone', id], ['data-s', String(index)], ['aria-busy', 'false'], ...(polling ? [['hidden', true], ['data-aegis-poll', String(defaults.pollMs)]] : [])])}>${escapeText(label)}</button>`;
         return { dom: { zone: id, ...(cls ? { class: cls } : {}), ...(busyCls ? { busyClass: busyCls } : {}) }, html };
     };
     const status = (node) => {
@@ -553,7 +550,7 @@ export function analyzeView(viewId, nodes, contract, fallback, diagnostics, defa
         const id = `${viewId}-${name}`;
         const index = slot({ zone: name, kind: 'select', path: `${name}.value` });
         const html = `<label${attrs([['class', labelCls], ['for', id]])}>${escapeText(label)}</label>` +
-            `<select${attrs([['class', cls], ['id', id], ['name', name], ['required', requiredValue ? true : undefined], ['data-zone', name], ['data-s', String(index)]])}></select>`;
+            `<select${attrs([['class', cls], ['id', id], ['name', name], ['data-zone', name], ['data-s', String(index)]])}></select>`;
         return { dom: { zone: name, ...(cls ? { class: cls } : {}), ...(labelCls ? { labelClass: labelCls } : {}) }, html };
     };
     const numberLeaf = (node, prop, type) => {
@@ -846,7 +843,7 @@ export function analyzeView(viewId, nodes, contract, fallback, diagnostics, defa
                         rowServer.options = opts.path;
                         row.inputs.push({ inputType: 'select', maxLength: 32, required: requiredValue, maxOptions: opts.leaf.max });
                         columns.push({ name, input: 'select', maxLength: 32, required: requiredValue });
-                        emit(`<select${attrs([['class', cls], ['aria-label', label], ['name', name], ['required', requiredValue ? true : undefined]])} data-f="v${i}">`);
+                        emit(`<select${attrs([['class', cls], ['aria-label', label]])} data-f="v${i}">`);
                         emit({ h: 'options', i });
                         emit('</select>');
                         return;
@@ -864,10 +861,6 @@ export function analyzeView(viewId, nodes, contract, fallback, diagnostics, defa
                         ['inputmode', type === 'integer' ? 'numeric' : type === 'decimal' ? 'decimal' : undefined],
                         ['autocomplete', 'off'],
                         ['maxlength', String(maxLength)],
-                        ['name', name],
-                        ['required', requiredValue ? true : undefined],
-                        ['min', type === 'integer' && bounds.min !== undefined ? String(bounds.min) : undefined],
-                        ['max', type === 'integer' && bounds.max !== undefined ? String(bounds.max) : undefined],
                     ])} data-f="v${i}" value="`);
                     emit({ h: 'value', i });
                     emit('">');

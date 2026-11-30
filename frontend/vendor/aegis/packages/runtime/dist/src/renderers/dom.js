@@ -61,7 +61,6 @@ class DomRenderer {
             const items = view.manifest.zones.find((z) => z.zoneId === zone)?.kind === 'collection' ? new Map() : undefined;
             this.#nodes.set(zone, { el: node, ref: refs.get(zone) ?? { zone }, ...(items ? { items } : {}) });
         }
-        this.#forms?.enhance(host);
     }
     /** Delegated listeners on the painted page; installed once, before the manifest arrives. */
     listen(host, actions) {
@@ -74,8 +73,7 @@ class DomRenderer {
         };
         const onSubmit = (event) => {
             event.preventDefault();
-            const button = event.submitter ??
-                event.target.querySelector('button[data-zone]');
+            const button = event.target.querySelector('button[data-zone]');
             if (button)
                 actions.submit(button.dataset['zone']);
         };
@@ -93,8 +91,7 @@ class DomRenderer {
         // the row's change event.
         const onChange = (event) => {
             const row = event.target.closest?.('[data-key]');
-            if (row && host.contains(row) &&
-                (!row.closest('.aegis-draft') || event.target instanceof HTMLSelectElement))
+            if (row && host.contains(row))
                 actions.submit(row.dataset['zone'], row.dataset['key'], 'c');
         };
         const on = [
@@ -180,7 +177,6 @@ class DomRenderer {
                 if (input.value !== zone.value)
                     input.value = zone.value;
                 input.disabled = zone.disabled;
-                this.#forms?.enhance(this.#host);
                 return;
             }
             case 'number':
@@ -203,7 +199,6 @@ class DomRenderer {
             case 'collection':
                 if (nodes.items)
                     this.#collection?.paint(node, nodes.items, zone);
-                this.#forms?.enhance(this.#host);
                 return;
             case 'status': {
                 const { status, text } = zone.state;

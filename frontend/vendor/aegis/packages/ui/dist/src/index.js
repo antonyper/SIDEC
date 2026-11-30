@@ -74,7 +74,7 @@ export const COMPONENT_PROPS = {
     Row: ['as', 'className', 'children'],
     Text: ['id', 'bind', 'as', 'className', 'label', 'labelClassName', 'children', 'state', 'stateClasses'],
     Field: ['name', 'label', 'type', 'placeholder', 'autoComplete', 'maxLength', 'required', 'className', 'labelClassName', 'min', 'max'],
-    Action: ['id', 'event', 'status', 'busyLabel', 'noValidate', 'onSuccess', 'fields', 'param', 'className', 'busyClassName', 'poll', 'children'],
+    Action: ['id', 'event', 'status', 'busyLabel', 'onSuccess', 'fields', 'param', 'className', 'busyClassName', 'poll', 'children'],
     Collection: ['bind', 'itemKey', 'id', 'label', 'maxItems', 'as', 'className', 'children', 'changeEvent', 'changeStatus'],
     Status: ['id', 'className', 'errorClassName', 'successClassName'],
     Select: ['name', 'label', 'options', 'required', 'className', 'labelClassName'],

@@ -491,8 +491,8 @@ body { margin: 0; background: var(--sidec-bg); }
 .guide-form .agency-field { display: grid; gap: .4rem; min-inline-size: 0; }
 .guide-form label { font-size: .85rem; font-weight: 700; color: var(--sidec-muted); }
 .guide-form input, .guide-form select { inline-size: 100%; min-inline-size: 0; min-block-size: 3rem; padding: .7rem .8rem; border: 1px solid var(--sidec-line); border-radius: 10px; background: #fff; color: var(--sidec-ink); font: inherit; font-size: max(1rem, 1em); }
-.guide-form select:not(.aegis-searchable) { appearance: none; padding-inline-end: 2.7rem; cursor: pointer; background-image: linear-gradient(45deg, transparent 50%, #397354 50%), linear-gradient(135deg, #397354 50%, transparent 50%); background-position: calc(100% - 1.25rem) 50%, calc(100% - .94rem) 50%; background-size: .32rem .32rem; background-repeat: no-repeat; }
-.guide-form select:not(.aegis-searchable):focus-visible, .guide-form .aegis-combobox input:focus-visible { outline: 3px solid #a2d9b0; outline-offset: 2px; border-color: var(--sidec-green); }
+.guide-form select { appearance: none; padding-inline-end: 2.7rem; cursor: pointer; background-image: linear-gradient(45deg, transparent 50%, #397354 50%), linear-gradient(135deg, #397354 50%, transparent 50%); background-position: calc(100% - 1.25rem) 50%, calc(100% - .94rem) 50%; background-size: .32rem .32rem; background-repeat: no-repeat; }
+.guide-form select:focus-visible, .guide-form .aegis-combobox input:focus-visible { outline: 3px solid #a2d9b0; outline-offset: 2px; border-color: var(--sidec-green); }
 .guide-form .aegis-combobox { position: relative; min-inline-size: 0; }
 .guide-form .aegis-combobox input { padding-inline-start: 2.7rem; background: #fff; }
 .guide-form .aegis-combobox::before { position: absolute; z-index: 1; inset-inline-start: 1rem; inset-block-start: 1rem; inline-size: .76rem; block-size: .76rem; border: 2px solid #517b63; border-radius: 50%; content: ""; pointer-events: none; }
@@ -505,13 +505,13 @@ body { margin: 0; background: var(--sidec-bg); }
 .guide-form .aegis-combobox-empty { margin: 0; padding: .7rem .75rem; color: var(--sidec-muted); }
 @media (pointer: fine) {
   @supports (appearance: base-select) {
-    .guide-form select:not(.aegis-searchable), .guide-form select:not(.aegis-searchable)::picker(select) { appearance: base-select; }
-    .guide-form select:not(.aegis-searchable) { background-image: none; }
-    .guide-form select:not(.aegis-searchable)::picker(select) { margin-block-start: .35rem; padding: .35rem; border: 1px solid #b7d2be; border-radius: 12px; background: #fff; box-shadow: 0 16px 38px rgba(22, 48, 32, .18); }
-    .guide-form select:not(.aegis-searchable)::picker-icon { color: #397354; }
-    .guide-form select:not(.aegis-searchable) option { padding: .7rem .75rem; border-radius: 8px; color: var(--sidec-ink); }
-    .guide-form select:not(.aegis-searchable) option:hover, .guide-form select:not(.aegis-searchable) option:focus-visible { background: #e3f5e9; }
-    .guide-form select:not(.aegis-searchable) option::checkmark { color: var(--sidec-green); }
+    .guide-form select, .guide-form select::picker(select) { appearance: base-select; }
+    .guide-form select { background-image: none; }
+    .guide-form select::picker(select) { margin-block-start: .35rem; padding: .35rem; border: 1px solid #b7d2be; border-radius: 12px; background: #fff; box-shadow: 0 16px 38px rgba(22, 48, 32, .18); }
+    .guide-form select::picker-icon { color: #397354; }
+    .guide-form select option { padding: .7rem .75rem; border-radius: 8px; color: var(--sidec-ink); }
+    .guide-form select option:hover, .guide-form select option:focus-visible { background: #e3f5e9; }
+    .guide-form select option::checkmark { color: var(--sidec-green); }
   }
 }
 .guide-form input:hover, .guide-form select:hover { border-color: #88a995; }

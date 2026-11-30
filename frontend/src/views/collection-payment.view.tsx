@@ -29,10 +29,10 @@ export default function CollectionPayment() {
           <Stack className="detail-fact"><Text id="status-label" as="span">Status</Text><Text bind="payment.status" as="strong" /></Stack>
         </Stack>
       </Stack>
-      <Stack as="form" className="workspace-panel payment-form">
+      <Stack as="div" className="workspace-panel payment-form">
         <Text id="payment-heading" as="h2">Payment amount</Text>
         <Field name="paid" label="Total paid after this payment" type="decimal" required />
-        <Row className="detail-actions"><Action id="save-payment" event="collection.payment" status="result" busyLabel="Saving…" className="button">Save payment</Action><Action id="cancel-payment" event="collection.cancel" status="result" className="button button-secondary">Cancel</Action></Row>
+        <Row className="detail-actions"><Action id="save-payment" event="collection.payment" fields={['paid']} status="result" busyLabel="Saving…" className="button">Save payment</Action><Action id="cancel-payment" event="collection.cancel" status="result" className="button button-secondary">Cancel</Action></Row>
         <Status id="result" className="status" />
       </Stack>
     </Stack>

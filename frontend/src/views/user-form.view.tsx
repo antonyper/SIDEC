@@ -19,13 +19,13 @@ export default function UserForm() {
     <Row className="workspace-topbar"><Text id="topbar-context" as="span">SIDEC / Administration</Text><Text id="topbar-title" as="strong">User details</Text></Row>
     <Stack as="main" className="workspace-main agency-main"><Text bind="userForm.title" as="h1" className="workspace-title" />
       <Text id="form-note" as="p" className="workspace-intro">The username cannot be changed after creation. Leave the password blank to keep the current one.</Text>
-      <Stack as="form" className="workspace-panel agency-form">
+      <Stack as="div" className="workspace-panel agency-form">
         <Text id="form-heading" as="h2" className="agency-form-heading">Account</Text>
         <Stack className="agency-field"><Field name="name" label="Name" maxLength={150} required /></Stack>
         <Stack className="agency-field"><Field name="username" label="Username" maxLength={50} required autoComplete="username" /></Stack>
         <Stack className="agency-field"><Field name="password" label="Password" type="password" maxLength={256} /></Stack>
         <Stack className="agency-field"><Select name="role" label="Role" options="userForm.roles" required /></Stack>
-        <Row className="controls agency-form-actions"><Action id="save" event="user.save" status="result" busyLabel="Saving…" className="button">Save user</Action><Action id="cancel" event="user.cancel" fields={[]} status="result" className="button button-secondary">Cancel</Action></Row>
+        <Row className="controls agency-form-actions"><Action id="save" event="user.save" fields={['name', 'username', 'password', 'role']} status="result" busyLabel="Saving…" className="button">Save user</Action><Action id="cancel" event="user.cancel" fields={[]} status="result" className="button button-secondary">Cancel</Action></Row>
         <Status id="result" className="status" />
       </Stack>
     </Stack>

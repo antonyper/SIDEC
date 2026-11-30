@@ -22,12 +22,12 @@ export default function ProductForm() {
     <Stack as="main" className="workspace-main agency-main">
       <Text bind="productForm.title" as="h1" className="workspace-title" />
       <Text bind="productForm.summary" as="p" className="workspace-intro" />
-      <Stack as="form" className="workspace-panel agency-form">
+      <Stack as="div" className="workspace-panel agency-form">
         <Text id="form-heading" as="h2" className="agency-form-heading">Product details</Text>
         <Stack className="agency-field agency-field-wide"><Field name="name" label="Product name" maxLength={100} required autoComplete="off" /></Stack>
         <Stack className="agency-field"><Field name="category" label="Category" maxLength={50} autoComplete="off" /></Stack>
         <Stack className="agency-field"><Field name="price" label="Price" type="decimal" required /></Stack>
-        <Row className="controls agency-form-actions"><Action id="save" event="product.save" status="result" busyLabel="Saving…" className="button">Save product</Action><Action id="cancel" event="product.cancel" status="result" className="button button-secondary">Cancel</Action></Row>
+        <Row className="controls agency-form-actions"><Action id="save" event="product.save" fields={['name', 'category', 'price']} status="result" busyLabel="Saving…" className="button">Save product</Action><Action id="cancel" event="product.cancel" status="result" className="button button-secondary">Cancel</Action></Row>
         <Status id="result" className="status agency-form-status" />
       </Stack>
     </Stack>
