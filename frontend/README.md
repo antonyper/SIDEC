@@ -33,7 +33,7 @@ The existing FastAPI endpoints and PostgreSQL records remain available. Other fo
 | Agencies | Shareable detail URLs. |
 | Collections | Linked liquidation and shareable detail URL. Payment history is a separate new feature; the current model stores aggregate paid and pending amounts. |
 | Products | Shareable detail URLs. |
-| Guides | Edit, state actions, PDF download and print, and full financial tables. Scoped list, detail, and creation are available in this branch. |
+| Guides | Edit, state actions, PDF download and print, and full financial tables. Scoped list, detail, and creation are deployed. |
 | Liquidations | Create, per-agency flow, detail, and annulment with the existing stock effects. Read-only listing is live. |
 | Inventory | Shareable detail URL. Admin-only manual movement create/edit is implemented. |
 | Users | Shareable detail URL. New operators require an administrator to assign agencies explicitly. |
