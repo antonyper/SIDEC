@@ -68,6 +68,60 @@ class AegisRepository:
         """), {"query": query, "pattern": f"%{query}%", "size": size,
                "offset": (page - 1) * size, "user_id": user_id, "is_admin": is_admin}).mappings().all()
 
+    def catalog(self, view: str, query: str, page: int, size: int,
+                user_id: int, is_admin: bool):
+        statements = {
+            "products": """
+                SELECT p.id, p.codigo AS code, p.nombre AS name,
+                       p.categoria AS detail, p.estado::text AS status,
+                       p.precio AS amount, count(*) OVER () AS total
+                FROM producto p
+                WHERE NOT p.eliminado
+                  AND (:query = '' OR p.codigo ILIKE :pattern OR p.nombre ILIKE :pattern)
+                ORDER BY p.nombre, p.id LIMIT :size OFFSET :offset
+            """,
+            "guides": """
+                SELECT g.id, g.numero_guia AS code, a.nombre AS name,
+                       g.fecha::text AS detail, g.estado::text AS status,
+                       NULL AS amount, count(*) OVER () AS total
+                FROM guia g JOIN agencias a ON a.id = g.agencia_id
+                WHERE NOT a.eliminado
+                  AND (:is_admin OR EXISTS (SELECT 1 FROM aegis_agency_access s
+                      WHERE s.user_id = :user_id AND s.agency_id = a.id))
+                  AND (:query = '' OR g.numero_guia ILIKE :pattern OR a.nombre ILIKE :pattern)
+                ORDER BY g.fecha DESC, g.id DESC LIMIT :size OFFSET :offset
+            """,
+            "liquidations": """
+                SELECT l.id, g.numero_guia AS code, a.nombre AS name,
+                       l.fecha::text AS detail, l.estado::text AS status,
+                       NULL AS amount, count(*) OVER () AS total
+                FROM liquidaciones l JOIN guia g ON g.id = l.guia_id
+                JOIN agencias a ON a.id = g.agencia_id
+                WHERE NOT a.eliminado
+                  AND (:is_admin OR EXISTS (SELECT 1 FROM aegis_agency_access s
+                      WHERE s.user_id = :user_id AND s.agency_id = a.id))
+                  AND (:query = '' OR g.numero_guia ILIKE :pattern OR a.nombre ILIKE :pattern)
+                ORDER BY l.fecha DESC, l.id DESC LIMIT :size OFFSET :offset
+            """,
+            "inventory": """
+                SELECT p.id, p.codigo AS code, p.nombre AS name,
+                       p.categoria AS detail, p.estado::text AS status,
+                       coalesce(sum(CASE WHEN m.tipo::text IN
+                           ('STOCK_INICIAL', 'INGRESO', 'DEVOLUCION')
+                           THEN m.cantidad ELSE -m.cantidad END), 0) AS amount,
+                       count(*) OVER () AS total
+                FROM producto p LEFT JOIN movimientos_inventario m ON m.producto_id = p.id
+                WHERE NOT p.eliminado
+                  AND (:query = '' OR p.codigo ILIKE :pattern OR p.nombre ILIKE :pattern)
+                GROUP BY p.id, p.codigo, p.nombre, p.categoria, p.estado
+                ORDER BY p.nombre, p.id LIMIT :size OFFSET :offset
+            """,
+        }
+        return self.db.execute(text(statements[view]), {
+            "query": query, "pattern": f"%{query}%", "size": size,
+            "offset": (page - 1) * size, "user_id": user_id, "is_admin": is_admin,
+        }).mappings().all()
+
     def collection(self, collection_id: int, user_id: int, is_admin: bool, lock: bool = False):
         suffix = "FOR UPDATE OF c" if lock else ""
         return self.db.execute(text(f"""

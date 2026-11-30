@@ -16,6 +16,8 @@ function createSession(userId = null, role = null, accessToken = null) {
     expiresAt: Date.now() + sessionLifetimeMs, selectedAgency: null,
     selectedCollection: null, query: '', page: 1,
     collectionQuery: '', collectionStatus: 'ALL', collectionSort: 'recent', collectionPage: 1,
+    catalogFilters: Object.fromEntries(['products', 'guides', 'liquidations', 'inventory']
+      .map((view) => [view, { query: '', page: 1 }])),
   };
   sessions.set(session.id, session);
   return session;
@@ -90,6 +92,11 @@ function zones(viewId, state, session = null) {
     total: { text: String(state['agencies.total']) },
     page: { text: String(state['agencies.page']) },
   };
+  if (['products', 'guides', 'liquidations', 'inventory'].includes(viewId)) return {
+    items: { items: state['catalog.items'].map((item) => ({ key: item.id, text: item.label })) },
+    total: { text: number.format(state['catalog.total']) },
+    page: { text: String(state['catalog.page']) },
+  };
   if (viewId === 'agency-detail') return {
     name: { text: state['agency.name'] }, code: { text: state['agency.code'] },
     address: { text: state['agency.address'] }, status: { text: state['agency.status'] },
@@ -113,6 +120,11 @@ async function readView(viewId, session) {
     params.set('status', session.collectionStatus);
     params.set('sort', session.collectionSort);
     params.set('page', String(session.collectionPage));
+    params.set('size', String(pageSize));
+  } else if (['products', 'guides', 'liquidations', 'inventory'].includes(viewId)) {
+    const filter = session.catalogFilters[viewId];
+    params.set('query', filter.query);
+    params.set('page', String(filter.page));
     params.set('size', String(pageSize));
   } else if (viewId === 'agency-detail') {
     if (!session.selectedAgency) throw new Error('No agency selected');
@@ -142,7 +154,9 @@ function changed(previousVersion, current, message) {
 
 function navigation(session, event) {
   const target = { 'nav.dashboard': 'dashboard', 'nav.agencies': 'agencies',
-    'nav.collections': 'collections', 'session.logout': 'login' }[event.event];
+    'nav.collections': 'collections', 'nav.products': 'products', 'nav.guides': 'guides',
+    'nav.liquidations': 'liquidations', 'nav.inventory': 'inventory',
+    'session.logout': 'login' }[event.event];
   if (!target) return null;
   const logout = event.event === 'session.logout';
   if (logout) sessions.delete(session.id);
@@ -323,4 +337,35 @@ const collectionDetail = {
   },
 };
 
-export const views = [login, dashboard, agencies, collections, agencyDetail, collectionDetail];
+function catalogView(viewId) {
+  return {
+    viewId,
+    load(session) { return readView(viewId, storedSession(session.id)); },
+    async handleEvent(session, event) {
+      const current = storedSession(session.id);
+      if (!current) return error('UNAUTHENTICATED', 'Session expired.');
+      const route = navigation(current, event);
+      if (route) return route;
+      const filter = current.catalogFilters[viewId];
+      if (event.event === `${viewId}.search`) {
+        if (typeof event.payload.query !== 'string' || event.payload.query.length > 80)
+          return error('VALIDATION', 'Invalid search.');
+        filter.query = event.payload.query;
+        filter.page = 1;
+      } else if (event.event === `${viewId}.next`) {
+        filter.page += 1;
+      } else if (event.event === `${viewId}.previous`) {
+        filter.page = Math.max(1, filter.page - 1);
+      } else return error('VALIDATION', 'Action unavailable.');
+      const updated = await readView(viewId, current);
+      if (event.event === `${viewId}.next` && !updated.zones.items.items.length) {
+        filter.page -= 1;
+        return error('VALIDATION', 'No more records.');
+      }
+      return changed(event.stateVersion, updated);
+    },
+  };
+}
+
+export const views = [login, dashboard, agencies, collections, agencyDetail, collectionDetail,
+  ...['products', 'guides', 'liquidations', 'inventory'].map(catalogView)];

@@ -9,6 +9,10 @@ export default function Agencies() {
           <Action id="nav-home" event="nav.dashboard" status="result" className="nav-action">Overview</Action>
           <Action id="nav-agencies" event="nav.agencies" status="result" className="nav-action nav-active">Agencies</Action>
           <Action id="nav-collections" event="nav.collections" status="result" className="nav-action">Collections</Action>
+          <Action id="nav-products" event="nav.products" status="result" className="nav-action">Products</Action>
+          <Action id="nav-guides" event="nav.guides" status="result" className="nav-action">Guides</Action>
+          <Action id="nav-liquidations" event="nav.liquidations" status="result" className="nav-action">Liquidations</Action>
+          <Action id="nav-inventory" event="nav.inventory" status="result" className="nav-action">Inventory</Action>
           <Action id="nav-logout" event="session.logout" status="result" className="nav-action nav-logout">Sign out</Action>
         </Row>
       </Stack>

@@ -9,6 +9,10 @@ export default function Dashboard() {
           <Action id="nav-home" event="nav.dashboard" status="result" className="nav-action nav-active">Overview</Action>
           <Action id="nav-agencies" event="nav.agencies" status="result" className="nav-action">Agencies</Action>
           <Action id="nav-collections" event="nav.collections" status="result" className="nav-action">Collections</Action>
+          <Action id="nav-products" event="nav.products" status="result" className="nav-action">Products</Action>
+          <Action id="nav-guides" event="nav.guides" status="result" className="nav-action">Guides</Action>
+          <Action id="nav-liquidations" event="nav.liquidations" status="result" className="nav-action">Liquidations</Action>
+          <Action id="nav-inventory" event="nav.inventory" status="result" className="nav-action">Inventory</Action>
           <Action id="nav-logout" event="session.logout" status="result" className="nav-action nav-logout">Sign out</Action>
         </Row>
       </Stack>
@@ -28,9 +32,9 @@ export default function Dashboard() {
       </Stack>
       <Stack as="section" className="pilot-note">
         <Text id="pilot-title" as="h2">Available in this pilot</Text>
-        <Text id="pilot-copy" as="p">Browse agencies and collections, then open a collection to record its remaining balance as paid.</Text>
+        <Text id="pilot-copy" as="p">Browse agencies, collections, products, guides, liquidations, and inventory. Open a collection to record its remaining balance as paid.</Text>
         <Text id="pending-title" as="h2">Still being migrated</Text>
-        <Text id="pending-copy" as="p">Products, guides, liquidations, inventory, users, reports, and partial payments are not available in this pilot yet.</Text>
+        <Text id="pending-copy" as="p">Editing products, guides, liquidations, and inventory, plus users, reports, and partial payments, are still being migrated.</Text>
       </Stack>
       <Status id="result" className="status" />
     </Stack>

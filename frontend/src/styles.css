@@ -42,6 +42,7 @@ body { margin: 0; }
 .list { display: grid; gap: .5rem; margin-block: 1.4rem; }
 .list-item { inline-size: 100%; text-align: start; background: #f7faf7; border: 1px solid #a6beaa; color: inherit; }
 .list-item:hover { border-color: #176442; background: #edf5ee; }
+.catalog-item { margin: 0; padding: .9rem 1rem; border: 1px solid #a6beaa; border-radius: .4rem; background: #f7faf7; line-height: 1.45; }
 .controls, .meta, .collection-summary, .collection-balance { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: baseline; }
 .collection-summary { margin-block-start: 1.4rem; color: #52695a; }
 .collection-balance { margin-block-start: .5rem; font-weight: 700; }

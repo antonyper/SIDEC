@@ -60,6 +60,19 @@ class AegisService:
                     {"key": "pending-low", "label": "Lowest outstanding"},
                 ],
             }}
+        if view in ("products", "guides", "liquidations", "inventory"):
+            rows = self.repository.catalog(view, query, page, size, user.id, is_admin)
+            items = []
+            for row in rows:
+                amount = (f" · {row['amount']} in stock" if view == "inventory" else
+                          f" · {row['amount']}" if view == "products" else "")
+                items.append({"id": str(row["id"]), "label":
+                              f"{row['code']} · {row['name']} · {row['status']}"
+                              f" · {row['detail'] or ''}{amount}"})
+            state = {"catalog.items": items, "catalog.total": rows[0]["total"] if rows else 0,
+                     "catalog.page": page}
+            version = hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+            return {"stateVersion": version, "state": state}
         if view == "agencies":
             rows = self.repository.agencies(query, page, size, user.id, is_admin)
             items = [{"id": str(row["id"]), "label": f'{row["codigo"]} · {row["nombre"]}'} for row in rows]

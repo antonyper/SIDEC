@@ -5,6 +5,10 @@ const navigation = {
   'nav.dashboard': allow(staff, { effect: 'read' }),
   'nav.agencies': allow(staff, { effect: 'read' }),
   'nav.collections': allow(staff, { effect: 'read' }),
+  'nav.products': allow(staff, { effect: 'read' }),
+  'nav.guides': allow(staff, { effect: 'read' }),
+  'nav.liquidations': allow(staff, { effect: 'read' }),
+  'nav.inventory': allow(staff, { effect: 'read' }),
   'session.logout': allow(staff),
 };
 
@@ -38,6 +42,14 @@ export default defineContract({
       'collection.open': allow(staff, { effect: 'read', refs: { param: 'collection' } }),
     },
   },
+  ...Object.fromEntries(['products', 'guides', 'liquidations', 'inventory'].map((view) => [view, {
+    state: { catalog: { items: collection({ key: 'id', fields: { label: text() } }), total: text(), page: text() } },
+    events: { ...navigation,
+      [`${view}.search`]: allow(staff, { effect: 'read' }),
+      [`${view}.next`]: allow(staff, { effect: 'read' }),
+      [`${view}.previous`]: allow(staff, { effect: 'read' }),
+    },
+  }])),
   'agency-detail': {
     state: { agency: { name: text(), code: text(), address: text(), status: text(), collections: collection({ key: 'id', fields: { label: text() } }) } },
     events: { ...navigation, 'collection.select': allow(staff, { effect: 'read', refs: { param: 'collection' } }) },
