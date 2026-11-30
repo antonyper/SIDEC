@@ -467,3 +467,45 @@ body { margin: 0; background: var(--sidec-bg); }
 @media (prefers-reduced-motion: reduce) {
   .dashboard-primary-action, .button, .nav-action { transition-duration: 0s; }
 }
+
+.guide-main { inline-size: min(100%, 1240px); }
+.guide-page-heading { display: flex; align-items: start; justify-content: space-between; gap: 1.5rem; margin-block-end: 1.5rem; }
+.guide-page-heading .workspace-intro { margin-block-end: 0; }
+.guide-form { max-inline-size: none; display: grid; gap: 1.5rem; overflow: visible; }
+.guide-form .agency-form-heading { margin: 0; }
+.guide-details-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1.5rem; }
+.guide-form .agency-field { display: grid; gap: .4rem; min-inline-size: 0; }
+.guide-form label { font-size: .85rem; font-weight: 700; color: var(--sidec-muted); }
+.guide-form input, .guide-form select { inline-size: 100%; min-inline-size: 0; min-block-size: 3rem; padding: .7rem .8rem; border: 1px solid var(--sidec-line); border-radius: 10px; background: #fff; color: var(--sidec-ink); font: inherit; font-size: max(1rem, 1em); }
+.guide-form input:hover, .guide-form select:hover { border-color: #88a995; }
+.guide-form input[aria-invalid="true"], .guide-form select[aria-invalid="true"] { border-color: #bb4238; }
+.guide-hint { margin: 0; color: var(--sidec-muted); font-size: .83rem; }
+.guide-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-block-start: .5rem; border-block-start: 1px solid var(--sidec-line); }
+.guide-product-filter { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .75rem; }
+.guide-product-filter .button { min-block-size: 3rem; }
+.guide-lines { display: grid; gap: 1rem; }
+.guide-line-card { display: grid; grid-template-columns: minmax(190px, 1.7fr) repeat(3, minmax(100px, 1fr)); gap: 1rem; align-items: end; padding: 1.15rem; border: 1px solid var(--sidec-line); border-radius: 14px; background: #fbfcff; }
+.guide-line-card > div { min-inline-size: 0; }
+.guide-line-card > div > span:first-child { display: block; margin-block-end: .4rem; color: var(--sidec-muted); font-size: .79rem; font-weight: 700; }
+.guide-line-card input, .guide-line-card select { background: #fff; }
+.guide-line-result { align-self: stretch; display: grid; align-content: end; }
+.guide-line-result > span:last-child { display: block; min-block-size: 3rem; padding: .65rem .8rem; border-radius: 10px; background: var(--sidec-green-light); color: var(--sidec-green-dark); font-weight: 750; font-variant-numeric: tabular-nums; }
+.guide-remove { justify-self: start; align-self: end; min-block-size: 3rem; padding: .6rem .9rem; border: 1px solid #f2c8c2; border-radius: 10px; background: #fff5f3; color: #952e24; font: inherit; font-weight: 700; cursor: pointer; }
+.guide-add { justify-self: start; }
+.guide-notes { max-inline-size: 42rem; }
+.guide-total { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.2rem 1.35rem; border: 1px solid #b4dec0; border-radius: 14px; background: var(--sidec-green-light); }
+.guide-total strong { color: var(--sidec-green-dark); }
+.guide-total > span { color: var(--sidec-green-dark); font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.guide-dependent-action { margin-block-start: 1rem; padding: .4rem 0; border: 0; background: transparent; color: var(--sidec-green-dark); font: inherit; font-size: .8rem; text-decoration: underline; cursor: pointer; }
+.aegis-field-error { display: block; margin-block-start: .3rem; color: #a02d23; font-size: .78rem; }
+.guide-error { padding: .8rem 1rem; border-radius: 10px; background: #fff1ef; color: #962d23; }
+.guide-new { margin-block: -.7rem 1.25rem; }
+@media (max-width: 1100px) { .guide-line-card { grid-template-columns: repeat(3, minmax(0, 1fr)); } .guide-line-product { grid-column: 1 / -1; } }
+@media (max-width: 680px) {
+  .guide-page-heading { display: grid; }
+  .guide-details-grid, .guide-product-filter, .guide-line-card { grid-template-columns: minmax(0, 1fr); }
+  .guide-line-product { grid-column: auto; }
+  .guide-line-card { gap: .65rem; }
+  .guide-line-card > div > span:first-child { margin-block-end: .2rem; }
+  .guide-total { align-items: start; flex-direction: column; }
+}

@@ -16,6 +16,7 @@ export default defineConfig({
     'product-form': { loginView: 'login' },
     'product-confirm': { loginView: 'login' },
     guides: { loginView: 'login' },
+    'guide-form': { loginView: 'login' },
     liquidations: { loginView: 'login' },
     inventory: { loginView: 'login' },
     'catalog-detail': { loginView: 'login' },
@@ -32,7 +33,7 @@ export default defineConfig({
   variants: { dom: { renderer: 'dom', projection: 'slots' } },
   home: '/dom/dashboard',
   policies: {
-    jsBudgetKiB: 9,
+    jsBudgetKiB: 11,
     maxCollectionItems: 30,
     maxPayloadBytes: 16 * 1024,
     allowedEvents: 'contract',

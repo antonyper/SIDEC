@@ -1,1 +1,0 @@
-function l(e,n){let a=e.value;e.replaceChildren(...n.map(t=>{let o=document.createElement("option");return o.value=t.key,o.textContent=typeof t.text=="string"?t.text:"",o})),e.value=a}export{l as options};

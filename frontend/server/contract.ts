@@ -1,4 +1,4 @@
-import { allow, collection, defineContract, LOCAL, money, options, publicEvent, text } from '@aegis/compiler/config';
+import { allow, collection, defineContract, LOCAL, money, options, publicEvent, text, value } from '@aegis/compiler/config';
 
 const staff = ['admin', 'operador'];
 const navigation = {
@@ -66,8 +66,36 @@ export default defineContract({
       [`${view}.next`]: allow(staff, { effect: 'read' }),
       [`${view}.previous`]: allow(staff, { effect: 'read' }),
       [`${view}.open`]: allow(staff, { effect: 'read', refs: { param: 'record' } }),
+      ...(view === 'guides' ? { 'guide.new': allow(staff) } : {}),
     },
   }])),
+  'guide-form': {
+    state: { identity: { name: text(), role: text() }, guideForm: {
+      number: text(), date: text(), agency: text(), notes: text(), productquery: text(), catalogNote: text(),
+      agencies: options({ max: 512 }), products: options({ max: 121 }), rates: options({ max: 20 }),
+      lines: collection({ key: 'id', fields: {
+        product: value(), qty: value(), price: value(), rate: value(),
+        subtotal: text(), agencytotal: text(),
+      } }),
+    } },
+    events: { ...navigation,
+      'guide.cancel': allow(staff),
+      'guide.agency': allow(staff, { effect: 'read', refs: {
+        agency: 'agency', defaultrate: LOCAL, 'lines.product': 'product',
+      } }),
+      'guide.add-line': allow(staff, { effect: 'read', refs: {
+        agency: 'agency', defaultrate: LOCAL, 'lines.product': 'product',
+      } }),
+      'guide.find-products': allow(staff, { effect: 'read', refs: {
+        agency: 'agency', defaultrate: LOCAL, 'lines.product': 'product',
+      } }),
+      'guide.remove-line': allow(staff, { effect: 'read', refs: {
+        param: LOCAL, 'lines.product': 'product',
+      } }),
+      'guide.line-change': allow(staff, { effect: 'read', refs: { param: LOCAL, 'lines.product': 'product' } }),
+      'guide.save': allow(staff, { refs: { agency: 'agency', 'lines.product': 'product' } }),
+    },
+  },
   'catalog-detail': {
     state: { identity: { name: text(), role: text() }, record: {
       title: text(), kind: text(), code: text(), date: text(), dateLabel: text(),

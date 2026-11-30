@@ -15,6 +15,7 @@ The former Next.js UI is available for comparison at `https://sidecnext.tyc-iaso
 | `/dom/collections` | Global collection list with search, status, sort, paging, and outstanding total. |
 | `/dom/products` | Product catalog with search, paging, create/edit, and lifecycle actions. |
 | `/dom/guides` | Scoped guide list with search, status filter, and paging. |
+| `/dom/guide-form` | Create a guide with scoped agency choices, searchable products, repeatable lines, live draft totals, and server-validated stock movements. |
 | `/dom/liquidations` | Read-only scoped liquidation list with search and paging. |
 | `/dom/inventory` | Stock list with search and paging; admin users can register and edit manual movements. |
 | `/dom/agency-detail` | Agency details and collections for the selected agency. |
@@ -32,13 +33,13 @@ The existing FastAPI endpoints and PostgreSQL records remain available. Other fo
 | Agencies | Shareable detail URLs. |
 | Collections | Linked liquidation and shareable detail URL. Payment history is a separate new feature; the current model stores aggregate paid and pending amounts. |
 | Products | Shareable detail URLs. |
-| Guides | Create, edit, state actions, PDF download and print, and full financial tables. Scoped list and detail are available. |
+| Guides | Edit, state actions, PDF download and print, and full financial tables. Scoped list, detail, and creation are available in this branch. |
 | Liquidations | Create, per-agency flow, detail, and annulment with the existing stock effects. Read-only listing is live. |
 | Inventory | Shareable detail URL. Admin-only manual movement create/edit is implemented. |
 | Users | Shareable detail URL. New operators require an administrator to assign agencies explicitly. |
 | Reports and PDFs | Report index, detailed collection dashboard, report variants, and server-generated PDF downloads. The new overview only shows current operational totals. |
 
-Do not implement calculations or authorization only in the browser. Reuse SIDEC's backend services and preserve their business rules. The Aegis pilot backend migration is additive: it adds resource-version columns, agency access and event-claim tables, and update triggers. It does not drop SIDEC business tables or reset the database volume.
+The guide form calculates presentation-only totals in Aegis's optional forms runtime without a request for each keystroke. The backend validates agency access, active products, numeric bounds, and uniqueness and writes the guide, detail lines, and inventory movements in one transaction. The initial choices cover 120 products; use the explicit catalog search for more. No application JavaScript is shipped to the browser. The Aegis pilot backend migration is additive: it adds resource-version columns, agency access and event-claim tables, and update triggers. It does not drop SIDEC business tables or reset the database volume.
 
 See the [Next.js and Aegis view map](../MIGRATION-INVENTORY.md) for every screen and pending form, and [the backend data readiness map](../backend/AEGIS-DATA-READINESS.md) for read models and permissions.
 

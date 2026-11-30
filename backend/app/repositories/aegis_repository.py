@@ -19,6 +19,82 @@ class AegisRepository:
     def snapshot(self) -> None:
         self.db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
 
+    def guide_choices(self, user_id: int, is_admin: bool, agency_id: int | None = None,
+                      product_query: str = ""):
+        agencies = self.db.execute(text("""
+            SELECT a.id, a.nombre FROM agencias a
+            WHERE NOT a.eliminado AND a.estado::text = 'ACTIVO'
+              AND (:is_admin OR EXISTS (SELECT 1 FROM aegis_agency_access s
+                   WHERE s.user_id = :user_id AND s.agency_id = a.id))
+            ORDER BY a.nombre, a.id LIMIT 513
+        """), {"user_id": user_id, "is_admin": is_admin}).mappings().all()
+        products = self.db.execute(text("""
+            SELECT p.id, p.nombre, p.precio FROM producto p
+            WHERE NOT p.eliminado AND p.estado::text = 'ACTIVO'
+              AND (:product_query = '' OR p.nombre ILIKE :pattern OR p.codigo ILIKE :pattern)
+            ORDER BY CASE WHEN :agency_id IS NOT NULL AND EXISTS (
+                SELECT 1 FROM detalle_guia d JOIN guia g ON g.id = d.guia_id
+                WHERE d.producto_id = p.id AND g.agencia_id = :agency_id) THEN 0 ELSE 1 END,
+                p.nombre, p.id LIMIT 121
+        """), {"agency_id": agency_id, "product_query": product_query,
+               "pattern": f"%{product_query}%"}).mappings().all()
+        rates = self.db.execute(text("""
+            SELECT DISTINCT d.porcentaje_cobro AS rate
+            FROM detalle_guia d JOIN guia g ON g.id = d.guia_id
+            WHERE g.agencia_id = :agency_id AND d.porcentaje_cobro BETWEEN 0 AND 100
+            ORDER BY rate LIMIT 12
+        """), {"agency_id": agency_id}).mappings().all() if agency_id else []
+        last = self.db.execute(text("""
+            SELECT max(substring(numero_guia FROM 2)::bigint)
+            FROM guia WHERE numero_guia ~ '^G[0-9]{1,9}$'
+        """)).scalar()
+        return {"agencies": agencies, "products": products, "rates": rates, "last": last}
+
+    def guide_agency(self, agency_id: int, user_id: int, is_admin: bool, lock: bool = False):
+        suffix = "FOR SHARE" if lock else ""
+        return self.db.execute(text(f"""
+            SELECT a.id, a.nombre FROM agencias a
+            WHERE a.id = :agency_id AND NOT a.eliminado AND a.estado::text = 'ACTIVO'
+              AND (:is_admin OR EXISTS (SELECT 1 FROM aegis_agency_access s
+                  WHERE s.user_id = :user_id AND s.agency_id = a.id)) {suffix}
+        """), {"agency_id": agency_id, "user_id": user_id,
+               "is_admin": is_admin}).mappings().first()
+
+    def guide_products(self, ids: list[int]):
+        return self.db.execute(text("""
+            SELECT id, nombre FROM producto
+            WHERE id = ANY(:ids) AND NOT eliminado AND estado::text = 'ACTIVO'
+            FOR SHARE
+        """), {"ids": ids}).mappings().all()
+
+    def create_guide(self, number: str, guide_date, agency_id: int, notes: str,
+                     lines: list[dict], agency_name: str):
+        guide_id = self.db.execute(text("""
+            INSERT INTO guia (numero_guia, fecha, agencia_id, observacion, estado, created_at, updated_at)
+            VALUES (:number, :guide_date, :agency_id, :notes, 'EN_VENTA', now(), now())
+            ON CONFLICT (numero_guia) DO NOTHING RETURNING id
+        """), {"number": number, "guide_date": guide_date,
+               "agency_id": agency_id, "notes": notes or None}).scalar()
+        if guide_id is None:
+            return None
+        for line in lines:
+            detail_id = self.db.execute(text("""
+                INSERT INTO detalle_guia
+                    (guia_id, producto_id, cantidad, precio, porcentaje_cobro, created_at, updated_at)
+                VALUES (:guide_id, :product_id, :quantity, :price, :rate, now(), now())
+                RETURNING id
+            """), {"guide_id": guide_id, **line}).scalar_one()
+            self.db.execute(text("""
+                INSERT INTO movimientos_inventario
+                    (producto_id, tipo, cantidad, fecha, observacion, detalle_guia_id,
+                     created_at, updated_at)
+                VALUES (:product_id, 'SALIDA_GUIA', :quantity, :guide_date, :agency_name,
+                        :detail_id, now(), now())
+            """), {"product_id": line["product_id"], "quantity": line["quantity"],
+                   "guide_date": guide_date, "agency_name": agency_name,
+                   "detail_id": detail_id})
+        return guide_id
+
     def users(self, query: str, page: int, size: int):
         return self.db.execute(text("""
             SELECT id, nombre, username, rol::text AS role, activo, row_version,

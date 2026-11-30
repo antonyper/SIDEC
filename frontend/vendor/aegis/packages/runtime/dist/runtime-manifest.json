@@ -2,12 +2,12 @@
   "protocol": "0.5.0",
   "modules": {
     "core": {
-      "file": "aegis-core.75754b364ea7.js",
-      "sha256": "75754b364ea7677bcd058a7a37b84b8f8603fc7b67d1bf39c032bb11f346805b",
-      "integrity": "sha256-dXVLNk6nZ3vNBYp6N7hLj4YD/Htn0b85wDK7EfNGgFs=",
-      "bytes": 23785,
-      "brotli": 8176,
-      "gzip": 9006,
+      "file": "aegis-core.661509dcbf03.js",
+      "sha256": "661509dcbf03367229447281c003487fa2320be3a8598086479ac57e1816ddad",
+      "integrity": "sha256-ZhUJ3L8DNnIpRHKBwANIf6IyC+OoWYCGR5rFfhgW3a0=",
+      "bytes": 23938,
+      "brotli": 8239,
+      "gzip": 9062,
       "provides": [
         {
           "name": "zone.text",
@@ -54,12 +54,12 @@
       ]
     },
     "forms": {
-      "file": "aegis-forms.f306284499fc.js",
-      "sha256": "f306284499fc2e79646210cc65a45540e4bd12770b274d14899b28a9602514ac",
-      "integrity": "sha256-8wYoRJn8LnlkYhDMZaRVQOS9EncLJ00UiZsoqWAlFKw=",
-      "bytes": 206,
-      "brotli": 124,
-      "gzip": 171,
+      "file": "aegis-forms.d7da43e315aa.js",
+      "sha256": "d7da43e315aab337ca63f19503778ea421371f3c5e277bc5b85364ff213b8a27",
+      "integrity": "sha256-19pD4xWqszfKY/GVA3eOpCE3HzxeJ3vFuFNk/yE7iic=",
+      "bytes": 4639,
+      "brotli": 1596,
+      "gzip": 1878,
       "provides": [
         {
           "name": "input.select",
@@ -196,8 +196,8 @@
     },
     {
       "name": "renderer-dom (resume)",
-      "bytes": 3776,
-      "brotli": 1432
+      "bytes": 3929,
+      "brotli": 1489
     },
     {
       "name": "protocol (what core uses)",
@@ -231,8 +231,8 @@
     },
     {
       "name": "forms (DOM)",
-      "bytes": 206,
-      "brotli": 124
+      "bytes": 4639,
+      "brotli": 1596
     },
     {
       "name": "numeric (DOM)",
