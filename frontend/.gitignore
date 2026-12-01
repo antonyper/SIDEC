@@ -16,10 +16,12 @@
 # generated frontend output
 /.next/
 /out/
+/.luxel/
 /.aegis/
 /assets/
 /manifests/
 /pages/
+/luxel.config.json
 /aegis.config.json
 
 # production

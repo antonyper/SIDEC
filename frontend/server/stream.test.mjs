@@ -1,15 +1,23 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
 
-import { hashSessionId, newSessionId } from '@aegis/gateway';
-import { startHost } from '@aegis/gateway';
+import { hashSessionId, newSessionId } from '@luxel/gateway';
+import { startHost } from '@luxel/gateway';
 
 test('all streamed data views end in a generic error state after a failure', async () => {
-  process.env.AEGIS_ENV = 'production';
-  process.env.AEGIS_VIEW_KEYS = `test:${Buffer.alloc(32, 7).toString('base64')}`;
-  process.env.AEGIS_SESSION_DELEGATE_SECRET = 'test-secret-with-at-least-thirty-two-characters';
-  process.env.AEGIS_SESSION_DELEGATE_URL = 'http://sidec-test.invalid/aegis/v1/sessions';
-  process.env.SIDEC_AEGIS_BACKEND_URL = 'http://sidec-test.invalid';
+  process.env.LUXEL_ENV = 'production';
+  process.env.LUXEL_VIEW_KEYS = `test:${Buffer.alloc(32, 7).toString('base64')}`;
+  process.env.LUXEL_SESSION_DELEGATE_SECRET = 'test-secret-with-at-least-thirty-two-characters';
+  process.env.LUXEL_SESSION_DELEGATE_URL = 'http://sidec-test.invalid/aegis/v1/sessions';
+  process.env.SIDEC_LUXEL_BACKEND_URL = 'http://sidec-test.invalid';
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const signingKey = `test:${privateKey.export({ format: 'jwk' }).d}`;
+  process.env.LUXEL_PROVENANCE_KEYS = `test:${publicKey.export({ format: 'jwk' }).x}`;
+  execFileSync('./node_modules/.bin/luxel', ['sign'], {
+    env: { ...process.env, LUXEL_SIGNING_KEY: signingKey },
+  });
   const sessionId = newSessionId();
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
@@ -22,12 +30,12 @@ test('all streamed data views end in a generic error state after a failure', asy
   };
   let host;
   try {
-    host = await startHost('aegis.config.json', 0);
+    host = await startHost('luxel.config.json', 0);
     const healthy = await originalFetch(`http://127.0.0.1:${host.port}/healthz`);
     assert.equal(healthy.status, 200);
     for (const view of ['agencies', 'agency-detail', 'collection-detail']) {
       const response = await originalFetch(`http://127.0.0.1:${host.port}/dom/${view}`, {
-        headers: { Cookie: `__Host-aegis_session=${sessionId}` },
+        headers: { Cookie: `__Host-luxel_session=${sessionId}` },
       });
       assert.equal(response.status, 200, view);
       const html = await response.text();

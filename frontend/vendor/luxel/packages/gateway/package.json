@@ -1,0 +1,25 @@
+{
+  "name": "@luxel/gateway",
+  "version": "0.2.0",
+  "description": "Luxel gateway: VSA view state and the single business event endpoint (POST /_luxel/event) on node:http.",
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
+  },
+  "files": [
+    "dist/src"
+  ],
+  "dependencies": {
+    "@luxel/protocol": "file:../protocol",
+    "@luxel/server": "file:../server",
+    "@luxel/check": "file:../check"
+  },
+  "bin": {
+    "luxel-host": "./dist/src/cli.js"
+  }
+}

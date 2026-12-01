@@ -98,8 +98,8 @@ jobs:
           - componente: frontend
             ecr: sidec-frontend
             values: charts/bifrost-app-chart/values-sidec-frontend.yaml
-            # Aegis bindings call the backend Service inside the namespace.
-            # The public Aegis hostname does not proxy /api.
+            # Luxel bindings call the backend Service inside the namespace.
+            # The public Luxel hostname does not proxy /api.
             build_args: BACKEND_URL=http://sidec-backend:8000
     env:
       # El `if` de un paso no ve el `env` de ese mismo paso: el indicador va a nivel de job.
@@ -131,6 +131,12 @@ jobs:
       - uses: docker/setup-buildx-action@v3
         if: steps.meta.outputs.existe != 'true'
 
+      - name: Require Luxel signing key for the frontend image
+        if: matrix.componente == 'frontend' && steps.meta.outputs.existe != 'true'
+        env:
+          LUXEL_SIGNING_KEY: ${{ secrets.LUXEL_SIGNING_KEY }}
+        run: test -n "$LUXEL_SIGNING_KEY"
+
       - name: Build y push (linux/amd64)
         if: steps.meta.outputs.existe != 'true'
         uses: docker/build-push-action@v6
@@ -140,6 +146,8 @@ jobs:
           push: true
           provenance: false
           build-args: ${{ matrix.build_args }}
+          secrets: |
+            luxel_signing_key=${{ secrets.LUXEL_SIGNING_KEY }}
           tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
           cache-from: type=gha,scope=sidec-${{ matrix.componente }}
           cache-to: type=gha,mode=max,scope=sidec-${{ matrix.componente }}

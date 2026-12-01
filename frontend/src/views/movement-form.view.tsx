@@ -1,4 +1,4 @@
-import { Action, Field, Row, Select, Stack, Status, Text, View } from '@aegis/ui';
+import { Action, Field, Row, Select, Stack, Status, Text, View } from '@luxel/ui';
 
 export default function MovementForm() {
   return <View title="Inventory movement" dataClass="internal" as="div" className="workspace">

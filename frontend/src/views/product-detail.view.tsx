@@ -1,4 +1,4 @@
-import { Action, Row, Stack, Status, Text, View } from '@aegis/ui';
+import { Action, Row, Stack, Status, Text, View } from '@luxel/ui';
 
 export default function ProductDetail() {
   return <View title="Product" dataClass="internal" as="div" className="workspace">

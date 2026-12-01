@@ -1,0 +1,20 @@
+{
+  "name": "@luxel/runtime",
+  "version": "0.1.0",
+  "description": "Luxel universal runtime: VSA contexts, HTTP transport, DOM renderer and Canvas renderer (Luxel Visual). Zero runtime dependencies besides @luxel/protocol, bundled into one hashed file.",
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/src/index.d.ts", "default": "./dist/src/index.js" },
+    "./package.json": "./package.json",
+    "./dist/*": "./dist/*"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "bundle": "node build.mjs"
+  },
+  "dependencies": {
+    "@luxel/protocol": "file:../protocol"
+  }
+}

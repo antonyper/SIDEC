@@ -3,10 +3,10 @@ import test from 'node:test';
 import { languageOf, localizedView } from './language.mjs';
 import { localizeState } from './translations.mjs';
 
-process.env.AEGIS_SESSION_DELEGATE_SECRET = 'test-secret-with-at-least-thirty-two-characters';
+process.env.LUXEL_SESSION_DELEGATE_SECRET = 'test-secret-with-at-least-thirty-two-characters';
 const { createSession, views } = await import('./bindings.mjs');
 
-test('language preference selects the matching Aegis view and preserves a guide draft', async () => {
+test('language preference selects the matching Luxel view and preserves a guide draft', async () => {
   assert.equal(languageOf('sidec_lang=en; session=x'), 'en');
   assert.equal(languageOf('session=x'), 'es');
   assert.equal(localizedView('guide-form', 'es'), 'guide-form-es');

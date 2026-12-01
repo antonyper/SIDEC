@@ -33,6 +33,7 @@ services:
       SIDEC_SEED_ADMIN_USERNAME: ${SIDEC_SEED_ADMIN_USERNAME:-}
       SIDEC_SEED_ADMIN_PASSWORD: ${SIDEC_SEED_ADMIN_PASSWORD:-}
       SIDEC_SEED_DEMO: ${SIDEC_SEED_DEMO:-false}
+      AEGIS_SESSION_DELEGATE_SECRET: ${AEGIS_SESSION_DELEGATE_SECRET}
     depends_on:
       db:
         condition: service_healthy
@@ -40,9 +41,11 @@ services:
   frontend:
     build:
       context: ./frontend
-      # El rewrite /api se fija al compilar (ver frontend/Dockerfile).
+      # The backend Service address is set when the frontend image is built.
       args:
         BACKEND_URL: http://backend:8000
+    environment:
+      LUXEL_SESSION_DELEGATE_SECRET: ${AEGIS_SESSION_DELEGATE_SECRET}
     restart: unless-stopped
     depends_on:
       - backend

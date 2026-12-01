@@ -1,4 +1,4 @@
-import { Action, Collection, Field, Row, Stack, Status, Text, View } from '@aegis/ui';
+import { Action, Collection, Field, Row, Stack, Status, Text, View } from '@luxel/ui';
 
 export default function Liquidations() {
   return <View title="Liquidations" dataClass="internal" as="div" className="workspace">

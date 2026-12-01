@@ -1,4 +1,4 @@
-import { Action, Field, Row, Stack, Status, Text, View } from '@aegis/ui';
+import { Action, Field, Row, Stack, Status, Text, View } from '@luxel/ui';
 
 export default function Login() {
   return <View title="Sign in" dataClass="internal" className="login-page">
