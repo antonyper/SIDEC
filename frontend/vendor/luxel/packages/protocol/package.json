@@ -1,0 +1,34 @@
+{
+  "name": "@luxel/protocol",
+  "version": "0.5.0",
+  "description": "VSA (Visual State Atlas): core message types, closed-grammar validators and versioning, plus the capability extension grammars (ext/). Zero runtime dependencies.",
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    },
+    "./ext": {
+      "types": "./dist/src/ext/index.d.ts",
+      "default": "./dist/src/ext/index.js"
+    },
+    "./ext/render-dom": {
+      "types": "./dist/src/ext/render-dom.d.ts",
+      "default": "./dist/src/ext/render-dom.js"
+    },
+    "./ext/render-canvas": {
+      "types": "./dist/src/ext/render-canvas.d.ts",
+      "default": "./dist/src/ext/render-canvas.js"
+    },
+    "./ext/projection-slots": {
+      "types": "./dist/src/ext/projection-slots.d.ts",
+      "default": "./dist/src/ext/projection-slots.js"
+    }
+  },
+  "files": [
+    "dist/src"
+  ],
+  "sideEffects": false
+}

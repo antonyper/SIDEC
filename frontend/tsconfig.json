@@ -5,10 +5,10 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
-    "jsxImportSource": "@aegis/ui",
+    "jsxImportSource": "@luxel/ui",
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["aegis.config.ts", "server", "src"]
+  "include": ["luxel.config.ts", "server", "src"]
 }

@@ -1,21 +1,21 @@
 {
-  "name": "sidec-aegis-frontend",
+  "name": "sidec-luxel-frontend",
   "private": true,
   "type": "module",
   "scripts": {
     "lint": "tsc -p tsconfig.json && node --check server/bindings.mjs && node --check server/start.mjs",
     "test": "node --test server/*.test.mjs",
-    "build": "aegis build && aegis-host aegis.config.json --check && aegis check",
+    "build": "luxel build && luxel-host luxel.config.json --check && luxel check",
     "start": "node server/start.mjs"
   },
   "dependencies": {
-    "@aegis/gateway": "file:vendor/aegis/packages/gateway",
-    "@aegis/runtime": "file:vendor/aegis/packages/runtime"
+    "@luxel/gateway": "file:vendor/luxel/packages/gateway",
+    "@luxel/runtime": "file:vendor/luxel/packages/runtime"
   },
   "devDependencies": {
-    "@aegis/cli": "file:vendor/aegis/packages/cli",
-    "@aegis/compiler": "file:vendor/aegis/packages/compiler",
-    "@aegis/ui": "file:vendor/aegis/packages/ui",
+    "@luxel/cli": "file:vendor/luxel/packages/cli",
+    "@luxel/compiler": "file:vendor/luxel/packages/compiler",
+    "@luxel/ui": "file:vendor/luxel/packages/ui",
     "typescript": "^7.0.2"
   }
 }

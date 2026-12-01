@@ -1,4 +1,4 @@
-/* The comparison UI shares Next's visual tokens while retaining Aegis views and actions. */
+/* The comparison UI shares Next's visual tokens while retaining Luxel views and actions. */
 :root {
   --sidec-green: #1f7a3d;
   --sidec-green-dark: #14532a;
@@ -497,17 +497,17 @@ html[lang="es-PE"] .language-es, html[lang="en-US"] .language-en { display: none
 .guide-form label { font-size: .85rem; font-weight: 700; color: var(--sidec-muted); }
 .guide-form input, .guide-form select { inline-size: 100%; min-inline-size: 0; min-block-size: 3rem; padding: .7rem .8rem; border: 1px solid var(--sidec-line); border-radius: 10px; background: #fff; color: var(--sidec-ink); font: inherit; font-size: max(1rem, 1em); }
 .guide-form select { appearance: none; padding-inline-end: 2.7rem; cursor: pointer; background-image: linear-gradient(45deg, transparent 50%, #397354 50%), linear-gradient(135deg, #397354 50%, transparent 50%); background-position: calc(100% - 1.25rem) 50%, calc(100% - .94rem) 50%; background-size: .32rem .32rem; background-repeat: no-repeat; }
-.guide-form select:focus-visible, .guide-form .aegis-combobox input:focus-visible { outline: 3px solid #a2d9b0; outline-offset: 2px; border-color: var(--sidec-green); }
-.guide-form .aegis-combobox { position: relative; min-inline-size: 0; }
-.guide-form .aegis-combobox input { padding-inline-start: 2.7rem; background: #fff; }
-.guide-form .aegis-combobox::before { position: absolute; z-index: 1; inset-inline-start: 1rem; inset-block-start: 1rem; inline-size: .76rem; block-size: .76rem; border: 2px solid #517b63; border-radius: 50%; content: ""; pointer-events: none; }
-.guide-form .aegis-combobox::after { position: absolute; z-index: 1; inset-inline-start: 1.7rem; inset-block-start: 1.75rem; inline-size: .45rem; block-size: 2px; background: #517b63; transform: rotate(45deg); transform-origin: left center; content: ""; pointer-events: none; }
-.guide-form .aegis-combobox-list { position: absolute; z-index: 20; inset-block-start: calc(100% + .35rem); inset-inline: 0; max-block-size: min(18rem, 42vh); overflow-y: auto; padding: .35rem; border: 1px solid #b7d2be; border-radius: 12px; background: #fff; box-shadow: 0 16px 38px rgba(22, 48, 32, .18); }
-.guide-form .aegis-combobox-list[hidden] { display: none; }
-.guide-form .aegis-combobox-option { padding: .7rem .75rem; border-radius: 8px; color: var(--sidec-ink); cursor: pointer; line-height: 1.35; }
-.guide-form .aegis-combobox-option:hover, .guide-form .aegis-combobox-active { background: #e3f5e9; color: #14532a; }
-.guide-form .aegis-combobox-option[aria-selected="true"] { font-weight: 700; }
-.guide-form .aegis-combobox-empty { margin: 0; padding: .7rem .75rem; color: var(--sidec-muted); }
+.guide-form select:focus-visible, .guide-form .luxel-combobox input:focus-visible { outline: 3px solid #a2d9b0; outline-offset: 2px; border-color: var(--sidec-green); }
+.guide-form .luxel-combobox { position: relative; min-inline-size: 0; }
+.guide-form .luxel-combobox input { padding-inline-start: 2.7rem; background: #fff; }
+.guide-form .luxel-combobox::before { position: absolute; z-index: 1; inset-inline-start: 1rem; inset-block-start: 1rem; inline-size: .76rem; block-size: .76rem; border: 2px solid #517b63; border-radius: 50%; content: ""; pointer-events: none; }
+.guide-form .luxel-combobox::after { position: absolute; z-index: 1; inset-inline-start: 1.7rem; inset-block-start: 1.75rem; inline-size: .45rem; block-size: 2px; background: #517b63; transform: rotate(45deg); transform-origin: left center; content: ""; pointer-events: none; }
+.guide-form .luxel-combobox-list { position: absolute; z-index: 20; inset-block-start: calc(100% + .35rem); inset-inline: 0; max-block-size: min(18rem, 42vh); overflow-y: auto; padding: .35rem; border: 1px solid #b7d2be; border-radius: 12px; background: #fff; box-shadow: 0 16px 38px rgba(22, 48, 32, .18); }
+.guide-form .luxel-combobox-list[hidden] { display: none; }
+.guide-form .luxel-combobox-option { padding: .7rem .75rem; border-radius: 8px; color: var(--sidec-ink); cursor: pointer; line-height: 1.35; }
+.guide-form .luxel-combobox-option:hover, .guide-form .luxel-combobox-active { background: #e3f5e9; color: #14532a; }
+.guide-form .luxel-combobox-option[aria-selected="true"] { font-weight: 700; }
+.guide-form .luxel-combobox-empty { margin: 0; padding: .7rem .75rem; color: var(--sidec-muted); }
 @media (pointer: fine) {
   @supports (appearance: base-select) {
     .guide-form select, .guide-form select::picker(select) { appearance: base-select; }
@@ -540,7 +540,7 @@ html[lang="es-PE"] .language-es, html[lang="en-US"] .language-en { display: none
 .guide-total strong { color: var(--sidec-green-dark); }
 .guide-total > span { color: var(--sidec-green-dark); font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .guide-dependent-action { margin-block-start: 1rem; padding: .4rem 0; border: 0; background: transparent; color: var(--sidec-green-dark); font: inherit; font-size: .8rem; text-decoration: underline; cursor: pointer; }
-.aegis-field-error { display: block; margin-block-start: .3rem; color: #a02d23; font-size: .78rem; }
+.luxel-field-error { display: block; margin-block-start: .3rem; color: #a02d23; font-size: .78rem; }
 .guide-error { padding: .8rem 1rem; border-radius: 10px; background: #fff1ef; color: #962d23; }
 .guide-new { margin-block: -.7rem 1.25rem; }
 @media (max-width: 1100px) { .guide-line-card { grid-template-columns: repeat(3, minmax(0, 1fr)); } .guide-line-product { grid-column: 1 / -1; } }

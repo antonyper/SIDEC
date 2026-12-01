@@ -1,10 +1,33 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-process.env.SIDEC_AEGIS_BACKEND_URL = 'http://sidec-test.invalid';
-process.env.AEGIS_SESSION_DELEGATE_SECRET = 'test-secret-with-at-least-thirty-two-characters';
+process.env.SIDEC_LUXEL_BACKEND_URL = 'http://sidec-test.invalid';
+process.env.LUXEL_SESSION_DELEGATE_SECRET = 'test-secret-with-at-least-thirty-two-characters';
 const { createSession, views } = await import('./bindings.mjs');
 const guide = views.find((view) => view.viewId === 'guide-form');
+
+test('a read sent to the backend receives a server-generated event ID', async () => {
+  const session = createSession(1, 'ADMIN', 'test-token');
+  const agencies = views.find((view) => view.viewId === 'agencies');
+  const originalFetch = globalThis.fetch;
+  let request;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(String(url), 'http://sidec-test.invalid/aegis/v1/events/agency.select');
+    request = JSON.parse(options.body);
+    return Response.json({ selectedId: 7 });
+  };
+  try {
+    const result = await agencies.handleEvent(session, {
+      event: 'agency.select', stateVersion: 0, payload: {}, param: '7',
+    });
+    assert.equal(result.navigate, 'agency-detail-es');
+    assert.match(request.eventId, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
+    assert.equal(request.view, 'agencies');
+    assert.equal(session.selectedAgency, 7);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 test('guide draft rejects unavailable references, invalid values, and stale versions without losing the form', async () => {
   const session = createSession();

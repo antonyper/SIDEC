@@ -1,15 +1,15 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { createDelegatedSessionStore, storeSessions, hashSessionId, clearedSessionCookie } from '@aegis/gateway';
+import { createDelegatedSessionStore, storeSessions, hashSessionId, clearedSessionCookie } from '@luxel/gateway';
 import { languageCookie, languageOf, localizedView } from './language.mjs';
 import { localizeError, localizeState } from './translations.mjs';
 
 const sessions = new Map();
 const sessionLifetimeMs = 8 * 60 * 60 * 1000;
 const pageSize = 20;
-const backendUrl = process.env.SIDEC_AEGIS_BACKEND_URL ?? 'http://sidec-backend:8000';
-const delegateUrl = process.env.AEGIS_SESSION_DELEGATE_URL ?? `${backendUrl}/aegis/v1/sessions`;
-const delegateSecret = process.env.AEGIS_SESSION_DELEGATE_SECRET ?? '';
-if (delegateSecret.length < 32) throw new Error('AEGIS_SESSION_DELEGATE_SECRET must contain at least 32 characters');
+const backendUrl = process.env.SIDEC_LUXEL_BACKEND_URL ?? 'http://sidec-backend:8000';
+const delegateUrl = process.env.LUXEL_SESSION_DELEGATE_URL ?? `${backendUrl}/aegis/v1/sessions`;
+const delegateSecret = process.env.LUXEL_SESSION_DELEGATE_SECRET ?? '';
+if (delegateSecret.length < 32) throw new Error('LUXEL_SESSION_DELEGATE_SECRET must contain at least 32 characters');
 const validatedSessions = new Map();
 function evictLocal(predicate) {
   for (const [id, session] of sessions)
@@ -114,7 +114,7 @@ export const startSession = frameworkSessions.startSession;
 
 async function api(path, body, accessToken) {
   const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
-  if (path === 'session/login') headers['X-Aegis-Service'] = process.env.AEGIS_SERVICE_CREDENTIAL ?? delegateSecret;
+  if (path === 'session/login') headers['X-Luxel-Service'] = process.env.LUXEL_SERVICE_CREDENTIAL ?? delegateSecret;
   const response = await fetch(`${backendUrl}/aegis/v1/${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' },
@@ -534,7 +534,7 @@ const agencies = {
       const selectedId = Number(event.param);
       if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid agency.');
       const result = await api('events/agency.select', {
-        eventId: event.eventId, view: 'agencies', stateVersion: String(event.stateVersion),
+        eventId: event.eventId ?? randomUUID(), view: 'agencies', stateVersion: String(event.stateVersion),
         inputs: {}, param: selectedId,
       }, current.accessToken);
       if (result.code) return error('FORBIDDEN', result.message);
@@ -580,7 +580,7 @@ const products = {
       const selectedId = Number(event.param);
       if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid product.');
       const result = await api('events/product.select', {
-        eventId: event.eventId, view: 'products', stateVersion: String(event.stateVersion),
+        eventId: event.eventId ?? randomUUID(), view: 'products', stateVersion: String(event.stateVersion),
         inputs: {}, param: selectedId,
       }, current.accessToken);
       if (result.code) return error('FORBIDDEN', result.message);
@@ -626,7 +626,7 @@ const collections = {
       const selectedId = Number(event.param);
       if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid collection.');
       const result = await api('events/collection.open', {
-        eventId: event.eventId, view: 'collections', stateVersion: String(event.stateVersion),
+        eventId: event.eventId ?? randomUUID(), view: 'collections', stateVersion: String(event.stateVersion),
         inputs: {}, param: selectedId,
       }, current.accessToken);
       if (result.code) return error('FORBIDDEN', result.message);
@@ -685,7 +685,7 @@ const agencyDetail = {
     const selectedId = Number(event.param);
     if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid collection.');
     const result = await api('events/collection.select', {
-      eventId: event.eventId, view: 'agency-detail', stateVersion: String(event.stateVersion),
+      eventId: event.eventId ?? randomUUID(), view: 'agency-detail', stateVersion: String(event.stateVersion),
       inputs: {}, param: selectedId,
     }, current.accessToken);
     if (result.code) return error('FORBIDDEN', result.message);
@@ -1054,7 +1054,7 @@ const users = {
       const id = Number(event.param);
       if (!Number.isSafeInteger(id) || id <= 0) return error('VALIDATION', 'Invalid user.');
       const result = await api('events/user.select', {
-        eventId: event.eventId, view: 'users', stateVersion: String(event.stateVersion),
+        eventId: event.eventId ?? randomUUID(), view: 'users', stateVersion: String(event.stateVersion),
         inputs: {}, param: id,
       }, current.accessToken);
       if (result.code) return error('FORBIDDEN', result.message);

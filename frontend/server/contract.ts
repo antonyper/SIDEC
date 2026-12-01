@@ -1,4 +1,4 @@
-import { allow, collection, defineContract, LOCAL, money, options, publicEvent, text, value } from '@aegis/compiler/config';
+import { allow, collection, defineContract, LOCAL, money, options, publicEvent, text, value } from '@luxel/compiler/config';
 
 const staff = ['admin', 'operador'];
 const navigation = {

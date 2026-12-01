@@ -1,18 +1,18 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, request } from 'node:http';
-import { startHost } from '@aegis/gateway';
+import { startHost } from '@luxel/gateway';
 import { sessionStore } from './bindings.mjs';
 import { languageOf, localizedView } from './language.mjs';
 
 const publicPort = Number(process.env.PORT ?? 3000);
-const internalPort = Number(process.env.AEGIS_INTERNAL_PORT ?? 3001);
-if (!process.env.AEGIS_VIEW_KEYS) {
-  if (process.env.AEGIS_ENV === 'production')
-    throw new Error('AEGIS_VIEW_KEYS must be provisioned from a stable production secret');
-  process.env.AEGIS_VIEW_KEYS = `local:${randomBytes(32).toString('base64')}`;
+const internalPort = Number(process.env.LUXEL_INTERNAL_PORT ?? 3001);
+if (!process.env.LUXEL_VIEW_KEYS) {
+  if (process.env.LUXEL_ENV === 'production')
+    throw new Error('LUXEL_VIEW_KEYS must be provisioned from a stable production secret');
+  process.env.LUXEL_VIEW_KEYS = `local:${randomBytes(32).toString('base64')}`;
 }
 
-const aegis = await startHost('aegis.config.json', internalPort);
+const luxel = await startHost('luxel.config.json', internalPort);
 const purgeTimer = setInterval(() => {
   void sessionStore.purgeExpired().catch(() => {
     process.stderr.write('SIDEC session purge unavailable; retrying at the next interval\n');
@@ -55,12 +55,12 @@ const proxy = createServer((incoming, outgoing) => {
 });
 
 proxy.listen(publicPort, '0.0.0.0', () => {
-  process.stdout.write(`SIDEC Aegis frontend listening on :${publicPort}\n`);
+  process.stdout.write(`SIDEC Luxel frontend listening on :${publicPort}\n`);
 });
 
 async function shutdown() {
   clearInterval(purgeTimer);
-  await aegis.shutdown();
+  await luxel.shutdown();
   await new Promise((resolve) => proxy.close(resolve));
 }
 

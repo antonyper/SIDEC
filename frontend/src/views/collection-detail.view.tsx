@@ -1,4 +1,4 @@
-import { Action, Row, Stack, Status, Text, View } from '@aegis/ui';
+import { Action, Row, Stack, Status, Text, View } from '@luxel/ui';
 
 export default function CollectionDetail() {
   return <View title="Collection" dataClass="confidential" as="div" className="workspace">

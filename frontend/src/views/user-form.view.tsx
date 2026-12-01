@@ -1,4 +1,4 @@
-import { Action, Field, Row, Select, Stack, Status, Text, View } from '@aegis/ui';
+import { Action, Field, Row, Select, Stack, Status, Text, View } from '@luxel/ui';
 
 export default function UserForm() {
   return <View title="User details" dataClass="confidential" as="div" className="workspace">

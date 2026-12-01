@@ -1,4 +1,4 @@
-import { Action, Collection, Field, Row, Stack, Status, Text, View } from '@aegis/ui';
+import { Action, Collection, Field, Row, Stack, Status, Text, View } from '@luxel/ui';
 
 export default function Users() {
   return <View title="Users" dataClass="confidential" as="div" className="workspace">

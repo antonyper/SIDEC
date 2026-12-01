@@ -1,10 +1,12 @@
 node_modules/
 .next/
+.luxel/
 .aegis/
 assets/
 manifests/
 pages/
-aegis.config.json
+luxel.config.json
+aegis.config*.json
 .env*
 .git/
 npm-debug.log*
