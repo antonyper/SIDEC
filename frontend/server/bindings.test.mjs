@@ -6,6 +6,34 @@ process.env.LUXEL_SESSION_DELEGATE_SECRET = 'test-secret-with-at-least-thirty-tw
 const { createSession, views } = await import('./bindings.mjs');
 const guide = views.find((view) => view.viewId === 'guide-form');
 
+test('login uses the backend-owned Aegis service header', async () => {
+  const session = createSession();
+  const login = views.find((view) => view.viewId === 'login');
+  const originalFetch = globalThis.fetch;
+  let loginCalls = 0;
+  globalThis.fetch = async (url, options) => {
+    if (String(url) === 'http://sidec-test.invalid/aegis/v1/session/login') {
+      loginCalls += 1;
+      assert.equal(options.headers['X-Aegis-Service'], process.env.LUXEL_SESSION_DELEGATE_SECRET);
+      assert.equal(options.headers['X-Luxel-Service'], undefined);
+      return Response.json({ userId: 1, role: 'ADMIN', name: 'Tester', accessToken: 'server-token' });
+    }
+    if (String(url) === 'http://sidec-test.invalid/aegis/v1/sessions/open')
+      return Response.json({});
+    throw new Error(`Unexpected request: ${url}`);
+  };
+  try {
+    const result = await login.handleEvent(session, {
+      event: 'session.login', eventId: 'login-1', stateVersion: 0,
+      payload: { username: 'tester', password: 'test-password' },
+    });
+    assert.equal(result.ok, true);
+    assert.equal(loginCalls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('a read sent to the backend receives a server-generated event ID', async () => {
   const session = createSession(1, 'ADMIN', 'test-token');
   const agencies = views.find((view) => view.viewId === 'agencies');

@@ -114,7 +114,7 @@ export const startSession = frameworkSessions.startSession;
 
 async function api(path, body, accessToken) {
   const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
-  if (path === 'session/login') headers['X-Luxel-Service'] = process.env.LUXEL_SERVICE_CREDENTIAL ?? delegateSecret;
+  if (path === 'session/login') headers['X-Aegis-Service'] = process.env.LUXEL_SERVICE_CREDENTIAL ?? delegateSecret;
   const response = await fetch(`${backendUrl}/aegis/v1/${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' },
