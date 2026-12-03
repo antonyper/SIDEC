@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
 
-import { hashSessionId, newSessionId } from '@luxel/gateway';
-import { startHost } from '@luxel/gateway';
+import { hashSessionId, newSessionId } from '@luxel-framework/gateway';
+import { startHost } from '@luxel-framework/gateway';
 
 test('all streamed data views end in a generic error state after a failure', async () => {
   process.env.LUXEL_ENV = 'production';

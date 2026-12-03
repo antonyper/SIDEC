@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { createDelegatedSessionStore, storeSessions, hashSessionId, clearedSessionCookie } from '@luxel/gateway';
+import { createDelegatedSessionStore, storeSessions, hashSessionId, clearedSessionCookie } from '@luxel-framework/gateway';
 import { languageCookie, languageOf, localizedView } from './language.mjs';
 import { localizeError, localizeState } from './translations.mjs';
 

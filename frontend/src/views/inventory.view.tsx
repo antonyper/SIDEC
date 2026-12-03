@@ -1,4 +1,4 @@
-import { Action, Collection, Field, Row, Stack, Status, Text, View } from '@luxel/ui';
+import { Action, Collection, Field, Row, Stack, Status, Text, View } from '@luxel-framework/ui';
 
 export default function Inventory() {
   return <View title="Inventory" dataClass="internal" as="div" className="workspace">

@@ -1,4 +1,4 @@
-import { Action, Row, Stack, Status, Text, View } from '@luxel/ui';
+import { Action, Row, Stack, Status, Text, View } from '@luxel-framework/ui';
 
 export default function ProductConfirm() {
   return <View title="Confirm product change" dataClass="internal" as="div" className="workspace">

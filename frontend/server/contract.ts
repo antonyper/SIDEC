@@ -1,4 +1,4 @@
-import { allow, collection, defineContract, LOCAL, money, options, publicEvent, text, value } from '@luxel/compiler/config';
+import { allow, collection, defineContract, LOCAL, money, options, publicEvent, publicLoad, text, value } from '@luxel-framework/compiler/config';
 
 const staff = ['admin', 'operador'];
 const navigation = {
@@ -16,14 +16,16 @@ const navigation = {
 };
 
 export default defineContract({
-  login: { state: {}, events: { 'session.login': publicEvent(),
+  login: { load: publicLoad(), state: {}, events: { 'session.login': publicEvent(),
     'nav.language-en': publicEvent(), 'nav.language-es': publicEvent() } },
   dashboard: {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, dashboard: { agencies: text(), guides: text(), collections: text(), pending: text(), outstanding: money(),
       adminLinks: collection({ key: 'id', fields: { label: text() } }) } },
     events: { ...navigation, 'nav.users': allow(['admin'], { effect: 'read', refs: { param: LOCAL } }) },
   },
   agencies: {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, agencies: { items: collection({ key: 'id', fields: {
       code: text(), name: text(), owner: text(), agent: text(), phone: text(), status: text(),
     } }), total: text(), page: text(), statuses: options({ max: 3 }) } },
@@ -37,6 +39,7 @@ export default defineContract({
     },
   },
   products: {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, products: { items: collection({ key: 'id', fields: {
       code: text(), name: text(), category: text(), price: money(), status: text(),
     } }), total: text(), page: text(), statuses: options({ max: 3 }) } },
@@ -49,6 +52,7 @@ export default defineContract({
     },
   },
   collections: {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, collectionList: {
       items: collection({ key: 'id', fields: { guide: text(), agency: text(), status: text(), amount: money(), paid: money(), pending: money() } }),
       total: text(), page: text(), pendingTotal: money(),
@@ -63,6 +67,7 @@ export default defineContract({
     },
   },
   ...Object.fromEntries(['guides', 'liquidations', 'inventory'].map((view) => [view, {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, catalog: { items: collection({ key: 'id', fields: { code: text(), name: text(), detail: text(), status: text(), amount: text() } }), total: text(), page: text(), ...(view === 'guides' ? { statuses: options({ max: 6 }) } : {}) } },
     events: { ...navigation,
       [`${view}.search`]: allow(staff, { effect: 'read', ...(view === 'guides' ? { refs: { status: LOCAL } } : {}) }),
@@ -73,6 +78,7 @@ export default defineContract({
     },
   }])),
   'guide-form': {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, guideForm: {
       number: text(), date: text(), agency: text(), notes: text(), productquery: text(), catalogNote: text(), total: text(),
       agencies: options({ max: 512 }), products: options({ max: 121 }), rates: options({ max: 20 }),
@@ -103,6 +109,7 @@ export default defineContract({
     },
   },
   'catalog-detail': {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, record: {
       title: text(), kind: text(), code: text(), date: text(), dateLabel: text(),
       status: text(), notes: text(), notesLabel: text(), financial: text(),
@@ -120,6 +127,7 @@ export default defineContract({
       'inventory.movement-edit': allow(['admin'], { refs: { param: 'movement' } }) },
   },
   'movement-form': {
+    load: allow(['admin']),
     state: { identity: { name: text(), role: text() }, movement: {
       title: text(), product: text(), type: text(), quantity: text(), date: text(),
       notes: text(), types: options({ max: 2 }) } },
@@ -128,6 +136,7 @@ export default defineContract({
       'inventory.movement-cancel': allow(['admin']) },
   },
   users: {
+    load: allow(['admin']),
     state: { identity: { name: text(), role: text() }, users: {
       items: collection({ key: 'id', fields: { name: text(), username: text(), role: text(), status: text() } }),
       total: text(), page: text() } },
@@ -138,6 +147,7 @@ export default defineContract({
       'user.new': allow(['admin']) },
   },
   'user-form': {
+    load: allow(['admin']),
     state: { identity: { name: text(), role: text() }, userForm: {
       title: text(), name: text(), username: text(), role: text(),
       roles: options({ max: 2 }) } },
@@ -145,6 +155,7 @@ export default defineContract({
       'user.cancel': allow(['admin']) },
   },
   'user-detail': {
+    load: allow(['admin']),
     state: { identity: { name: text(), role: text() }, user: {
       name: text(), username: text(), role: text(), status: text(),
       accessRows: collection({ key: 'id', fields: { code: text(), name: text(), assigned: text(), action: text() } }),
@@ -156,6 +167,7 @@ export default defineContract({
       'user.back': allow(['admin'], { effect: 'read' }) },
   },
   'agency-detail': {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, agency: { name: text(), code: text(), address: text(), owner: text(),
       agent: text(), phone: text(), status: text(),
       collections: collection({ key: 'id', fields: { label: text() } }) } },
@@ -164,35 +176,42 @@ export default defineContract({
       'agency.delete-request': allow(staff) },
   },
   'agency-form': {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, agencyForm: { name: text(), owner: text(), agent: text(), phone: text(),
       address: text(), title: text(), summary: text() } },
     events: { ...navigation, 'agency.save': allow(staff), 'agency.cancel': allow(staff) },
   },
   'agency-confirm': {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, agencyConfirm: { name: text(), status: text(), action: text() } },
     events: { ...navigation, 'agency.confirm': allow(staff), 'agency.cancel': allow(staff) },
   },
   'product-detail': {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, product: { name: text(), code: text(), category: text(),
       price: money(), status: text() } },
     events: { ...navigation, 'product.edit': allow(staff),
       'product.change-status-request': allow(staff), 'product.delete-request': allow(staff) },
   },
   'product-form': {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, productForm: { name: text(), category: text(), price: text(), title: text(), summary: text() } },
     events: { ...navigation, 'product.save': allow(staff), 'product.cancel': allow(staff) },
   },
   'product-confirm': {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, productConfirm: { name: text(), status: text(), action: text() } },
     events: { ...navigation, 'product.confirm': allow(staff), 'product.cancel': allow(staff) },
   },
   'collection-detail': {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, collection: { agency: text(), amount: money(), paid: money(), pending: money(), status: text() } },
     events: { ...navigation, 'collection.mark-collected': allow(staff),
       'collection.payment-request': allow(staff) },
     messages: { collectionMarked: 'Collection marked as paid.' },
   },
   'collection-payment': {
+    load: allow(staff),
     state: { identity: { name: text(), role: text() }, payment: { agency: text(), amount: money(), current: money(), status: text() } },
     events: { ...navigation, 'collection.payment': allow(staff),
       'collection.cancel': allow(staff) },

@@ -1,4 +1,4 @@
-import { Action, Collection, Row, Stack, Status, Text, View } from '@luxel/ui';
+import { Action, Collection, Row, Stack, Status, Text, View } from '@luxel-framework/ui';
 
 export default function Dashboard() {
   return <View title="Overview" dataClass="internal" as="div" className="workspace">

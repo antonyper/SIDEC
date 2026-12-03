@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, request } from 'node:http';
-import { startHost } from '@luxel/gateway';
+import { startHost } from '@luxel-framework/gateway';
 import { sessionStore } from './bindings.mjs';
 import { languageOf, localizedView } from './language.mjs';
 

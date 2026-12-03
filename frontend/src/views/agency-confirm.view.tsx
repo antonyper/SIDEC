@@ -1,4 +1,4 @@
-import { Action, Row, Stack, Status, Text, View } from '@luxel/ui';
+import { Action, Row, Stack, Status, Text, View } from '@luxel-framework/ui';
 
 export default function AgencyConfirm() {
   return <View title="Confirm agency change" dataClass="internal" as="div" className="workspace">

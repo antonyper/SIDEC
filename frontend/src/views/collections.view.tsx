@@ -1,4 +1,4 @@
-import { Action, Collection, Field, Row, Select, Stack, Status, Text, View } from '@luxel/ui';
+import { Action, Collection, Field, Row, Select, Stack, Status, Text, View } from '@luxel-framework/ui';
 
 export default function Collections() {
   return <View title="Collections" dataClass="internal" as="div" className="workspace">
