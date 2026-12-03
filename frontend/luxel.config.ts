@@ -1,4 +1,4 @@
-import { defineConfig } from '@luxel/compiler/config';
+import { defineConfig } from '@luxel-framework/compiler/config';
 
 export default defineConfig({
   lang: 'en-US',

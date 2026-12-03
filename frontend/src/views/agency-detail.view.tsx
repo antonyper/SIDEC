@@ -1,4 +1,4 @@
-import { Action, Collection, Row, Stack, Status, Text, View } from '@luxel/ui';
+import { Action, Collection, Row, Stack, Status, Text, View } from '@luxel-framework/ui';
 
 export default function AgencyDetail() {
   return <View title="Agency" dataClass="internal" as="div" className="workspace">

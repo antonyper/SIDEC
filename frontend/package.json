@@ -9,13 +9,13 @@
     "start": "node server/start.mjs"
   },
   "dependencies": {
-    "@luxel/gateway": "file:vendor/luxel/packages/gateway",
-    "@luxel/runtime": "file:vendor/luxel/packages/runtime"
+    "@luxel-framework/gateway": "0.1.0-beta.1",
+    "@luxel-framework/runtime": "0.1.0-beta.1"
   },
   "devDependencies": {
-    "@luxel/cli": "file:vendor/luxel/packages/cli",
-    "@luxel/compiler": "file:vendor/luxel/packages/compiler",
-    "@luxel/ui": "file:vendor/luxel/packages/ui",
+    "@luxel-framework/cli": "0.1.0-beta.1",
+    "@luxel-framework/compiler": "0.1.0-beta.1",
+    "@luxel-framework/ui": "0.1.0-beta.1",
     "typescript": "^7.0.2"
   }
 }

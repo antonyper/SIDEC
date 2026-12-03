@@ -1,4 +1,4 @@
-import { Action, Field, Row, Stack, Status, Text, View } from '@luxel/ui';
+import { Action, Field, Row, Stack, Status, Text, View } from '@luxel-framework/ui';
 
 export default function AgencyForm() {
   return <View title="Agency form" dataClass="internal" as="div" className="workspace">

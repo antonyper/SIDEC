@@ -3,11 +3,13 @@ import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
 
-import { hashSessionId, newSessionId } from '@luxel/gateway';
-import { startHost } from '@luxel/gateway';
+import { hashSessionId, newSessionId } from '@luxel-framework/gateway';
+import { startHost } from '@luxel-framework/gateway';
 
 test('all streamed data views end in a generic error state after a failure', async () => {
   process.env.LUXEL_ENV = 'production';
+  // Required in production since Luxel Sprint 12: the host answers only these names (421 otherwise).
+  process.env.LUXEL_HOSTS = '127.0.0.1';
   process.env.LUXEL_VIEW_KEYS = `test:${Buffer.alloc(32, 7).toString('base64')}`;
   process.env.LUXEL_SESSION_DELEGATE_SECRET = 'test-secret-with-at-least-thirty-two-characters';
   process.env.LUXEL_SESSION_DELEGATE_URL = 'http://sidec-test.invalid/aegis/v1/sessions';

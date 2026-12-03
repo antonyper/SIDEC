@@ -1,4 +1,4 @@
-import { Action, Field, Row, Stack, Status, Text, View } from '@luxel/ui';
+import { Action, Field, Row, Stack, Status, Text, View } from '@luxel-framework/ui';
 
 export default function CollectionPayment() {
   return <View title="Record payment" dataClass="confidential" as="div" className="workspace">

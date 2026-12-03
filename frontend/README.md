@@ -1,6 +1,6 @@
 # SIDEC Luxel frontend
 
-This is the deployed SIDEC frontend at `https://sidec.tyc-iasolutions.com`. It serves Luxel on port 3000; there is no Next.js runtime or Next.js dependency here. The Luxel framework packages are vendored under `vendor/luxel/` at the commit recorded in `vendor/luxel/REVISION`, so the existing frontend-only Docker build context can build the image without a sibling checkout or private registry access.
+This is the deployed SIDEC frontend at `https://sidec.tyc-iasolutions.com`. It serves Luxel on port 3000; there is no Next.js runtime or Next.js dependency here. The Luxel framework packages (`@luxel-framework/*`) are installed from the public npm registry at one exact version, so the frontend-only Docker build context needs no sibling checkout or private registry access.
 
 The former Next.js UI is available for comparison at `https://sidecnext.tyc-iasolutions.com`. Its image is built by `.github/workflows/next-comparison.yml` from the separate pinned commit `9a4dfc1` (the last Next.js UI with patched dependencies). It shares the existing SIDEC backend and database; there is no second data copy or Next.js code in this frontend directory.
 
