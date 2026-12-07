@@ -2,6 +2,7 @@ from datetime import date, timedelta
 
 from sqlalchemy import select, delete, func, update
 from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.guia import Guia
 from app.models.detalle_guia import DetalleGuia
@@ -19,8 +20,9 @@ from app.enums.tipo_movimiento_inventario import TipoMovimientoInventario
 
 class GuiaRepository:
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, *, autocommit: bool = True):
         self.db = db
+        self.persist = db.commit if autocommit else db.flush
 
     # ==========================
     # Queries
@@ -35,16 +37,9 @@ class GuiaRepository:
             .order_by(Guia.id.desc())
         ).all()
 
-    def get_by_id(self, guia_id: int):
-        return self.db.scalar(
-            select(Guia)
-            .options(
-                selectinload(Guia.detalles)
-            )
-            .where(
-                Guia.id == guia_id
-            )
-        )
+    def get_by_id(self, guia_id: int, *, lock: bool = False):
+        stmt = select(Guia).options(selectinload(Guia.detalles)).where(Guia.id == guia_id)
+        return self.db.scalar(stmt.with_for_update() if lock else stmt)
 
     def get_last(self):
         return self.db.scalars(
@@ -108,7 +103,7 @@ class GuiaRepository:
                 )
             )
 
-        self.db.commit()
+        self.persist()
 
         self.db.refresh(guia)
 
@@ -118,47 +113,53 @@ class GuiaRepository:
     # Update
     # ==========================
 
-    def update(
-        self,
-        guia: Guia,
-        guia_data: GuiaUpdate
-    ):
-        if guia_data.numero_guia is not None and guia_data.numero_guia != guia.numero_guia:
-            existente = self.db.scalar(
-                select(Guia).where(
-                    Guia.numero_guia == guia_data.numero_guia,
-                    Guia.id != guia.id,
+    def _validate_details(self, guia: Guia, data: GuiaUpdate, current: dict) -> tuple[set, set]:
+        received = set()
+        locked = set()
+        for line in data.detalles:
+            detail_id = line.detalle_guia_id
+            if detail_id is None:
+                continue
+            if detail_id in received:
+                raise ValueError(f"El detalle de guía {detail_id} está repetido.")
+            received.add(detail_id)
+            detail = current.get(detail_id)
+            if not detail:
+                raise ValueError(f"El detalle de guía {detail_id} no pertenece a la guía {guia.id}.")
+            if self.get_liquidacion_activa_by_detalle_guia(detail_id):
+                locked.add(detail_id)
+                if (detail.producto_id, detail.cantidad, detail.precio, detail.porcentaje_cobro) != (
+                    line.producto_id, line.cantidad, line.precio, line.porcentaje_cobro
+                ):
+                    raise ValueError(
+                        f"No se puede modificar el detalle de guía {detail_id} porque tiene una liquidación activa."
+                    )
+        for detail_id in current.keys() - received:
+            if self.get_liquidacion_activa_by_detalle_guia(detail_id):
+                raise ValueError(
+                    f"No se puede eliminar el detalle de guía {detail_id} porque tiene una liquidación activa."
                 )
-            )
-            if existente:
+        return received, locked
+
+    def update(self, guia: Guia, guia_data: GuiaUpdate):
+        if guia_data.numero_guia is not None and guia_data.numero_guia != guia.numero_guia:
+            if self.get_by_numero_guia(guia_data.numero_guia):
                 raise ValueError(
                     f"Ya existe otra guía con el número '{guia_data.numero_guia}'."
                 )
-            guia.numero_guia = guia_data.numero_guia
-
-        if guia_data.fecha is not None:
-            guia.fecha = guia_data.fecha
-
         if guia_data.agencia_id is not None and guia_data.agencia_id != guia.agencia_id:
             if not self.db.get(Agencia, guia_data.agencia_id):
                 raise ValueError("La agencia seleccionada no existe.")
-            guia.agencia_id = guia_data.agencia_id
 
-        if guia_data.observacion is not None:
-            guia.observacion = guia_data.observacion
-
-        if guia_data.estado is not None:
-            guia.estado = guia_data.estado
+        detalles_actuales = {detalle.id: detalle for detalle in guia.detalles}
+        if guia_data.detalles is not None:
+            ids_recibidos, ids_liquidados = self._validate_details(guia, guia_data, detalles_actuales)
+        for field, value in guia_data.model_dump(exclude={"detalles"}, exclude_none=True).items():
+            setattr(guia, field, value)
+        # Detail-only edits must also increment the guide version.
+        flag_modified(guia, "estado")
 
         if guia_data.detalles is not None:
-
-            detalles_actuales = {
-                detalle.id: detalle
-                for detalle in guia.detalles
-            }
-
-            ids_recibidos = set()
-
             for detalle_data in guia_data.detalles:
 
                 detalle_id = detalle_data.detalle_guia_id
@@ -189,42 +190,9 @@ class GuiaRepository:
                     )
                     continue
 
-                if detalle_id in ids_recibidos:
-                    raise ValueError(
-                        f"El detalle de guía {detalle_id} está repetido."
-                    )
-
-                ids_recibidos.add(detalle_id)
-
-                detalle = detalles_actuales.get(detalle_id)
-
-                if not detalle:
-                    raise ValueError(
-                        f"El detalle de guía {detalle_id} "
-                        f"no pertenece a la guía {guia.id}."
-                    )
-
-                liquidacion_activa = (
-                    self.get_liquidacion_activa_by_detalle_guia(
-                        detalle_id
-                    )
-                )
-
-                if liquidacion_activa:
-                    if (
-                        detalle.producto_id != detalle_data.producto_id
-                        or detalle.cantidad != detalle_data.cantidad
-                        or detalle.precio != detalle_data.precio
-                        or detalle.porcentaje_cobro
-                        != detalle_data.porcentaje_cobro
-                    ):
-                        raise ValueError(
-                            f"No se puede modificar el detalle de guía "
-                            f"{detalle_id} porque tiene una liquidación activa."
-                        )
-
+                if detalle_id in ids_liquidados:
                     continue
-
+                detalle = detalles_actuales[detalle_id]
                 producto_id_anterior = detalle.producto_id
                 cantidad_anterior = detalle.cantidad
 
@@ -265,18 +233,6 @@ class GuiaRepository:
 
                 if detalle_id not in ids_recibidos:
 
-                    liquidacion_activa = (
-                        self.get_liquidacion_activa_by_detalle_guia(
-                            detalle_id
-                        )
-                    )
-
-                    if liquidacion_activa:
-                        raise ValueError(
-                            f"No se puede eliminar el detalle de guía "
-                            f"{detalle_id} porque tiene una liquidación activa."
-                        )
-
                     self.db.add(
                         MovimientoInventario(
                             producto_id=detalle.producto_id,
@@ -291,7 +247,7 @@ class GuiaRepository:
 
                     self.db.delete(detalle)
 
-        self.db.commit()
+        self.persist()
         self.db.refresh(guia)
 
         return guia
@@ -306,7 +262,7 @@ class GuiaRepository:
     ):
         self.db.delete(guia)
 
-        self.db.commit()
+        self.persist()
 
     def update_estado(
         self,
@@ -314,8 +270,9 @@ class GuiaRepository:
         estado: EstadoGuia
     ):
         guia.estado = estado
-
-        self.db.commit()
+        # The set of liquidated lines can change while the guide stays partial.
+        flag_modified(guia, "estado")
+        self.persist()
         self.db.refresh(guia)
 
         return guia
@@ -334,7 +291,7 @@ class GuiaRepository:
                 )
             )
 
-        self.db.commit()
+        self.persist()
 
     def registrar_salida_por_reactivacion(self, guia: Guia) -> None:
         """Al reactivar una guía anulada, lo que había regresado al stock vuelve a salir."""
@@ -350,7 +307,7 @@ class GuiaRepository:
                 )
             )
 
-        self.db.commit()
+        self.persist()
 
     def actualizar_guias_pendientes_vencidas(self) -> int:
         """Marca para liquidación las guías en venta cuya fecha supera los 30 días."""
@@ -362,7 +319,7 @@ class GuiaRepository:
             )
             .values(estado=EstadoGuia.PENDIENTE_LIQUIDACION)
         )
-        self.db.commit()
+        self.persist()
 
         return result.rowcount
     

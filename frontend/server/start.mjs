@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, request } from 'node:http';
 import { startHost } from '@luxel-framework/gateway';
-import { sessionStore } from './bindings.mjs';
+import { fetchRecordPdf, sessionStore } from './bindings.mjs';
+import { pdfRoute, servePdf } from './downloads.mjs';
 import { languageOf, localizedView } from './language.mjs';
 
 const publicPort = Number(process.env.PORT ?? 3000);
@@ -13,6 +14,7 @@ if (!process.env.LUXEL_VIEW_KEYS) {
 }
 
 const luxel = await startHost('luxel.config.json', internalPort);
+const allowedHosts = process.env.LUXEL_HOSTS?.split(',').map((host) => host.trim().toLowerCase());
 const purgeTimer = setInterval(() => {
   void sessionStore.purgeExpired().catch(() => {
     process.stderr.write('SIDEC session purge unavailable; retrying at the next interval\n');
@@ -27,6 +29,11 @@ const proxy = createServer((incoming, outgoing) => {
   }
 
   const [pathname, query] = path.split('?', 2);
+  const download = pdfRoute(pathname);
+  if (download) {
+    void servePdf(incoming, outgoing, download, fetchRecordPdf, allowedHosts);
+    return;
+  }
   const match = /^\/dom\/([a-z][a-z-]*)$/.exec(pathname);
   if (match && !match[1].endsWith('-es') && languageOf(incoming.headers.cookie) === 'es') {
     outgoing.writeHead(302, { Location: `/dom/${match[1]}-es${query === undefined ? '' : `?${query}`}`, 'Cache-Control': 'no-store' }).end();

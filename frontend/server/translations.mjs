@@ -144,29 +144,125 @@ const spanishMessages = {
   'You cannot remove your own administrator role.': 'No puedes quitarte tu propio rol de administrador.',
 };
 
+const flowLabels = {
+  Cancel: 'Cancelar', 'Create liquidation': 'Crear liquidación',
+  Edit: 'Editar', Liquidate: 'Liquidar', Annul: 'Anular', Reactivate: 'Reactivar',
+  'Download PDF': 'Descargar PDF', Observation: 'Observación', Reports: 'Reportes',
+  'Manage in Collections': 'Gestionar en Cobranzas', 'Product removed': 'Producto eliminado',
+  'Select…': 'Selecciona…', 'Select guide': 'Selecciona una guía',
+  'Annul guide': 'Anular guía', 'Reactivate guide': 'Reactivar guía',
+  'Annul liquidation': 'Anular liquidación',
+  'The delivered products return to warehouse stock. You can reactivate the guide if this was a mistake.':
+    'Lo entregado en esta guía regresa al stock del almacén. Puedes reactivarla después si fue un error.',
+  'The guide returns to In sale and the returned products leave stock again.':
+    "Vuelve a estado 'En venta' y lo que había regresado al stock sale de nuevo.",
+  'The associated collection will also be annulled. This action cannot be undone.':
+    'También se anulará la cobranza asociada. Esta acción no se puede deshacer.',
+  'On account': 'A cuenta', Paid: 'Pagado', 'Outstanding balance': 'Saldo pendiente', Outstanding: 'Pendiente',
+  'No products remain. Add at least one to continue.': 'Quitaste todos los productos. Agrega al menos uno para continuar.',
+  'No guides are pending liquidation.': 'No hay guías pendientes de liquidar.',
+  'There is no outstanding debt.': 'No hay deuda pendiente.',
+  'This record has changed. Refresh and try again.': 'El registro cambió. Vuelve a cargar e inténtalo de nuevo.',
+  'This draft has changed. Refresh and try again.': 'El borrador cambió. Vuelve a cargar e inténtalo de nuevo.',
+  'The record could not be saved.': 'No se pudo guardar el registro.',
+  'Check the amounts and quantities.': 'Revisa los importes y las cantidades.',
+  'Enter a guide number.': 'El número de guía es obligatorio.',
+  'Choose an agency.': 'Selecciona una agencia.',
+  'Guide unavailable.': 'No se encontró la guía.',
+  'The guide must have at least one product.': 'La guía debe tener al menos un producto.',
+  'Enter a product, quantity, price, and percentage for every line.': 'Completa producto, cantidad, precio y porcentaje de cobro en cada línea.',
+  'Check the liquidation fields.': 'Revisa los datos de la liquidación.',
+  'Enter a valid liquidation price.': 'Introduce un precio a liquidar válido.',
+  'Enter a valid payment on account.': 'Introduce un pago a cuenta válido.',
+  'Enter a valid date.': 'Introduce una fecha válida.',
+  'Enter valid notes.': 'Introduce una observación válida.',
+  'A PDF download is already starting.': 'Ya se está iniciando una descarga.',
+  'Check the returns, price, and percentage in every line.': 'Revisa las devoluciones, el precio y el porcentaje de cada línea.',
+  'Returned quantity cannot exceed the delivered quantity.': 'La cantidad devuelta no puede ser mayor a la cantidad entregada.',
+  'Check the form fields.': 'Revisa los datos del formulario.',
+  'Select at least one product to liquidate.': 'Selecciona al menos un producto para liquidar.',
+  'The liquidation could not be created.': 'No se pudo crear la liquidación.',
+  'The guide could not be saved.': 'No se pudo guardar la guía.',
+  'The selected guide could not be loaded.': 'No se pudo cargar la guía seleccionada.',
+  'The guide could not be annulled.': 'No se pudo anular la guía.',
+  'The guide could not be reactivated.': 'No se pudo reactivar la guía.',
+  'The liquidation could not be annulled.': 'No se pudo anular la liquidación.',
+  'The dashboard could not be loaded.': 'No se pudo cargar el dashboard.',
+  'The PDF could not be generated.': 'No se pudo generar el PDF.',
+};
+
+const restErrors = [
+  [/^Ya existe (otra )?guía con el número '(.+)'\.$/, (other, n) => `A guide already uses the number '${n}'.`],
+  [/^No se puede (modificar|eliminar) el detalle de guía (\d+) porque tiene una liquidación activa\.$/,
+    (action, id) => `Guide line ${id} cannot be ${action === 'modificar' ? 'changed' : 'removed'} because it has an active liquidation.`],
+  [/^El detalle de guía (\d+) está repetido\.$/, (id) => `Guide line ${id} is duplicated.`],
+  [/^El detalle de guía (\d+) no pertenece a la guía (\d+)\.$/, (id, guide) => `Guide line ${id} does not belong to guide ${guide}.`],
+  [/^El detalle de guía (\d+) no existe\.$/, (id) => `Guide line ${id} does not exist.`],
+  [/^El producto con detalle de guía (\d+) ya fue liquidado\.$/, (id) => `Guide line ${id} has already been liquidated.`],
+];
+
+const restEnglish = {
+  "El estado 'Anulada' no se cambia editando la guía: usa el botón Anular o Reactivar.":
+    'Use Annul or Reactivate to change a guide’s annulled status.',
+  'La agencia seleccionada no existe.': 'The selected agency does not exist.',
+  'No se puede eliminar una guía que este liquidada.': 'A liquidated guide cannot be annulled.',
+  'La guía ya está anulada.': 'The guide is already annulled.',
+  'Solo se puede reactivar una guía anulada.': 'Only annulled guides can be reactivated.',
+  'La guía no existe.': 'The guide does not exist.',
+  'La liquidación no existe.': 'The liquidation does not exist.',
+  'La liquidación ya está anulada.': 'The liquidation is already annulled.',
+  'La liquidación debe contener al menos un producto.': 'The liquidation must include at least one product.',
+  'No se puede repetir el mismo producto en la misma liquidación.': 'The same line cannot appear twice in a liquidation.',
+  'El producto no pertenece a la guía indicada.': 'The product does not belong to the selected guide.',
+  'La cantidad devuelta no puede ser negativa.': 'Returned quantity cannot be negative.',
+  'La cantidad devuelta no puede ser mayor a la cantidad entregada.': 'Returned quantity cannot exceed the delivered quantity.',
+  'El monto de la liquidación supera el límite permitido.': 'The liquidation total exceeds the permitted limit.',
+  'El pago a cuenta no puede ser negativo.': 'Payment on account cannot be negative.',
+  'El pago a cuenta no puede ser mayor al monto de la liquidación.': 'Payment on account cannot exceed the liquidation total.',
+};
+
+export function localizeFlowText(value, lang) {
+  if (/^\d{4}-\d{2}$/.test(value)) {
+    const [year, month] = value.split('-');
+    const names = lang === 'es' ? ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+      : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return names[Number(month) - 1] + ' ' + year;
+  }
+  return lang === 'es' ? value.replace(/^Edit guide /, 'Editar guía ').replace(/^View guide /, 'Ver guía ')
+    .replace(/^Guide /, 'Guía ').replace(/^Liquidation #/, 'Liquidación #') : value;
+}
+
+export function localizeConfirmation(action, title, lang) {
+  const record = localizeFlowText(title, lang);
+  if (lang === 'en')
+    return `${action.split(' ')[0]} ${record.replace(/^(Guide|Liquidation)/, (kind) => kind.toLowerCase())}?`;
+  const verb = action === 'Reactivate guide' ? 'Reactivar' : 'Anular';
+  return `¿${verb} la ${record.replace(/^(Guía|Liquidación)/, (kind) => kind.toLowerCase())}?`;
+}
+
 function label(value, language) {
   if (typeof value !== 'string') return value;
-  if (language === 'es') return spanish[value] ?? spanishMessages[value] ?? value;
+  if (language === 'es') return flowLabels[value] ?? spanish[value] ?? spanishMessages[value] ?? value;
   return english[value] ?? value;
 }
 
 export function localizeError(message, language) {
+  if (language === 'en') {
+    for (const [pattern, format] of restErrors) {
+      const match = pattern.exec(message);
+      if (match) return format(...match.slice(1));
+    }
+    return restEnglish[message] ?? label(message, language);
+  }
   return label(message, language);
 }
 
 function detail(value, language) {
   if (typeof value !== 'string' || language !== 'es') return value;
-  const guide = /^(\d+) delivered · S\/ ([^·]+) · ([\d.]+)% collection · S\/ ([^·]+) value$/.exec(value);
-  if (guide) return `${guide[1]} entregados · S/ ${guide[2].trim()} · ${guide[3]}% cobranza · S/ ${guide[4].trim()} valor`;
-  const liquidation = /^(\d+) sold · (\d+) returned · S\/ ([^·]+) price · ([^·]+)% collection · S\/ ([^·]+) total$/.exec(value);
-  if (liquidation) return `${liquidation[1]} vendidos · ${liquidation[2]} devueltos · S/ ${liquidation[3].trim()} precio · ${liquidation[4].trim()}% cobranza · S/ ${liquidation[5].trim()} total`;
+  const guide = /^([\d.]+) delivered · S\/ ([^·]+) · ([\d.]+)% collection(?: · S\/ ([^·]+) agency price)? · S\/ ([^·]+) value$/.exec(value);
+  if (guide) return `${guide[1]} entregados · S/ ${guide[2].trim()} · ${guide[3]}% cobro`
+    + (guide[4] ? ` · S/ ${guide[4].trim()} precio agencia` : '') + ` · S/ ${guide[5].trim()} valor`;
   return value.replace(/\bunits\b/, 'unidades');
-}
-
-function financial(value, language) {
-  if (typeof value !== 'string' || language !== 'es') return value;
-  return value.replace(/^Amount S\//, 'Importe S/').replace(/ · Paid S\//, ' · Pagado S/')
-    .replace(/ · Outstanding S\//, ' · Pendiente S/');
 }
 
 export function localizeState(state, language) {
@@ -175,10 +271,10 @@ export function localizeState(state, language) {
     if (key !== 'record.title' && typeof value === 'string' &&
         /\.(?:title|summary|status|role|kind|dateLabel|notesLabel)$/.test(key)) {
       translated[key] = label(value, language);
-    } else if (key === 'record.financial') {
-      translated[key] = financial(value, language);
+
     } else if (Array.isArray(value) && /\.(?:statuses|sorts|roles|types|adminLinks|adminActions|related)$/.test(key)) {
-      translated[key] = value.map((item) => ({ ...item, label: label(item.label, language) }));
+      translated[key] = value.map((item) => ({ ...item, label: key === 'record.related'
+        ? localizeFlowText(label(item.label, language), language) : label(item.label, language) }));
     } else if (Array.isArray(value) && /\.(?:items|accessRows)$/.test(key)) {
       translated[key] = value.map((item) => ({ ...item,
         ...(item.status ? { status: label(item.status, language) } : {}),

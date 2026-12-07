@@ -16,9 +16,9 @@ class CobranzaService:
     def get_all(self):
         return self.repository.get_all()
 
-    def get_by_id(self, cobranza_id: int):
+    def get_by_id(self, cobranza_id: int, *, lock: bool = False):
 
-        cobranza = self.repository.get_by_id(cobranza_id)
+        cobranza = self.repository.get_by_id(cobranza_id, lock=lock)
 
         if not cobranza:
             raise ValueError("La cobranza no existe.")
@@ -44,7 +44,7 @@ class CobranzaService:
         cobranza_data: CobranzaUpdate
     ):
 
-        cobranza = self.get_by_id(cobranza_id)
+        cobranza = self.get_by_id(cobranza_id, lock=True)
 
         if cobranza.estado == EstadoCobranza.ANULADA:
             raise ValueError(
@@ -81,7 +81,7 @@ class CobranzaService:
 
     def anular(self, cobranza_id: int):
 
-        cobranza = self.get_by_id(cobranza_id)
+        cobranza = self.get_by_id(cobranza_id, lock=True)
 
         if cobranza.estado == EstadoCobranza.ANULADA:
             raise ValueError(

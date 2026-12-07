@@ -1,6 +1,7 @@
 from datetime import date
 
 from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy import select, func
 from app.enums.estado_liquidacion import EstadoLiquidacion
 
@@ -18,8 +19,9 @@ from app.enums.tipo_movimiento_inventario import TipoMovimientoInventario
 
 class LiquidacionRepository:
     
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, *, autocommit: bool = True):
         self.db = db
+        self.persist = db.commit if autocommit else db.flush
 
     # ==========================
     # Queries
@@ -38,6 +40,9 @@ class LiquidacionRepository:
             .options(selectinload(Liquidacion.detalles))
             .where(Liquidacion.id == liquidacion_id)
         )
+
+    def guide_id(self, liquidacion_id: int):
+        return self.db.scalar(select(Liquidacion.guia_id).where(Liquidacion.id == liquidacion_id))
 
     def get_by_guia_id(self, guia_id: int):
         return self.db.scalars(
@@ -74,8 +79,8 @@ class LiquidacionRepository:
     ):
         result = self.db.scalars(
             select(DetalleLiquidacion)
-            .join(Liquidacion)
-            .join(DetalleGuia)
+            .join(Liquidacion, Liquidacion.id == DetalleLiquidacion.liquidacion_id)
+            .join(DetalleGuia, DetalleGuia.id == DetalleLiquidacion.detalle_guia_id)
             .where(
                 DetalleGuia.guia_id == guia_id,
                 Liquidacion.estado == EstadoLiquidacion.LIQUIDADO
@@ -130,7 +135,7 @@ class LiquidacionRepository:
                     )
                 )
 
-        self.db.commit()
+        self.persist()
         self.db.refresh(liquidacion)
 
         return self.get_by_id(liquidacion.id)
@@ -156,10 +161,10 @@ class LiquidacionRepository:
                 )
             )
 
-        self.db.commit()
+        self.persist()
 
     def save(self, liquidacion: Liquidacion):
-        self.db.commit()
+        self.persist()
         self.db.refresh(liquidacion)
 
         return liquidacion
@@ -237,7 +242,8 @@ class LiquidacionRepository:
                 detalle_data["total"]
             )
 
-        self.db.commit()
+        flag_modified(liquidacion, "estado")
+        self.persist()
         self.db.refresh(liquidacion)
 
         return self.get_by_id(liquidacion.id)

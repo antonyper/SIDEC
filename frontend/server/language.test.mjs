@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { languageOf, localizedView } from './language.mjs';
-import { localizeState } from './translations.mjs';
+import { localizeConfirmation, localizeError, localizeFlowText, localizeState } from './translations.mjs';
 
 process.env.LUXEL_SESSION_DELEGATE_SECRET = 'test-secret-with-at-least-thirty-two-characters';
 const { createSession, views } = await import('./bindings.mjs');
@@ -21,9 +21,13 @@ test('language preference selects the matching Luxel view and preserves a guide 
   const spanish = await guide.handleEvent(session, { event: 'nav.language-es', stateVersion: 3 });
   assert.equal(spanish.navigate, 'guide-form-es');
   assert.equal(session.lang, 'es');
-  assert.equal(views.filter((view) => view.viewId.endsWith('-es')).length, 22);
-  const anonymous = await views.find((view) => view.viewId === 'login-es')
-    .handleEvent(null, { event: 'nav.language-en', stateVersion: 0 });
+  for (const view of ['guide-edit', 'liquidation-form', 'record-confirm', 'collection-dashboard'])
+    assert.ok(views.some((adapter) => adapter.viewId === `${view}-es`));
+  const login = views.find((view) => view.viewId === 'login-es');
+  const { stateVersion } = await login.load(null);
+  const anonymous = await login.handleEvent(null, {
+    event: 'nav.language-en', eventId: 'login-language-1', stateVersion, payload: {},
+  });
   assert.equal(anonymous.navigate, 'login');
 });
 
@@ -38,11 +42,19 @@ test('server labels translate while agency and product names remain data', () =>
   assert.equal(result['catalog.statuses'][0].label, 'Todos los estados');
   const record = localizeState({
     'record.title': 'Guide',
-    'record.financial': 'Amount S/ 15.00 · Paid S/ 5.00 · Outstanding S/ 10.00',
     'record.items': [{ id: '1', label: 'Gestión', detail: '3 delivered · S/ 4.00 · 20% collection · S/ 12.00 value' }],
   }, 'es');
-  assert.match(record['record.financial'], /Importe S\/ 15\.00/);
   assert.match(record['record.items'][0].detail, /entregados/);
   assert.equal(record['record.items'][0].label, 'Gestión');
   assert.equal(record['record.title'], 'Guide');
+});
+
+test('flow labels, confirmations, and REST errors use the selected language', () => {
+  assert.equal(localizeConfirmation('Annul guide', 'Guide G000001', 'es'), '¿Anular la guía G000001?');
+  assert.equal(localizeConfirmation('Annul liquidation', 'Liquidation #7', 'es'), '¿Anular la liquidación #7?');
+  assert.equal(localizeFlowText('2026-01', 'es'), 'Ene 2026');
+  assert.equal(localizeError('Download PDF', 'es'), 'Descargar PDF');
+  const error = 'El pago a cuenta no puede ser mayor al monto de la liquidación.';
+  assert.equal(localizeError(error, 'es'), error);
+  assert.equal(localizeError(error, 'en'), 'Payment on account cannot exceed the liquidation total.');
 });

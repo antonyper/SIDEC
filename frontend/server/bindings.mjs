@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createDelegatedSessionStore, storeSessions, hashSessionId, clearedSessionCookie } from '@luxel-framework/gateway';
 import { languageCookie, languageOf, localizedView } from './language.mjs';
 import { localizeError, localizeState } from './translations.mjs';
+import { recordFlowZones, selectedFlowBindings } from './selected-flows.mjs';
 
 const sessions = new Map();
 const sessionLifetimeMs = 8 * 60 * 60 * 1000;
@@ -110,6 +111,22 @@ export async function resolveSession(cookieHeader) {
   return { ...resolved, name: local.name };
 }
 
+export async function fetchRecordPdf(cookie, target, signal) {
+  const resolved = await resolveSession(cookie);
+  const session = resolved?.userId ? storedSession(resolved.id) : null;
+  if (!session?.accessToken) return null;
+  if (!target) {
+    const pending = session.pdfRequest;
+    delete session.pdfRequest;
+    if (pending && pending.expires > Date.now()) target = pending.target;
+  }
+  if (!target) return new Response(null, { status: 404 });
+  return fetch(`${backendUrl}/aegis/v1/pdf/${target.kind}/${target.id}`, {
+    headers: { Authorization: `Bearer ${session.accessToken}` },
+    redirect: 'error', signal,
+  });
+}
+
 export const startSession = frameworkSessions.startSession;
 
 async function api(path, body, accessToken) {
@@ -176,6 +193,16 @@ function localizeCatalogNote(note, language) {
     : `${amount} producto${amount === 1 ? '' : 's'} activo${amount === 1 ? '' : 's'} disponible${amount === 1 ? '' : 's'}.`;
 }
 
+function accountZones(session) {
+  const admin = session.roles.includes('admin');
+  const es = session.lang === 'es';
+  return {
+    'account-name': { text: session.name || (es ? 'Personal de SIDEC' : 'SIDEC staff') },
+    'account-role': { text: admin ? es ? 'Administrador' : 'Administrator' : es ? 'Operador' : 'Operator' },
+    'report-links': { items: admin ? [{ key: 'dashboard', text: localizeError('Reports', session.lang) }] : [] },
+  };
+}
+
 function zones(viewId, state, session = null) {
   const number = numbers[session?.lang === 'en' ? 'en' : 'es'];
   const formatMoney = (cents) => money(cents, session?.lang);
@@ -224,8 +251,9 @@ function zones(viewId, state, session = null) {
   if (viewId === 'movement-form') return {
     title: { text: state['movement.title'] },
     product: { text: state['movement.product'] },
-    type: { items: state['movement.types'].map((item) => ({ key: item.key, text: item.label })),
-      value: state['movement.type'] },
+    // Luxel item keys must be lowercase ([a-z0-9][a-z0-9_-]{0,31}); the backend codes are uppercase.
+    type: { items: state['movement.types'].map((item) => ({ key: item.key.toLowerCase(), text: item.label })),
+      value: state['movement.type'].toLowerCase() },
     quantity: { value: state['movement.quantity'] },
     date: { value: state['movement.date'] },
     notes: { value: state['movement.notes'] },
@@ -278,10 +306,9 @@ function zones(viewId, state, session = null) {
     status: { text: state['record.status'] },
     notes: { text: state['record.notes'] },
     'notes-label': { text: state['record.notesLabel'] },
-    financial: { text: state['record.financial'] },
+    agency: { text: state['record.agency'] ?? '' },
     related: { items: state['record.related'].map((item) => ({ key: item.id, text: item.label })) },
-    items: { items: state['record.items'].map((item) => ({ key: item.id,
-      text: [item.label, item.detail] })) },
+    ...recordFlowZones(state, session, formatMoney),
     'movement-actions': { items: state['record.adminActions'].map((item) => ({
       key: item.id, text: item.label })) },
     'editable-movements': { items: state['record.editableMovements'].map((item) => ({
@@ -437,10 +464,7 @@ async function readView(viewId, session) {
     ] } } } : {}),
     zones: {
     ...zones(viewId, displayState, session),
-    'account-name': { text: session.name || (session.lang === 'es' ? 'Personal de SIDEC' : 'SIDEC staff') },
-    'account-role': { text: session.roles.includes('admin')
-      ? session.lang === 'es' ? 'Administrador' : 'Administrator'
-      : session.lang === 'es' ? 'Operador' : 'Operator' },
+    ...accountZones(session),
   } };
 }
 
@@ -463,10 +487,15 @@ async function navigation(session, event) {
   const target = { 'nav.dashboard': 'dashboard', 'nav.agencies': 'agencies',
     'nav.collections': 'collections', 'nav.products': 'products', 'nav.guides': 'guides',
     'nav.liquidations': 'liquidations', 'nav.inventory': 'inventory',
-    'nav.users': 'users',
+    'nav.users': 'users', 'nav.reports': 'collection-dashboard',
     'session.logout': 'login' }[event.event];
   if (!target) return null;
   if (target === 'users' && !session.roles.includes('admin')) return null;
+  if (target === 'collection-dashboard') {
+    if (!session.roles.includes('admin') || event.param !== 'dashboard')
+      return error('FORBIDDEN', 'Administrator access required.');
+    session.reportPage = 1;
+  }
   session.entryUntil = 0;
   const logout = event.event === 'session.logout';
   if (logout) {
@@ -534,7 +563,7 @@ const agencies = {
       const selectedId = Number(event.param);
       if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid agency.');
       const result = await api('events/agency.select', {
-        eventId: event.eventId ?? randomUUID(), view: 'agencies', stateVersion: String(event.stateVersion),
+        eventId: 'eventId' in event ? event.eventId : randomUUID(), view: 'agencies', stateVersion: String(event.stateVersion),
         inputs: {}, param: selectedId,
       }, current.accessToken);
       if (result.code) return error('FORBIDDEN', result.message);
@@ -580,7 +609,7 @@ const products = {
       const selectedId = Number(event.param);
       if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid product.');
       const result = await api('events/product.select', {
-        eventId: event.eventId ?? randomUUID(), view: 'products', stateVersion: String(event.stateVersion),
+        eventId: 'eventId' in event ? event.eventId : randomUUID(), view: 'products', stateVersion: String(event.stateVersion),
         inputs: {}, param: selectedId,
       }, current.accessToken);
       if (result.code) return error('FORBIDDEN', result.message);
@@ -626,7 +655,7 @@ const collections = {
       const selectedId = Number(event.param);
       if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid collection.');
       const result = await api('events/collection.open', {
-        eventId: event.eventId ?? randomUUID(), view: 'collections', stateVersion: String(event.stateVersion),
+        eventId: 'eventId' in event ? event.eventId : randomUUID(), view: 'collections', stateVersion: String(event.stateVersion),
         inputs: {}, param: selectedId,
       }, current.accessToken);
       if (result.code) return error('FORBIDDEN', result.message);
@@ -685,7 +714,7 @@ const agencyDetail = {
     const selectedId = Number(event.param);
     if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid collection.');
     const result = await api('events/collection.select', {
-      eventId: event.eventId ?? randomUUID(), view: 'agency-detail', stateVersion: String(event.stateVersion),
+      eventId: 'eventId' in event ? event.eventId : randomUUID(), view: 'agency-detail', stateVersion: String(event.stateVersion),
       inputs: {}, param: selectedId,
     }, current.accessToken);
     if (result.code) return error('FORBIDDEN', result.message);
@@ -906,6 +935,12 @@ function catalogView(viewId) {
         return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
           replayed: false, ops: [], navigate: 'guide-form' };
       }
+      if (viewId === 'liquidations' && event.event === 'liquidation.new') {
+        current.liquidationLoadId = null;
+        current.liquidationPicker = { query: '', page: 1 };
+        return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+          replayed: false, ops: [], navigate: 'liquidation-form' };
+      }
       if (event.event === `${viewId}.open`) {
         const selectedId = Number(event.param);
         if (!Number.isSafeInteger(selectedId) || selectedId <= 0)
@@ -959,6 +994,8 @@ const catalogDetail = {
     if (!current) return error('UNAUTHENTICATED', 'Session expired.');
     const route = await navigation(current, event);
     if (route) return route;
+    const flow = await newFlows.fromDetail(current, event);
+    if (flow) return flow;
     if (event.event === 'record.back') return { ok: true,
       fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
       replayed: false, ops: [], navigate: current.selectedRecordKind };
@@ -1025,7 +1062,8 @@ const movementForm = {
     if (event.event !== 'inventory.movement-save') return error('VALIDATION', 'Action unavailable.');
     const result = await api('events/inventory.movement-save', {
       eventId: event.eventId, view: 'movement-form', stateVersion: String(event.stateVersion),
-      inputs: { ...event.payload, product: String(current.selectedRecord) },
+      inputs: { ...event.payload, type: String(event.payload?.type ?? '').toUpperCase(),
+        product: String(current.selectedRecord) },
       param: current.selectedMovement,
     }, current.accessToken);
     if (result.code === 'STATE_CONFLICT') return error('STATE_CONFLICT', result.message, 'refresh');
@@ -1054,7 +1092,7 @@ const users = {
       const id = Number(event.param);
       if (!Number.isSafeInteger(id) || id <= 0) return error('VALIDATION', 'Invalid user.');
       const result = await api('events/user.select', {
-        eventId: event.eventId ?? randomUUID(), view: 'users', stateVersion: String(event.stateVersion),
+        eventId: 'eventId' in event ? event.eventId : randomUUID(), view: 'users', stateVersion: String(event.stateVersion),
         inputs: {}, param: id,
       }, current.accessToken);
       if (result.code) return error('FORBIDDEN', result.message);
@@ -1272,10 +1310,12 @@ const guideForm = {
   },
 };
 
+const newFlows = selectedFlowBindings({ api, storedSession, navigation, formatMoney: money, accountZones });
+
 const baseViews = [login, dashboard, agencies, products, collections, agencyDetail, agencyForm,
   agencyConfirm, productDetail, productForm, productConfirm, collectionDetail, collectionPayment,
   catalogDetail, movementForm, users, userForm, userDetail, guideForm,
-  ...['guides', 'liquidations', 'inventory'].map(catalogView)];
+  ...['guides', 'liquidations', 'inventory'].map(catalogView), ...newFlows.views];
 
 export const views = baseViews.flatMap((view) => {
   const adapter = {
@@ -1293,8 +1333,8 @@ export const views = baseViews.flatMap((view) => {
     }
     const result = await view.handleEvent(session, event);
     const current = session?.id ? storedSession(session.id) : null;
-    if (!result.ok && current?.lang === 'es')
-      return { ...result, message: localizeError(result.message, 'es') };
+    if (!result.ok && current)
+      return { ...result, message: localizeError(result.message, current.lang) };
     if (result.ok && current?.lang === 'es' && result.ops?.length)
       result.ops = result.ops.map((op) => op.state?.status === 'success' && op.state.text
         ? { ...op, state: { ...op.state, text: localizeError(op.state.text, 'es') } } : op);

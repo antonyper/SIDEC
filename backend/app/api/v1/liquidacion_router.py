@@ -32,9 +32,9 @@ router = APIRouter(
 def get_liquidacion_service(
     db: Session = Depends(get_db)
 ):
-    repository = LiquidacionRepository(db)
-    guia_repository = GuiaRepository(db)
-    cobranza_repository = CobranzaRepository(db)
+    repository = LiquidacionRepository(db, autocommit=False)
+    guia_repository = GuiaRepository(db, autocommit=False)
+    cobranza_repository = CobranzaRepository(db, autocommit=False)
 
     return LiquidacionService(
         repository,
@@ -152,10 +152,13 @@ def get_pdf(
 )
 def create(
     liquidacion_data: LiquidacionCreate,
+    db: Session = Depends(get_db),
     service: LiquidacionService = Depends(get_liquidacion_service)
 ):
     try:
-        return service.create(liquidacion_data)
+        result = service.create(liquidacion_data)
+        db.commit()
+        return result
 
     except ValueError as error:
         raise HTTPException(
@@ -179,10 +182,12 @@ def update(
     service: LiquidacionService = Depends(get_liquidacion_service)
 ):
     try:
-        return service.update(
+        result = service.update(
             liquidacion_id,
             liquidacion_data
         )
+        db.commit()
+        return result
 
     except ValueError as error:
         raise HTTPException(
@@ -207,10 +212,13 @@ def update(
 )
 def anular(
     liquidacion_id: int,
+    db: Session = Depends(get_db),
     service: LiquidacionService = Depends(get_liquidacion_service)
 ):
     try:
-        return service.anular(liquidacion_id)
+        result = service.anular(liquidacion_id)
+        db.commit()
+        return result
 
     except ValueError as error:
         raise HTTPException(
