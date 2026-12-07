@@ -1,0 +1,9 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+import PageHeader from '../components/PageHeader.astro';
+
+Astro.response.status = 403;
+---
+<AppShell title="Acceso restringido">
+  <PageHeader title="Acceso restringido" subtitle="Se requiere acceso de administrador." />
+</AppShell>

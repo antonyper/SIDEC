@@ -1,0 +1,19 @@
+---
+interface Props {
+  page: number;
+  hasNext: boolean;
+}
+
+const { page, hasNext } = Astro.props;
+function pageUrl(number: number): string {
+  const query = new URLSearchParams(Astro.url.searchParams);
+  query.set('page', String(number));
+  return '?' + query.toString();
+}
+---
+{(page > 1 || hasNext) && (
+  <nav class="agency-pager" aria-label="Paginación">
+    {page > 1 && <a class="button button-secondary" href={pageUrl(page - 1)} rel="prev">Página anterior</a>}
+    {hasNext && <a class="button button-secondary" href={pageUrl(page + 1)} rel="next">Página siguiente</a>}
+  </nav>
+)}

@@ -1,0 +1,16 @@
+---
+interface Props {
+  title: string;
+  subtitle?: string;
+  primaryAction?: { href: string; label: string };
+}
+
+const { title, subtitle, primaryAction } = Astro.props;
+---
+<div class="agency-page-heading">
+  <div class="agency-heading-copy">
+    <h1 class="workspace-title">{title}</h1>
+    {subtitle && <p class="workspace-intro">{subtitle}</p>}
+  </div>
+  {primaryAction && <a class="button agency-create" href={primaryAction.href}>{primaryAction.label}</a>}
+</div>

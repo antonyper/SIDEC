@@ -1,0 +1,9 @@
+---
+interface Props {
+  id: string;
+  message?: string;
+}
+
+const { id, message } = Astro.props;
+---
+{message && <span class="luxel-field-error" id={id}>{message}</span>}

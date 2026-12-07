@@ -1,0 +1,46 @@
+---
+import StatusPill from './StatusPill.astro';
+
+interface RecordItem {
+  code: string;
+  title: string;
+  values: (string | number | null)[];
+  status: string;
+  href: string;
+  actionLabel?: string;
+}
+
+interface Props {
+  records: RecordItem[];
+  columns: string[];
+  codeLabel?: string;
+  titleLabel?: string;
+  emptyMessage: string;
+}
+
+const { records, columns, codeLabel = 'Código', titleLabel = 'Agencia', emptyMessage } = Astro.props;
+---
+{records.length ? (
+  <table class="agency-table">
+    <thead>
+      <tr>
+        <th scope="col">{codeLabel}</th>
+        <th scope="col">{titleLabel}</th>
+        {columns.map((label) => <th scope="col">{label}</th>)}
+        <th scope="col">Estado</th>
+        <th scope="col">Detalles</th>
+      </tr>
+    </thead>
+    <tbody>
+      {records.map((record) => (
+        <tr>
+          <td class="agency-code">{record.code}</td>
+          <td class="agency-name">{record.title}</td>
+          {columns.map((_, index) => <td>{record.values[index] ?? '—'}</td>)}
+          <StatusPill as="td" status={record.status} />
+          <td><a class="agency-open" href={record.href}>{record.actionLabel ?? 'Abrir'}</a></td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+) : <p class="status">{emptyMessage}</p>}
