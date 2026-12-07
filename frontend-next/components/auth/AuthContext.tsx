@@ -25,19 +25,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const cerrarSesion = useCallback(() => {
     apiLogout();
     setUsuario(null);
-    router.push(RUTA_LOGIN);
+    router.replace(RUTA_LOGIN);
   }, [router]);
 
   useEffect(() => {
-    if (!getToken()) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- no hay sesión guardada, se resuelve de inmediato
+    const token = getToken();
+    if (!token) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- No stored session to check.
       setCargando(false);
       return;
     }
+    let current = true;
     obtenerUsuarioActual()
-      .then(setUsuario)
-      .catch(() => setUsuario(null))
-      .finally(() => setCargando(false));
+      .then((user) => { if (current && getToken() === token) setUsuario(user); })
+      .catch(() => { if (current && getToken() === token) setUsuario(null); })
+      .finally(() => { if (current) setCargando(false); });
+    return () => { current = false; };
   }, []);
 
   useEffect(() => {

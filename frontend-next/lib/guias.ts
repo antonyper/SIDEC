@@ -54,8 +54,8 @@ export type DetalleGuiaUpdateInput = {
   detalle_guia_id?: number;
   producto_id: number;
   cantidad: number;
-  precio: number;
-  porcentaje_cobro: number;
+  precio: number | null;
+  porcentaje_cobro: number | null;
 };
 
 export type GuiaUpdateInput = {
@@ -139,3 +139,11 @@ export const ESTADO_GUIA_BADGE: Record<EstadoGuia, string> = {
   LIQUIDADA: "badge-ok",
   ANULADA: "badge-off",
 };
+
+export function puedeAnularGuia(estado: EstadoGuia) {
+  return estado === "EN_VENTA" || estado === "PENDIENTE_LIQUIDACION";
+}
+
+export function puedeLiquidarGuia(estado: EstadoGuia) {
+  return puedeAnularGuia(estado) || estado === "PARCIALMENTE_LIQUIDADA";
+}

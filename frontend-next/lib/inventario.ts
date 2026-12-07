@@ -20,7 +20,7 @@ export type MovimientoInventarioInput = {
   tipo: TipoMovimientoInventario;
   cantidad: number;
   fecha: string;
-  observacion?: string;
+  observacion?: string | null;
 };
 
 export type MovimientoInventario = {
@@ -36,7 +36,7 @@ export type MovimientoInventarioUpdateInput = {
   tipo: TipoMovimientoInventario;
   cantidad: number;
   fecha: string;
-  observacion?: string;
+  observacion?: string | null;
 };
 
 export function listarInventario(): Promise<InventarioItem[]> {
@@ -71,3 +71,7 @@ export const TIPO_MOVIMIENTO_SIGNO: Record<TipoMovimientoInventario, 1 | -1> = {
   SALIDA_GUIA: -1,
   DEVOLUCION: 1,
 };
+
+export function esMovimientoManualEditable(movement: MovimientoInventario) {
+  return movement.editable && (movement.tipo === "INGRESO" || movement.tipo === "STOCK_INICIAL");
+}

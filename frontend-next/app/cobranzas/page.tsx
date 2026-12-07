@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { recordId } from "@/lib/flow-format";
 import PageHeader from "@/components/ui/PageHeader";
 import Modal from "@/components/ui/Modal";
 import { ApiError } from "@/lib/http";
@@ -15,6 +17,7 @@ import {
 } from "@/lib/cobranzas";
 
 export default function CobranzasPage() {
+  const cobranzaId = recordId(useSearchParams().get("cobranza"));
   const [cobranzas, setCobranzas] = useState<Cobranza[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
@@ -59,7 +62,8 @@ export default function CobranzasPage() {
     }
   }
 
-  const filtradas = cobranzas.filter((c) => !filtroEstado || c.estado === filtroEstado);
+  const filtradas = cobranzas.filter((c) => (!cobranzaId || c.id === cobranzaId) &&
+    (!filtroEstado || c.estado === filtroEstado));
   const totalPendiente = cobranzas.reduce((acc, c) => acc + (c.estado !== "ANULADA" ? c.monto_pendiente : 0), 0);
 
   return (
@@ -69,6 +73,9 @@ export default function CobranzasPage() {
         subtitle={`${cobranzas.length} registradas`}
         actions={
           <>
+            <Link href="/liquidaciones/por-agencia" className="btn btn-secondary">
+              Liquidar por agencia
+            </Link>
             <Link href="/reportes/dashboard-cobranza" className="btn btn-ghost">
               Dashboard de cobranza
             </Link>
@@ -87,6 +94,7 @@ export default function CobranzasPage() {
         </div>
 
         <div className="toolbar">
+          {cobranzaId > 0 && <Link href="/cobranzas" className="btn btn-secondary">Ver todas las cobranzas</Link>}
           <select className="input" value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value as EstadoCobranza | "")}>
             <option value="">Todos los estados</option>
             {Object.entries(ESTADO_COBRANZA_LABEL).map(([value, label]) => (

@@ -1,51 +1,41 @@
-"use client";
-
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Fragment } from "react";
 import { useAuth } from "@/components/auth/AuthContext";
-import { NAV_ITEMS } from "./nav-items";
+import { matchesPath, NAV_ITEMS } from "./nav-items";
 
-export default function Sidebar() {
-  const pathname = usePathname();
+export default function Sidebar({ pathname, highlightNav }: { pathname: string; highlightNav: boolean }) {
   const { usuario, logout } = useAuth();
 
-  const items = NAV_ITEMS.filter((item) => !item.roles || (usuario && item.roles.includes(usuario.rol)));
-
   return (
-    <aside className="sidebar">
-      <Link href="/" className="sidebar-brand">
-        <i>SD</i>
-        <span>
+    <header className="workspace-header">
+      <div className="workspace-brand">
+        <span className="workspace-mark">SD</span>
+        <div className="workspace-brand-copy">
           <strong>SIDEC</strong>
           <span>Distribución y consignación</span>
-        </span>
-      </Link>
-      <nav className="sidebar-nav">
-        {items.map((item) => {
-          const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`sidebar-link${active ? " active" : ""}`}
-              aria-current={active ? "page" : undefined}
-            >
-              <b>{item.icon}</b>
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
-      <div className="sidebar-user">
-        <div className="sidebar-user-info">
-          <strong>{usuario?.nombre}</strong>
-          <span>{usuario?.rol === "ADMIN" ? "Administrador" : "Operador"}</span>
         </div>
-        <button type="button" className="sidebar-logout" onClick={logout}>
-          Cerrar sesión
-        </button>
       </div>
-      <p className="sidebar-foot">v1.0 · uso interno</p>
-    </aside>
+      <div className="workspace-menu">
+        <nav className="workspace-links" aria-label="Navegación principal">
+          {NAV_ITEMS.filter((item) => !item.admin || usuario?.rol === "ADMIN").map((item) => {
+            const active = highlightNav && matchesPath(pathname, item.href);
+            const link = (
+              <Link href={item.href} className={active ? "nav-action nav-active" : "nav-action"}
+                aria-current={active ? "page" : undefined}>{item.label}</Link>
+            );
+            return item.admin
+              ? <div key={item.href} className="nav-report-links">{link}</div>
+              : <Fragment key={item.href}>{link}</Fragment>;
+          })}
+          <div className="workspace-account">
+            <strong>{usuario?.nombre}</strong>
+            <span>{usuario?.rol === "ADMIN" ? "Administrador" : "Operador"}</span>
+          </div>
+          <form onSubmit={(event) => { event.preventDefault(); logout(); }}>
+            <button className="nav-action nav-logout" type="submit">Cerrar sesión</button>
+          </form>
+        </nav>
+      </div>
+    </header>
   );
 }

@@ -1,4 +1,4 @@
-import { apiGet, apiSend, buildQuery } from "./http";
+import { apiGet, apiSend, ApiError, buildQuery } from "./http";
 
 export { ApiError } from "./http";
 
@@ -57,4 +57,19 @@ export function reactivarProducto(id: number): Promise<Producto> {
 
 export function eliminarProducto(id: number): Promise<{ message: string }> {
   return apiSend("DELETE", `/productos/${id}`);
+}
+
+export async function cargarNombresProductos(ids: number[]): Promise<Map<number, string>> {
+  if (!ids.length) return new Map();
+  const products = await listarProductos();
+  const names = new Map(products.map(({ id, nombre }) => [id, nombre]));
+  await Promise.all([...new Set(ids)].filter((id) => !names.has(id)).map(async (id) => {
+    try {
+      const product = await obtenerProducto(id);
+      names.set(id, product.nombre);
+    } catch (error) {
+      if (!(error instanceof ApiError && [400, 404].includes(error.status ?? 0))) throw error;
+    }
+  }));
+  return names;
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AuthProvider } from "@/components/auth/AuthContext";
 import AppShell from "@/components/layout/AppShell";
 import "./globals.css";
+import "./legacy.css";
 
 export const metadata: Metadata = {
   title: "SIDEC — validación",
@@ -16,7 +17,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es">
+    <html lang="es-PE">
       <body>
         <AuthProvider>
           <AppShell>{children}</AppShell>

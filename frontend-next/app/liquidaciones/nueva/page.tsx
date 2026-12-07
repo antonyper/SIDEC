@@ -1,322 +1,227 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import PageHeader from "@/components/ui/PageHeader";
-import { ApiError } from "@/lib/http";
-import {
-  crearLiquidacion,
-  obtenerGuiaParaLiquidar,
-  type DetalleLiquidacionInput,
-  type GuiaParaLiquidar,
-} from "@/lib/liquidaciones";
-import { listarGuias, type Guia } from "@/lib/guias";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Loading, Status } from "@/components/flows/Feedback";
+import { Pager, paginate, useRegisterQuery } from "@/components/flows/Register";
+import { useResource } from "@/components/flows/use-resource";
+import { listarAgencias } from "@/lib/agencias";
+import { decimal, decimalAmount, errorMessage, isoDate, matchesQuery, money, newestFirst, recordId, todayInLima, validDate } from "@/lib/flow-format";
+import { listarGuias, obtenerGuia, puedeLiquidarGuia } from "@/lib/guias";
+import { crearLiquidacion, obtenerGuiaParaLiquidar, type GuiaParaLiquidar, type DetalleGuiaParaLiquidar } from "@/lib/liquidaciones";
 
-function hoy(): string {
-  return new Date().toISOString().slice(0, 10);
-}
+const loadChoices = () => Promise.all([listarGuias(), listarAgencias()]);
 
 export default function NuevaLiquidacionPage() {
-  return (
-    <Suspense fallback={<p className="empty-state">Cargando…</p>}>
-      <NuevaLiquidacionForm />
-    </Suspense>
-  );
-}
-
-function NuevaLiquidacionForm() {
+  const params = useSearchParams();
+  const guideParam = params.get("guia") ?? params.get("guia_id");
+  const guideId = recordId(guideParam);
+  const { q, requestedPage } = useRegisterQuery();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const guiaIdInicial = searchParams.get("guia_id") ?? "";
+  const [fields, setFields] = useState(() => ({ date: todayInLima(), notes: "", paid: "" }));
+  const { data, loading, error } = useResource("liquidation-choices", loadChoices);
+  const [guides, agencies] = data ?? [[], []];
+  const names = new Map(agencies.map(({ id, nombre }) => [id, nombre]));
+  const choices = guides.filter((guide) => puedeLiquidarGuia(guide.estado) &&
+    matchesQuery(q, guide.numero_guia, names.get(guide.agencia_id))).sort(newestFirst);
+  const { rows, page, hasNext } = paginate(choices, requestedPage);
 
-  const [guiasDisponibles, setGuiasDisponibles] = useState<Guia[]>([]);
-  const [guiaId, setGuiaId] = useState(guiaIdInicial);
-  const [guiaInfo, setGuiaInfo] = useState<GuiaParaLiquidar | null>(null);
-  const [devoluciones, setDevoluciones] = useState<Record<number, string>>({});
-  const [precios, setPrecios] = useState<Record<number, string>>({});
-  const [porcentajesCobro, setPorcentajesCobro] = useState<Record<number, string>>({});
-  const [excluidos, setExcluidos] = useState<Set<number>>(new Set());
-  const [fecha, setFecha] = useState(hoy());
-  const [observacion, setObservacion] = useState("");
-  const [pagoACuenta, setPagoACuenta] = useState("");
-  const [cargandoGuia, setCargandoGuia] = useState(false);
-  const [error, setError] = useState("");
-  const [guardando, setGuardando] = useState(false);
-
-  useEffect(() => {
-    listarGuias()
-      .then((guias) =>
-        setGuiasDisponibles(
-          guias.filter(
-            (g) =>
-              g.estado === "EN_VENTA" ||
-              g.estado === "PENDIENTE_LIQUIDACION" ||
-              g.estado === "PARCIALMENTE_LIQUIDADA"
-          )
-        )
-      )
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    /* eslint-disable react-hooks/set-state-in-effect -- sincroniza el detalle con la guía seleccionada */
-    if (!guiaId) {
-      setGuiaInfo(null);
-      return;
-    }
-    setCargandoGuia(true);
-    setError("");
-    obtenerGuiaParaLiquidar(Number(guiaId))
-      .then((info) => {
-        setGuiaInfo(info);
-        setDevoluciones(Object.fromEntries(info.detalles.map((d) => [d.detalle_guia_id, "0"])));
-        setPrecios(Object.fromEntries(info.detalles.map((d) => [d.detalle_guia_id, String(d.precio_a_liquidar)])));
-        setPorcentajesCobro(
-          Object.fromEntries(info.detalles.map((d) => [d.detalle_guia_id, String(d.porcentaje_cobro)]))
-        );
-        setExcluidos(new Set());
-      })
-      .catch((err) => {
-        setGuiaInfo(null);
-        setError(err instanceof ApiError ? err.message : "No se pudo cargar la guía seleccionada.");
-      })
-      .finally(() => setCargandoGuia(false));
-    /* eslint-enable react-hooks/set-state-in-effect */
-  }, [guiaId]);
-
-  const detallesIncluidos = useMemo(
-    () => (guiaInfo ? guiaInfo.detalles.filter((d) => !excluidos.has(d.detalle_guia_id)) : []),
-    [guiaInfo, excluidos]
-  );
-
-  const resumen = useMemo(() => {
-    const filas = detallesIncluidos.map((d) => {
-      const devuelta = Number(devoluciones[d.detalle_guia_id] || 0);
-      const vendida = Math.max(d.cantidad - devuelta, 0);
-      const precioUnitario = Number(precios[d.detalle_guia_id] ?? d.precio_a_liquidar);
-      const subtotal = vendida * precioUnitario;
-      return { detalle_guia_id: d.detalle_guia_id, producto: d.producto, vendida, total: subtotal };
-    });
-    const total = filas.reduce((acc, fila) => acc + fila.total, 0);
-    return { total, filas };
-  }, [detallesIncluidos, devoluciones, precios]);
-
-  function quitarLinea(detalleGuiaId: number) {
-    setExcluidos((prev) => new Set(prev).add(detalleGuiaId));
-  }
-
-  function handlePorcentajeCobroChange(d: { detalle_guia_id: number; precio: number }, valor: string) {
-    setPorcentajesCobro((prev) => ({ ...prev, [d.detalle_guia_id]: valor }));
-    const pct = Number(valor);
-    if (Number.isFinite(pct)) {
-      const nuevoPrecio = (d.precio * pct) / 100;
-      setPrecios((prev) => ({ ...prev, [d.detalle_guia_id]: nuevoPrecio.toFixed(2) }));
-    }
-  }
-
-  async function handleSubmit(event: React.FormEvent) {
+  function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
-    if (!guiaInfo) {
-      setError("Selecciona una guía para liquidar.");
-      return;
-    }
+    const query = String(new FormData(event.currentTarget).get("query") ?? "").trim();
+    const next = new URLSearchParams();
+    if (query) next.set("q", query);
+    if (guideId) next.set("guia", String(guideId));
+    router.push(next.size ? `?${next}` : "/liquidaciones/nueva", { scroll: false });
+  }
 
-    if (detallesIncluidos.length === 0) {
-      setError("Selecciona al menos un producto para liquidar.");
-      return;
-    }
-
-    const detalles: DetalleLiquidacionInput[] = detallesIncluidos.map((d) => ({
-      detalle_guia_id: d.detalle_guia_id,
-      cantidad_devuelta: Number(devoluciones[d.detalle_guia_id] || 0),
-      precio_a_liquidar: Number(precios[d.detalle_guia_id] ?? d.precio_a_liquidar),
-    }));
-
-    setGuardando(true);
-    try {
-      const liquidacion = await crearLiquidacion({
-        fecha,
-        guia_id: guiaInfo.guia_id,
-        observacion: observacion || undefined,
-        detalles,
-        pago_a_cuenta: pagoACuenta ? Number(pagoACuenta) : undefined,
-      });
-      router.push(`/liquidaciones/${liquidacion.id}`);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo crear la liquidación.");
-      setGuardando(false);
-    }
+  function pick(id: number) {
+    const next = new URLSearchParams(params);
+    next.delete("guia_id");
+    next.set("guia", String(id));
+    return `?${next}`;
   }
 
   return (
     <>
-      <PageHeader title="Nueva liquidación" subtitle="Liquidaciones" />
-      <div className="page" style={{ width: "min(1480px, 100%)" }}>
-        <div className="card">
-          {error && <p className="error-banner">{error}</p>}
-          <form onSubmit={handleSubmit}>
-            <div className="form-grid cols-2" style={{ marginBottom: 24 }}>
-              <label className="field">
-                Guía a liquidar *
-                <select className="input" value={guiaId} onChange={(e) => setGuiaId(e.target.value)} required>
-                  <option value="">Selecciona una guía</option>
-                  {guiasDisponibles.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.numero_guia} — {g.fecha}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                Fecha *
-                <input className="input" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} required />
-              </label>
-              <label className="field" style={{ gridColumn: "1 / -1" }}>
-                Observación
-                <textarea className="input" value={observacion} onChange={(e) => setObservacion(e.target.value)} />
-              </label>
-            </div>
+      <h1 className="workspace-title">Nueva liquidación</h1>
+      <section className="workspace-panel guide-form liquidation-picker">
+        <h2 className="agency-form-heading">Guía a liquidar</h2>
+        <form className="guide-product-filter" key={q} onSubmit={search}>
+          <div className="agency-field">
+            <label htmlFor="liquidation-form-query">Buscar guías</label>
+            <input id="liquidation-form-query" name="query" type="text" autoComplete="off" maxLength={80} defaultValue={q} />
+          </div>
+          <button className="button button-secondary" type="submit">Buscar</button>
+        </form>
+        {loading ? <Loading /> : <>
+          <ul className="record-entries" aria-label="Guías a liquidar">
+            {rows.map((guide) => <li key={guide.id} className="record-entry">
+              <strong>{guide.numero_guia} — {isoDate(guide.fecha)}</strong>
+              <span>{names.get(guide.agencia_id) ?? "—"}</span>
+              <Link className="agency-open" href={pick(guide.id)} scroll={false}>Selecciona una guía</Link>
+            </li>)}
+          </ul>
+          <Pager page={page} hasNext={hasNext} showPage endMessage="No hay más registros." />
+        </>}
+        {error && <Status error={error} />}
+      </section>
+      {guideId
+        ? <SelectedGuide key={guideId} id={guideId} fields={fields} changeFields={setFields} />
+        : <LiquidationDraft fields={fields} changeFields={setFields}
+            loadError={guideParam ? "No se pudo cargar la guía seleccionada." :
+              !loading && !choices.length && !error ? "No hay guías pendientes de liquidar." : undefined} />}
+    </>
+  );
+}
 
-            {cargandoGuia && <p className="empty-state">Cargando productos de la guía…</p>}
+type HeaderFields = { date: string; notes: string; paid: string };
+type HeaderProps = { fields: HeaderFields; changeFields: (fields: HeaderFields) => void };
 
-            {guiaInfo && (
-              <>
-                <p style={{ marginBottom: 8, color: "var(--muted)" }}>
-                  Agencia: <strong style={{ color: "var(--ink)" }}>{guiaInfo.agencia}</strong>
-                </p>
-                {detallesIncluidos.length === 0 ? (
-                  <p className="empty-state">Quitaste todos los productos. Agrega al menos uno para continuar.</p>
-                ) : (
-                  <div className="table-wrap" style={{ marginBottom: 16 }}>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Producto</th>
-                          <th className="num">Entregado</th>
-                          <th style={{ textAlign: "center" }}>Devoluciones</th>
-                          <th className="num">Vendido</th>
-                          <th className="num" style={{ whiteSpace: "nowrap" }}>
-                            % Venta
-                          </th>
-                          <th className="num" style={{ whiteSpace: "nowrap" }}>
-                            Precio
-                          </th>
-                          <th className="num" style={{ whiteSpace: "nowrap" }}>
-                            % Cobro agencia
-                          </th>
-                          <th className="num" style={{ whiteSpace: "nowrap", minWidth: 140 }}>
-                            Precio a liquidar
-                          </th>
-                          <th className="num">Subtotal</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {detallesIncluidos.map((d) => {
-                          const fila = resumen.filas.find((f) => f.detalle_guia_id === d.detalle_guia_id);
-                          return (
-                            <tr key={d.detalle_guia_id}>
-                              <td>{d.producto}</td>
-                              <td className="num">{d.cantidad}</td>
-                              <td style={{ textAlign: "center" }}>
-                                <input
-                                  className="input"
-                                  type="number"
-                                  min="0"
-                                  max={d.cantidad}
-                                  style={{ textAlign: "center", width: "100%", minHeight: 38 }}
-                                  value={devoluciones[d.detalle_guia_id] ?? "0"}
-                                  onChange={(e) =>
-                                    setDevoluciones((prev) => ({ ...prev, [d.detalle_guia_id]: e.target.value }))
-                                  }
-                                />
-                              </td>
-                              <td className="num">{fila?.vendida ?? 0}</td>
-                              <td className="num">
-                                {d.cantidad > 0 ? `${(((fila?.vendida ?? 0) / d.cantidad) * 100).toFixed(0)}%` : "—"}
-                              </td>
-                              <td className="num" style={{ whiteSpace: "nowrap" }}>
-                                S/ {d.precio.toFixed(2)}
-                              </td>
-                              <td>
-                                <input
-                                  className="input"
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
-                                  style={{ textAlign: "right", width: "100%", minHeight: 38 }}
-                                  value={porcentajesCobro[d.detalle_guia_id] ?? String(d.porcentaje_cobro)}
-                                  onChange={(e) => handlePorcentajeCobroChange(d, e.target.value)}
-                                />
-                              </td>
-                              <td style={{ minWidth: 140 }}>
-                                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                                  <span style={{ whiteSpace: "nowrap", color: "var(--muted)" }}>S/</span>
-                                  <input
-                                    className="input"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    style={{ textAlign: "right", width: "100%", minWidth: 90, minHeight: 38 }}
-                                    value={precios[d.detalle_guia_id] ?? String(d.precio_a_liquidar)}
-                                    onChange={(e) =>
-                                      setPrecios((prev) => ({ ...prev, [d.detalle_guia_id]: e.target.value }))
-                                    }
-                                  />
-                                </div>
-                              </td>
-                              <td className="num">S/ {(fila?.total ?? 0).toFixed(2)}</td>
-                              <td>
-                                <button
-                                  type="button"
-                                  className="btn btn-danger btn-sm"
-                                  onClick={() => quitarLinea(d.detalle_guia_id)}
-                                >
-                                  Quitar
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+function SelectedGuide({ id, ...header }: HeaderProps & { id: number }) {
+  const { data, loading, error } = useResource(id, async () => {
+    const guide = await obtenerGuia(id);
+    if (!puedeLiquidarGuia(guide.estado)) throw new Error("No se encontró la guía.");
+    return obtenerGuiaParaLiquidar(id);
+  }, "No se pudo cargar la guía seleccionada.");
+  if (loading) return <Loading />;
+  return <LiquidationDraft guide={data} loadError={error} {...header} />;
+}
 
-                <div className="stat-grid">
-                  <div className="stat-card">
-                    <span>Total a cobrar</span>
-                    <strong>S/ {resumen.total.toFixed(2)}</strong>
-                  </div>
-                  <div className="stat-card">
-                    <span>Pago a cuenta (opcional)</span>
-                    <input
-                      className="input"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      max={resumen.total}
-                      placeholder="Dejar vacío si se cobra todo"
-                      value={pagoACuenta}
-                      onChange={(e) => setPagoACuenta(e.target.value)}
-                    />
-                  </div>
-                </div>
-              </>
-            )}
+type Line = DetalleGuiaParaLiquidar & { returned: string; rate: string; unit: string };
+const validRate = /^\d{1,3}(?:[.,]\d{1,2})?$/;
+const sold = (line: Line) => Math.max(0, line.cantidad - Number(line.returned));
 
-            <div className="form-actions" style={{ marginTop: 24 }}>
-              <button type="button" className="btn btn-secondary" onClick={() => router.push("/liquidaciones")}>
-                Cancelar
-              </button>
-              <button type="submit" className="btn" disabled={guardando || !guiaInfo || detallesIncluidos.length === 0}>
-                {guardando ? "Guardando…" : "Crear liquidación"}
-              </button>
-            </div>
-          </form>
+function Result({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="guide-line-result"><span>{label}</span><span>{children}</span></div>;
+}
+
+function LiquidationDraft({ guide, fields, changeFields, loadError }: HeaderProps & {
+  guide?: GuiaParaLiquidar;
+  loadError?: string;
+}) {
+  const router = useRouter();
+  const [lines, setLines] = useState<Line[]>(() => (guide?.detalles ?? []).map((line) => ({
+    ...line, returned: "0", rate: Number(line.porcentaje_cobro).toFixed(2), unit: Number(line.precio_a_liquidar).toFixed(2),
+  })));
+  const { date, notes, paid } = fields;
+  const [linePage, setLinePage] = useState(1);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const { rows, page, hasNext } = paginate(lines, linePage, 30);
+
+  function changeLine(id: number, changes: Partial<Line>) {
+    setLines((current) => current.map((line) => line.detalle_guia_id === id ? { ...line, ...changes } : line));
+  }
+
+  function checkDraft() {
+    if (!lines.length) return "Selecciona al menos un producto para liquidar.";
+    if (lines.some((line) => (line.returned && !/^\d{1,8}$/.test(line.returned)) ||
+        (line.rate && (!validRate.test(line.rate) || decimal(line.rate) > 100)) ||
+        (line.unit && !decimalAmount.test(line.unit)))) {
+      return "Revisa las devoluciones, el precio y el porcentaje de cada línea.";
+    }
+    if (lines.some((line) => Number(line.returned) > line.cantidad)) return "La cantidad devuelta no puede ser mayor a la cantidad entregada.";
+    if (lines.some((line) => !decimalAmount.test(line.unit))) return "Introduce un precio a liquidar válido.";
+    if (paid && !/^-?\d{1,8}(?:[.,]\d{1,2})?$/.test(paid)) return "Introduce un pago a cuenta válido.";
+    if (!validDate(date)) return "Introduce una fecha válida.";
+    if (notes.includes("\0")) return "Introduce una observación válida.";
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!guide || pending) return;
+    const invalid = checkDraft();
+    if (invalid) { setError(invalid); return; }
+    setError("");
+    setPending(true);
+    try {
+      const saved = await crearLiquidacion({
+        guia_id: guide.guia_id, fecha: date, observacion: notes || undefined,
+        pago_a_cuenta: paid ? decimal(paid) : undefined,
+        detalles: lines.map((line) => ({
+          detalle_guia_id: line.detalle_guia_id, cantidad_devuelta: Number(line.returned),
+          precio_a_liquidar: decimal(line.unit),
+        })),
+      });
+      router.push(`/liquidaciones/${saved.id}`);
+    } catch (error) {
+      setError(errorMessage(error, "No se pudo crear la liquidación."));
+      setPending(false);
+    }
+  }
+
+  const total = lines.reduce((sum, line) => {
+    const cents = sold(line) * Math.round(decimal(line.unit) * 100);
+    return sum + (Number.isFinite(cents) ? cents : 0);
+  }, 0) / 100;
+  return (
+    <form className="workspace-panel luxel-draft guide-form" noValidate onSubmit={submit}>
+      <div className="detail-kicker"><strong>{guide ? `Guía ${guide.numero_guia}` : ""}</strong><p>{guide?.agencia}</p></div>
+      <div className="guide-details-grid">
+        <div className="agency-field">
+          <label htmlFor="liquidation-form-date">Fecha</label>
+          <input id="liquidation-form-date" name="date" type="date" autoComplete="off" value={date} required onChange={(event) => changeFields({ ...fields, date: event.target.value })} />
+        </div>
+        <div className="agency-field">
+          <label htmlFor="liquidation-form-notes">Observación</label>
+          <input id="liquidation-form-notes" name="notes" type="text" autoComplete="off" maxLength={500} value={notes} disabled={!guide}
+            onChange={(event) => changeFields({ ...fields, notes: event.target.value })} />
         </div>
       </div>
-    </>
+      <div className="guide-lines">
+        {rows.map((line) => {
+          const id = line.detalle_guia_id;
+          const quantity = sold(line);
+          const percent = line.cantidad ? Math.round(quantity * 100 / line.cantidad) : 0;
+          const subtotal = quantity * decimal(line.unit);
+          return (
+            <div className="guide-line-card flow-line-card" role="group" aria-label={line.producto} key={id}>
+              <div className="guide-line-product"><span>Producto</span><strong>{line.producto}</strong></div>
+              <Result label="Entregado">{line.cantidad}</Result>
+              <div className="guide-line-field">
+                <input aria-label="Devoluciones" inputMode="numeric" autoComplete="off" maxLength={8}
+                  value={line.returned} onChange={(event) => changeLine(id, { returned: event.target.value })} />
+              </div>
+              <Result label="Vendido">{Number.isFinite(quantity) ? quantity : "—"}</Result>
+              <Result label="% Venta">{Number.isFinite(percent) ? `${percent}%` : "—"}</Result>
+              <Result label="Precio">{money(line.precio)}</Result>
+              <div className="guide-line-field">
+                <input aria-label="% Cobro agencia" inputMode="decimal" autoComplete="off" maxLength={6} value={line.rate}
+                  onChange={(event) => {
+                    const rate = event.target.value;
+                    const price = Number(line.precio) * decimal(rate) / 100;
+                    changeLine(id, { rate, unit: rate && Number.isFinite(price) ? price.toFixed(2) : "" });
+                  }} />
+              </div>
+              <div className="guide-line-field">
+                <input aria-label="Precio a liquidar" inputMode="decimal" autoComplete="off" maxLength={11} value={line.unit}
+                  required onChange={(event) => changeLine(id, { unit: event.target.value })} />
+              </div>
+              <Result label="Subtotal">{line.unit && Number.isFinite(subtotal) ? money(subtotal) : "—"}</Result>
+              <button className="guide-remove" type="button" onClick={() => setLines(lines.filter((item) => item.detalle_guia_id !== id))}>Quitar</button>
+            </div>
+          );
+        })}
+      </div>
+      <p className="guide-hint">{guide && !lines.length && "Quitaste todos los productos. Agrega al menos uno para continuar."}</p>
+      {(hasNext || page > 1) && <div className="agency-pager line-pager">
+        <button className="button button-secondary" type="button" disabled={page === 1} onClick={() => setLinePage(page - 1)}>Página anterior</button>
+        <p>{page} / {Math.ceil(lines.length / 30)}</p>
+        <button className="button button-secondary" type="button" disabled={!hasNext} onClick={() => setLinePage(page + 1)}>Página siguiente</button>
+      </div>}
+      <div className="guide-total"><strong>Total a cobrar</strong><p>{money(total)}</p></div>
+      <div className="agency-field">
+        <label htmlFor="liquidation-form-paid">Pago a cuenta (opcional)</label>
+        <input id="liquidation-form-paid" name="paid" inputMode="decimal" autoComplete="off" maxLength={11} placeholder="Dejar vacío si se cobra todo"
+          value={paid} disabled={!guide} onChange={(event) => changeFields({ ...fields, paid: event.target.value })} />
+      </div>
+      <div className="detail-actions">
+        <Link className="button button-secondary" href="/liquidaciones">Cancelar</Link>
+        <div>{guide && <button className="button" type="submit" disabled={pending || !lines.length}>Crear liquidación</button>}</div>
+      </div>
+      <Status error={error || loadError} />
+    </form>
   );
 }

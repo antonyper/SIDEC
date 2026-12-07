@@ -1,67 +1,73 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth/AuthContext";
-import { ApiError } from "@/lib/http";
 
 export default function LoginPage() {
-  const { login } = useAuth();
-  const router = useRouter();
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  const { login, cargando } = useAuth();
   const [error, setError] = useState("");
-  const [cargando, setCargando] = useState(false);
+  const [pending, setPending] = useState(false);
 
-  async function handleSubmit(event: React.FormEvent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
+    const fields = new FormData(event.currentTarget);
+    const username = String(fields.get("username") ?? "").trim();
+    const password = String(fields.get("password") ?? "");
+    if (!username || !password) {
+      setError("Introduce usuario y contraseña.");
+      return;
+    }
     setError("");
-    setCargando(true);
+    setPending(true);
     try {
       await login(username, password);
-      router.replace("/");
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo iniciar sesión.");
+    } catch {
+      setError("No se pudo iniciar sesión. Revisa tus credenciales.");
     } finally {
-      setCargando(false);
+      setPending(false);
     }
   }
 
   return (
-    <div className="login-page">
-      <form className="card login-card" onSubmit={handleSubmit}>
-        <div className="login-brand">
-          <i>SD</i>
-          <div>
-            <strong>SIDEC</strong>
-            <span>Distribución y consignación</span>
+    <main className="login-page">
+      <section className="login-shell">
+        <div className="login-story">
+          <div className="login-brand">
+            <span className="login-brand-mark">SD</span>
+            <div className="login-brand-copy"><span>SIDEC</span><span>Distribución y consignación</span></div>
           </div>
+          <div className="login-story-body">
+            <h2>Cada entrega, bajo control.</h2>
+            <p>Lleva las publicaciones del almacén a cada agencia y completa el ciclo con devoluciones y cobranzas.</p>
+            <div className="login-flow">
+              <p className="login-flow-step">Despacho · Guías y stock</p>
+              <p className="login-flow-step">Liquidación · Ventas y devoluciones</p>
+              <p className="login-flow-step">Cobranza · Pagos y saldos</p>
+            </div>
+          </div>
+          <p className="login-story-footer">Un registro claro para cada agencia.</p>
         </div>
-        {error && <p className="error-banner">{error}</p>}
-        <label className="field">
-          Usuario
-          <input
-            className="input"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoFocus
-            required
-          />
-        </label>
-        <label className="field">
-          Contraseña
-          <input
-            className="input"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </label>
-        <button type="submit" className="btn" disabled={cargando} style={{ width: "100%", marginTop: 8 }}>
-          {cargando ? "Ingresando…" : "Ingresar"}
-        </button>
-      </form>
-    </div>
+        <section className="login-form-panel">
+          <div className="login-form-inner">
+            <h1 className="login-title">Bienvenido de nuevo</h1>
+            <p className="login-intro">Inicia sesión en tu espacio de SIDEC.</p>
+            <form className="login-form" method="post" noValidate onSubmit={submit}>
+              <label htmlFor="login-username">Usuario</label>
+              <input id="login-username" name="username" autoComplete="username" maxLength={50} required />
+              <label htmlFor="login-password">Contraseña</label>
+              <input id="login-password" name="password" type="password" autoComplete="current-password" maxLength={128} required />
+              <button className="login-submit" type="submit" disabled={pending || cargando} aria-busy={pending}>
+                {pending ? "Iniciando sesión…" : "Iniciar sesión"}
+              </button>
+            </form>
+            <div className="login-status" aria-live="polite">
+              {error && <p className="login-status-error" role="alert">{error}</p>}
+            </div>
+            <p className="login-access-note">Solo para personal autorizado de SIDEC.</p>
+          </div>
+        </section>
+      </section>
+    </main>
   );
 }

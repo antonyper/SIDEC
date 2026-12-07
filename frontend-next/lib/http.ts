@@ -1,6 +1,10 @@
 const TOKEN_KEY = "sidec_token";
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+  }
+}
 
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
@@ -59,7 +63,7 @@ export async function parseResponse<T>(res: Response): Promise<T> {
   } catch {
     // respuesta sin cuerpo JSON, se conserva el mensaje genérico
   }
-  throw new ApiError(mensaje);
+  throw new ApiError(mensaje, res.status);
 }
 
 export function buildQuery(params: Record<string, string | number | undefined>): string {
