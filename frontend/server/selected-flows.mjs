@@ -61,10 +61,11 @@ export function recordFlowZones(state, session, money) {
     }
   }
   const summary = state['record.summary'];
+  // Text slots follow the catalog-detail template order: status, amount, paid label, paid, pending label, pending.
   zones['collection-summary'] = items(summary ? [{ key: 'collection', text: [
-    money(summary.amount), translate(session, summary.pending > 0 ? 'On account' : 'Paid'),
-    money(summary.paid), translate(session, summary.pending > 0 ? 'Outstanding balance' : 'Outstanding'),
-    money(summary.pending), translate(session, summary.status),
+    translate(session, summary.status), money(summary.amount),
+    translate(session, summary.pending > 0 ? 'On account' : 'Paid'), money(summary.paid),
+    translate(session, summary.pending > 0 ? 'Outstanding balance' : 'Outstanding'), money(summary.pending),
   ] }] : []);
   const liquidation = target?.kind === 'liquidations';
   zones.items = items(liquidation ? [] : state['record.items'].map((row) => ({
