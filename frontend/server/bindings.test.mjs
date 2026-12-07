@@ -23,8 +23,9 @@ test('login uses the backend-owned Aegis service header', async () => {
     throw new Error(`Unexpected request: ${url}`);
   };
   try {
+    const { stateVersion } = await login.load(session);
     const result = await login.handleEvent(session, {
-      event: 'session.login', eventId: 'login-1', stateVersion: 0,
+      event: 'session.login', eventId: 'login-1', stateVersion,
       payload: { username: 'tester', password: 'test-password' },
     });
     assert.equal(result.ok, true);

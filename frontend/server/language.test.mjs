@@ -22,8 +22,11 @@ test('language preference selects the matching Luxel view and preserves a guide 
   assert.equal(spanish.navigate, 'guide-form-es');
   assert.equal(session.lang, 'es');
   assert.equal(views.filter((view) => view.viewId.endsWith('-es')).length, 22);
-  const anonymous = await views.find((view) => view.viewId === 'login-es')
-    .handleEvent(null, { event: 'nav.language-en', stateVersion: 0 });
+  const login = views.find((view) => view.viewId === 'login-es');
+  const { stateVersion } = await login.load(null);
+  const anonymous = await login.handleEvent(null, {
+    event: 'nav.language-en', eventId: 'login-language-1', stateVersion, payload: {},
+  });
   assert.equal(anonymous.navigate, 'login');
 });
 
