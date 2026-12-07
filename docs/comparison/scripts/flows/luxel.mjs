@@ -240,8 +240,8 @@ export const flows = {
     }
     const initialStock = await inventory(page, ctx);
     if (ctx.guide && ctx.liquidation) {
-      await visible(entries(page).filter({ hasText: /Salida Guia.*10\.00/ }).first(), 'Guide dispatch is missing');
-      await visible(entries(page).filter({ hasText: /Devolucion.*3\.00/ }).first(), 'Liquidation return is missing');
+      await visible(entries(page).filter({ hasText: /Salida gu[ií]a.*10\.00/i }).first(), 'Guide dispatch is missing');
+      await visible(entries(page).filter({ hasText: /Devoluci[oó]n.*3\.00/i }).first(), 'Liquidation return is missing');
     } else {
       (ctx.unverified ??= []).push('Automatic movements from tagged S1/S2, pending the selected-flows build');
     }
