@@ -80,7 +80,7 @@ export default function LiquidacionDetallePage() {
     </div>}
     related={<>
       <Link className="button button-secondary" href={`/guias/${guide.id}`}>Ver guía {guide.numero_guia}</Link>
-      {collection && <Link className="button button-secondary" href={`/cobranzas?cobranza=${collection.id}`}>Gestionar en Cobranzas</Link>}
+      {collection && <Link className="button button-secondary" href={`/cobranzas/${collection.id}`}>Gestionar en Cobranzas</Link>}
     </>}
     table={<div className="flow-table-wrap liquidation-detail-table">
       <table className="agency-table flow-table">

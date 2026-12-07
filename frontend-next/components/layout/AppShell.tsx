@@ -28,8 +28,10 @@ function workspacePage(path: string) {
     return { title: "Confirmar cambio de producto", main: "detail-main" };
   }
   if (/^\/productos\/[^/]+/.test(path)) return { title: "Producto", main: "detail-main" };
+  if (/^\/cobranzas\/[^/]+\/pago$/.test(path)) return { title: "Registrar pago", main: "detail-main" };
+  if (/^\/cobranzas\/[^/]+$/.test(path)) return { title: "Cobranza", main: "detail-main" };
   const title = NAV_ITEMS.find((item) => matchesPath(path, item.activePath ?? item.href))?.label;
-  if (["/guias", "/inventario", "/liquidaciones", "/productos"].includes(path)) {
+  if (["/cobranzas", "/guias", "/inventario", "/liquidaciones", "/productos"].includes(path)) {
     return { title, main: "agency-main" };
   }
   if (path === "/usuarios") return { title: "Usuarios", context: "Administración", main: "legacy-main" };

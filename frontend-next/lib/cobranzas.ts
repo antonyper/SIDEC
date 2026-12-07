@@ -36,8 +36,18 @@ export const ESTADO_COBRANZA_LABEL: Record<EstadoCobranza, string> = {
   ANULADA: "Anulada",
 };
 
-export const ESTADO_COBRANZA_BADGE: Record<EstadoCobranza, string> = {
-  PENDIENTE: "badge-warn",
-  COBRADO: "badge-ok",
-  ANULADA: "badge-off",
-};
+export const collectionSorts = {
+  recent: "Más recientes primero",
+  oldest: "Más antiguos primero",
+  "pending-high": "Mayor saldo pendiente",
+  "pending-low": "Menor saldo pendiente",
+} as const;
+
+export function sortCollections(a: Cobranza, b: Cobranza, sort: keyof typeof collectionSorts): number {
+  const recent = b.id - a.id;
+  const pending = Number(a.monto_pendiente) - Number(b.monto_pendiente);
+  if (sort === "oldest") return -recent;
+  if (sort === "pending-high") return -pending || recent;
+  if (sort === "pending-low") return pending || recent;
+  return recent;
+}

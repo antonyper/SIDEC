@@ -61,7 +61,7 @@ export function SearchForm({ id, className, q, label = "Buscar por código o nom
   );
 }
 
-export function RegisterMeta({ label, total, page }: { label: string; total: number; page: number }) {
+export function RegisterMeta({ label, total, page }: { label: string; total: number | string; page: number }) {
   return (
     <div className="agency-register-meta">
       <div><p>{label}</p><p>{total}</p></div>
@@ -86,7 +86,7 @@ export function Pager({ page, hasNext, showPage = false, endMessage }: {
   }
   return (
     <>
-      <nav className="agency-pager" aria-label="Paginación">
+      <div className="agency-pager" role="navigation" aria-label="Paginación">
         {page > 1
           ? <Link className="button button-secondary" href={href(page - 1)} rel="prev" scroll={false} onClick={() => setMessageQuery(undefined)}>Página anterior</Link>
           : <button className="button button-secondary" type="button" disabled={showPage || !endMessage}
@@ -96,17 +96,18 @@ export function Pager({ page, hasNext, showPage = false, endMessage }: {
           ? <Link className="button button-secondary" href={href(page + 1)} rel="next" scroll={false} onClick={() => setMessageQuery(undefined)}>Página siguiente</Link>
           : <button className="button button-secondary" type="button" disabled={!endMessage}
               onClick={() => setMessageQuery(currentQuery)}>Página siguiente</button>}
-      </nav>
+      </div>
       {messageQuery === currentQuery && <Status error={endMessage} />}
     </>
   );
 }
 
-export function RegisterTable({ label, className, columns, rows }: {
+export function RegisterTable({ label, className, columns, rows, numericColumns }: {
   label: string;
   className: string;
   columns: string[];
   rows: { href: string; cells: (string | number)[] }[];
+  numericColumns?: number[];
 }) {
   return (
     <table className={`agency-table ${className}`} aria-label={label}>
@@ -117,7 +118,7 @@ export function RegisterTable({ label, className, columns, rows }: {
             {cells.map((value, index) => (
               <td key={columns[index]} data-label={index >= 2 ? columns[index] : undefined}
                 className={["agency-code", "agency-name"][index] ??
-                  (columns[index] === "Precio" || columns[index] === "En stock" ? "product-price" :
+                  (numericColumns?.includes(index) || columns[index] === "Precio" || columns[index] === "En stock" ? "product-price" :
                     className === "product-table" && columns[index] === "Estado" ? "agency-status" : undefined)}>
                 {value}
               </td>
