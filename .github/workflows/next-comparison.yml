@@ -87,7 +87,7 @@ jobs:
           platforms: linux/amd64
           push: true
           provenance: false
-          # Next.js fixes the /api rewrite at build time; the pod reaches the backend Service in the namespace.
+          # The image keeps BACKEND_URL as runtime env: the Next.js server reaches the backend Service in the namespace.
           build-args: BACKEND_URL=http://sidec-backend:8000
           tags: ${{ steps.image.outputs.name }}
 

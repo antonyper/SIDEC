@@ -1,4 +1,4 @@
-import { apiGet, apiSend, clearToken, setToken } from "./http";
+import { apiGet, apiSend } from "./http";
 
 export { ApiError } from "./http";
 
@@ -25,26 +25,6 @@ export type UsuarioUpdateInput = {
   password?: string;
   rol?: RolUsuario;
 };
-
-type TokenResponse = {
-  access_token: string;
-  token_type: string;
-  usuario: Usuario;
-};
-
-export async function login(username: string, password: string): Promise<Usuario> {
-  const data = await apiSend<TokenResponse>("POST", "/auth/login", { username, password });
-  setToken(data.access_token);
-  return data.usuario;
-}
-
-export function logout(): void {
-  clearToken();
-}
-
-export function obtenerUsuarioActual(): Promise<Usuario> {
-  return apiGet("/auth/me");
-}
 
 export function listarUsuarios(): Promise<Usuario[]> {
   return apiGet("/usuarios");

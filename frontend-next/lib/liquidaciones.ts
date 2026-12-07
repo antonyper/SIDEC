@@ -1,4 +1,4 @@
-import { apiGet, apiSend, ApiError, getToken } from "./http";
+import { apiGet, apiSend, ApiError, fetchApi, type ApiReader } from "./http";
 import { imprimirPdfBlob } from "./pdf";
 
 export { ApiError } from "./http";
@@ -65,12 +65,12 @@ export type LiquidacionCreateInput = {
   pago_a_cuenta?: number;
 };
 
-export function listarLiquidaciones(): Promise<LiquidacionListItem[]> {
-  return apiGet(`/liquidaciones`);
+export function listarLiquidaciones(read: ApiReader = apiGet): Promise<LiquidacionListItem[]> {
+  return read(`/liquidaciones`);
 }
 
-export function obtenerLiquidacion(id: number): Promise<Liquidacion> {
-  return apiGet(`/liquidaciones/${id}`);
+export function obtenerLiquidacion(id: number, read: ApiReader = apiGet): Promise<Liquidacion> {
+  return read(`/liquidaciones/${id}`);
 }
 
 export function obtenerGuiaParaLiquidar(guiaId: number): Promise<GuiaParaLiquidar> {
@@ -86,10 +86,7 @@ export function anularLiquidacion(id: number): Promise<Liquidacion> {
 }
 
 export async function descargarLiquidacionPdf(id: number): Promise<void> {
-  const token = getToken();
-  const res = await fetch(`/api/liquidaciones/${id}/pdf`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  const res = await fetchApi(`/liquidaciones/${id}/pdf`);
   if (!res.ok) {
     throw new ApiError("No se pudo generar el PDF.");
   }
@@ -103,10 +100,7 @@ export async function descargarLiquidacionPdf(id: number): Promise<void> {
 }
 
 export async function imprimirLiquidacionPdf(id: number): Promise<void> {
-  const token = getToken();
-  const res = await fetch(`/api/liquidaciones/${id}/pdf`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  const res = await fetchApi(`/liquidaciones/${id}/pdf`);
   if (!res.ok) {
     throw new ApiError("No se pudo generar el PDF.");
   }

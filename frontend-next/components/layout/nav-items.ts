@@ -6,7 +6,7 @@ export const NAV_ITEMS = [
   { href: "/guias", label: "Guías", admin: false },
   { href: "/liquidaciones", label: "Liquidaciones", admin: false },
   { href: "/inventario", label: "Inventario", admin: false },
-  { href: "/reportes", label: "Reportes", admin: true },
+  { href: "/reportes/dashboard-cobranza", activePath: "/reportes", label: "Reportes", admin: true },
 ];
 
 export function matchesPath(path: string, route: string) {

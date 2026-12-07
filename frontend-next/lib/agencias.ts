@@ -1,4 +1,4 @@
-import { apiGet, apiSend, buildQuery } from "./http";
+import { apiGet, apiSend, buildQuery, type ApiReader } from "./http";
 
 export { ApiError } from "./http";
 
@@ -34,12 +34,12 @@ export type AgenciaFiltros = {
   estado?: Estado;
 };
 
-export function listarAgencias(filtros: AgenciaFiltros = {}): Promise<AgenciaListItem[]> {
-  return apiGet(`/agencias${buildQuery(filtros)}`);
+export function listarAgencias(filtros: AgenciaFiltros = {}, read: ApiReader = apiGet): Promise<AgenciaListItem[]> {
+  return read(`/agencias${buildQuery(filtros)}`);
 }
 
-export function obtenerAgencia(id: number): Promise<Agencia> {
-  return apiGet(`/agencias/${id}`);
+export function obtenerAgencia(id: number, read: ApiReader = apiGet): Promise<Agencia> {
+  return read(`/agencias/${id}`);
 }
 
 export function crearAgencia(data: AgenciaInput): Promise<Agencia> {

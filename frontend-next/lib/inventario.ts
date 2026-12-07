@@ -1,4 +1,4 @@
-import { apiGet, apiSend } from "./http";
+import { apiGet, apiSend, type ApiReader } from "./http";
 
 export { ApiError } from "./http";
 
@@ -39,12 +39,12 @@ export type MovimientoInventarioUpdateInput = {
   observacion?: string | null;
 };
 
-export function listarInventario(): Promise<InventarioItem[]> {
-  return apiGet(`/inventario`);
+export function listarInventario(read: ApiReader = apiGet): Promise<InventarioItem[]> {
+  return read(`/inventario`);
 }
 
-export function listarMovimientosPorProducto(productoId: number): Promise<MovimientoInventario[]> {
-  return apiGet(`/inventario/${productoId}/movimientos`);
+export function listarMovimientosPorProducto(productoId: number, read: ApiReader = apiGet): Promise<MovimientoInventario[]> {
+  return read(`/inventario/${productoId}/movimientos`);
 }
 
 export function registrarMovimiento(data: MovimientoInventarioInput): Promise<{ id: number }> {

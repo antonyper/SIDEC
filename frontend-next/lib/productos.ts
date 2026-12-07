@@ -1,4 +1,4 @@
-import { apiGet, apiSend, ApiError, buildQuery } from "./http";
+import { apiGet, apiSend, ApiError, buildQuery, type ApiReader } from "./http";
 
 export { ApiError } from "./http";
 
@@ -31,12 +31,12 @@ export type ProductoFiltros = {
   buscar?: string;
 };
 
-export function listarProductos(filtros: ProductoFiltros = {}): Promise<ProductoListItem[]> {
-  return apiGet(`/productos${buildQuery(filtros)}`);
+export function listarProductos(filtros: ProductoFiltros = {}, read: ApiReader = apiGet): Promise<ProductoListItem[]> {
+  return read(`/productos${buildQuery(filtros)}`);
 }
 
-export function obtenerProducto(id: number): Promise<Producto> {
-  return apiGet(`/productos/${id}`);
+export function obtenerProducto(id: number, read: ApiReader = apiGet): Promise<Producto> {
+  return read(`/productos/${id}`);
 }
 
 export function crearProducto(data: ProductoInput): Promise<Producto> {
@@ -59,13 +59,13 @@ export function eliminarProducto(id: number): Promise<{ message: string }> {
   return apiSend("DELETE", `/productos/${id}`);
 }
 
-export async function cargarNombresProductos(ids: number[]): Promise<Map<number, string>> {
+export async function cargarNombresProductos(ids: number[], read: ApiReader = apiGet): Promise<Map<number, string>> {
   if (!ids.length) return new Map();
-  const products = await listarProductos();
+  const products = await listarProductos({}, read);
   const names = new Map(products.map(({ id, nombre }) => [id, nombre]));
   await Promise.all([...new Set(ids)].filter((id) => !names.has(id)).map(async (id) => {
     try {
-      const product = await obtenerProducto(id);
+      const product = await obtenerProducto(id, read);
       names.set(id, product.nombre);
     } catch (error) {
       if (!(error instanceof ApiError && [400, 404].includes(error.status ?? 0))) throw error;
