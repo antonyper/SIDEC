@@ -15,7 +15,7 @@ await check('/api/openapi.json', 404);
 await check('/api/agencias', 404);
 await check('/_luxel/view/dashboard', 401);
 
-const page = await check('/dom/login', 200);
+const page = await check('/dom/login-es', 200);
 const setCookie = page.headers.get('set-cookie') ?? '';
 assert.match(setCookie, /__Host-luxel_session=[A-Za-z0-9_-]{43}/);
 assert.match(setCookie, /HttpOnly/i);
@@ -26,7 +26,7 @@ const sameOrigin = { Cookie: cookie, Origin: origin, 'Sec-Fetch-Site': 'same-ori
   'Content-Type': 'application/json' };
 
 await check('/_luxel/view/dashboard', 401, { headers: sameOrigin });
-const login = await check('/_luxel/view/login', 200, { headers: sameOrigin });
+const login = await check('/_luxel/view/login-es', 200, { headers: sameOrigin });
 assert.ok(login.headers.get('x-luxel-csrf'));
 assert.equal(login.headers.get('cache-control'), 'no-store');
 

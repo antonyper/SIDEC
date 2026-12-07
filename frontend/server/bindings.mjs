@@ -534,7 +534,7 @@ const agencies = {
       const selectedId = Number(event.param);
       if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid agency.');
       const result = await api('events/agency.select', {
-        eventId: event.eventId ?? randomUUID(), view: 'agencies', stateVersion: String(event.stateVersion),
+        eventId: 'eventId' in event ? event.eventId : randomUUID(), view: 'agencies', stateVersion: String(event.stateVersion),
         inputs: {}, param: selectedId,
       }, current.accessToken);
       if (result.code) return error('FORBIDDEN', result.message);
@@ -580,7 +580,7 @@ const products = {
       const selectedId = Number(event.param);
       if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid product.');
       const result = await api('events/product.select', {
-        eventId: event.eventId ?? randomUUID(), view: 'products', stateVersion: String(event.stateVersion),
+        eventId: 'eventId' in event ? event.eventId : randomUUID(), view: 'products', stateVersion: String(event.stateVersion),
         inputs: {}, param: selectedId,
       }, current.accessToken);
       if (result.code) return error('FORBIDDEN', result.message);
@@ -626,7 +626,7 @@ const collections = {
       const selectedId = Number(event.param);
       if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid collection.');
       const result = await api('events/collection.open', {
-        eventId: event.eventId ?? randomUUID(), view: 'collections', stateVersion: String(event.stateVersion),
+        eventId: 'eventId' in event ? event.eventId : randomUUID(), view: 'collections', stateVersion: String(event.stateVersion),
         inputs: {}, param: selectedId,
       }, current.accessToken);
       if (result.code) return error('FORBIDDEN', result.message);
@@ -685,7 +685,7 @@ const agencyDetail = {
     const selectedId = Number(event.param);
     if (!Number.isSafeInteger(selectedId) || selectedId <= 0) return error('VALIDATION', 'Invalid collection.');
     const result = await api('events/collection.select', {
-      eventId: event.eventId ?? randomUUID(), view: 'agency-detail', stateVersion: String(event.stateVersion),
+      eventId: 'eventId' in event ? event.eventId : randomUUID(), view: 'agency-detail', stateVersion: String(event.stateVersion),
       inputs: {}, param: selectedId,
     }, current.accessToken);
     if (result.code) return error('FORBIDDEN', result.message);
@@ -1054,7 +1054,7 @@ const users = {
       const id = Number(event.param);
       if (!Number.isSafeInteger(id) || id <= 0) return error('VALIDATION', 'Invalid user.');
       const result = await api('events/user.select', {
-        eventId: event.eventId ?? randomUUID(), view: 'users', stateVersion: String(event.stateVersion),
+        eventId: 'eventId' in event ? event.eventId : randomUUID(), view: 'users', stateVersion: String(event.stateVersion),
         inputs: {}, param: id,
       }, current.accessToken);
       if (result.code) return error('FORBIDDEN', result.message);
