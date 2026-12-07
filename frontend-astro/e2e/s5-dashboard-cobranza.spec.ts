@@ -71,12 +71,12 @@ test('S5 shows the REST-derived KPIs, month and state bars, agencies and top deb
       ['Top 10 agencias con más deuda', debtBars],
     ] as const) {
       const region = page.getByRole('region', { name: label, exact: true });
-      const values = await region.locator('li').evaluateAll((items) => items.map((item) =>
-        [...item.querySelectorAll('.bar-label > *')].map((cell) => cell.textContent?.trim())));
+      const values = await region.locator('.report-column, .report-bar').evaluateAll((items) => items.map((item) =>
+        [...item.querySelectorAll(':scope > span, :scope > div > *')].map((cell) => cell.textContent?.trim())));
       expect(values).toEqual(expected);
       await expect(region.locator('svg')).toHaveCount(expected.length);
     }
-    const agencyTable = page.getByRole('table', { name: 'Estimado por agencia' });
+    const agencyTable = page.getByRole('region', { name: 'Estimado por agencia', exact: true }).getByRole('table');
     if (agencyRows.length) {
       const values = await agencyTable.locator('tbody tr').evaluateAll((rows) => rows.map((row) =>
         [...row.querySelectorAll('td')].map((cell) => cell.textContent?.trim())));

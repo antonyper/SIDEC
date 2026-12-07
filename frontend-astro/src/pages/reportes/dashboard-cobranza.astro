@@ -1,7 +1,6 @@
 ---
 import AppShell from '../../layouts/AppShell.astro';
 import FlashMessage from '../../components/FlashMessage.astro';
-import DetailTable from '../../components/a4/DetailTable.astro';
 import ReportBars from '../../components/a4/ReportBars.astro';
 import { readA3 } from '../../lib/a3';
 import { api } from '../../lib/api';
@@ -17,42 +16,48 @@ if (error) Astro.response.status = error.status;
 const report = data && collectionDashboard(...data);
 const emptyEstimate = 'No hay guías pendientes de liquidar.';
 ---
-<AppShell title={title} mainClass="dashboard-main">
+<AppShell title={title} mainClass="guide-main">
   <h1 class="workspace-title">{title}</h1>
   {report && (
     <>
-      <div class="dashboard-record-grid dashboard-section">
+      <div class="detail-facts report-kpis">
         {[
           { label: 'Estimado 50% total', value: money(report.total) },
           { label: 'Deuda por cobrar', value: money(report.pendingDebt) },
           { label: 'Guías vencidas (30 días)', value: report.overdueCount },
           { label: 'Estimado 50% guías vencidas', value: money(report.overdueEstimate) },
         ].map(({ label, value }) => (
-          <div class="dashboard-record detail-fact"><span>{label}</span><strong>{value}</strong></div>
+          <div class="detail-fact"><span>{label}</span><strong>{value}</strong></div>
         ))}
       </div>
-      <div class="dashboard-section report-grid">
-        <section class="workspace-panel" aria-labelledby="estimate-month">
+      <!-- Same panels, order and classes as the Luxel collection-dashboard view. -->
+      <div class="report-panels">
+        <section class="workspace-panel guide-form" aria-labelledby="estimate-month">
           <h2 id="estimate-month">Estimado 50% por mes</h2>
-          <ReportBars rows={report.months} empty={emptyEstimate} vertical />
+          {report.months.length ? <ReportBars rows={report.months} vertical /> : <p>{emptyEstimate}</p>}
         </section>
-        <section class="workspace-panel" aria-labelledby="estimate-state">
+        <section class="workspace-panel guide-form" aria-labelledby="estimate-state">
           <h2 id="estimate-state">Estimado por estado de guía</h2>
-          <ReportBars rows={report.states} empty={emptyEstimate} percentOf={report.total} />
+          {report.states.length ? <ReportBars rows={report.states} percentOf={report.total} /> : <p>{emptyEstimate}</p>}
         </section>
-        <section class="workspace-panel" aria-labelledby="top-debtors">
-          <h2 id="top-debtors">Top 10 agencias con más deuda</h2>
-          <ReportBars rows={report.debtors} empty="No hay deuda pendiente." />
-        </section>
-        <section class="workspace-panel report-wide" aria-labelledby="estimate-agency">
+        <section class="workspace-panel guide-form" aria-labelledby="estimate-agency">
           <h2 id="estimate-agency">Estimado por agencia</h2>
           {report.agencies.length ? (
-            <DetailTable label="Estimado por agencia" columns={['Agencia', 'N° Guías', 'N° Productos', 'Monto estimado']}>
-              {report.agencies.map(({ label, guides, products, value }) => (
-                <tr><td>{label}</td><td>{guides}</td><td>{products}</td><td>{money(value)}</td></tr>
-              ))}
-            </DetailTable>
-          ) : <p class="workspace-intro">{emptyEstimate}</p>}
+            <div class="flow-table-wrap">
+              <table class="agency-table flow-table">
+                <thead><tr><th>Agencia</th><th>N° Guías</th><th>N° Productos</th><th>Monto estimado</th></tr></thead>
+                <tbody>
+                  {report.agencies.map(({ label, guides, products, value }) => (
+                    <tr><td>{label}</td><td>{guides}</td><td>{products}</td><td>{money(value)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p>{emptyEstimate}</p>}
+        </section>
+        <section class="workspace-panel guide-form" aria-labelledby="top-debtors">
+          <h2 id="top-debtors">Top 10 agencias con más deuda</h2>
+          {report.debtors.length ? <ReportBars rows={report.debtors} /> : <p>No hay deuda pendiente.</p>}
         </section>
       </div>
     </>
@@ -60,9 +65,3 @@ const emptyEstimate = 'No hay guías pendientes de liquidar.';
   <FlashMessage message={error?.message} />
 </AppShell>
 
-<style>
-  .report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
-  .report-grid > * { min-inline-size: 0; }
-  /* A four-column table does not fit a half-width panel: give it the full row. */
-  .report-wide { grid-column: 1 / -1; }
-</style>
