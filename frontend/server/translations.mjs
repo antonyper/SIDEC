@@ -240,6 +240,14 @@ export function localizeConfirmation(action, title, lang) {
   return `¿${verb} la ${record.replace(/^(Guía|Liquidación)/, (kind) => kind.toLowerCase())}?`;
 }
 
+// The backend read model title-cases movement kinds without accents ("Salida Guia").
+const movementKinds = {
+  'Salida Guia': { es: 'Salida guía', en: 'Guide dispatch' },
+  Devolucion: { es: 'Devolución', en: 'Return' },
+  Ingreso: { es: 'Ingreso', en: 'Stock received' },
+  'Stock Inicial': { es: 'Stock inicial', en: 'Opening stock' },
+};
+
 function label(value, language) {
   if (typeof value !== 'string') return value;
   if (language === 'es') return flowLabels[value] ?? spanish[value] ?? spanishMessages[value] ?? value;
@@ -282,6 +290,8 @@ export function localizeState(state, language) {
         ...(item.assigned ? { assigned: label(item.assigned, language) } : {}),
         ...(item.action ? { action: label(item.action, language) } : {}),
         ...(key === 'record.items' ? { detail: detail(item.detail, language) } : {}),
+        ...(key === 'record.items' && movementKinds[item.label]
+          ? { label: movementKinds[item.label][language === 'es' ? 'es' : 'en'] } : {}),
       }));
     } else if (key === 'agency.collections' && Array.isArray(value)) {
       translated[key] = value.map((item) => ({ ...item, label: language === 'es'
