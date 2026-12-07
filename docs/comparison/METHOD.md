@@ -91,7 +91,7 @@ outlier is removed unless the raw file shows the run failed. A failed run is rep
    as raw JSON plus a generated summary.
 4. Compare with our baseline in `results/`. If your numbers differ, publish them with your conditions.
 
-Writes: F3, F6 and F8 create agencies, guides and payments in the shared demo database. Every write uses a unique
+Writes: S1, S2, S3 and S4 create guides, liquidations, payments and movements in the shared demo database. Every write uses a unique
 suffix `cmp-<run-id>`. The data is reset to the demo seed between measurement campaigns, never during one.
 
 ## 5. Claims policy
