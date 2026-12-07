@@ -1,0 +1,44 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import FilterCard from '../../components/FilterCard.astro';
+import FlashMessage from '../../components/FlashMessage.astro';
+import CatalogTable from '../../components/a3/CatalogTable.astro';
+import CatalogPager from '../../components/a3/CatalogPager.astro';
+import ListMeta from '../../components/a3/ListMeta.astro';
+import SearchField from '../../components/a3/SearchField.astro';
+import { api } from '../../lib/api';
+import { matchesQuery, newestFirst, paginate, readA3, searchQuery } from '../../lib/a3';
+import { date, statusLabel } from '../../lib/format';
+import type { Agency, Guide } from '../../lib/resources/guias';
+import type { LiquidationRow } from '../../lib/resources/liquidaciones';
+
+const params = Astro.url.searchParams;
+const q = searchQuery(params);
+const { data, error } = await readA3(() => Promise.all([
+  api<LiquidationRow[]>(Astro.locals, '/liquidaciones'),
+  api<Guide[]>(Astro.locals, '/guias'),
+  api<Agency[]>(Astro.locals, '/agencias'),
+]));
+if (error) Astro.response.status = error.status;
+const [liquidations, guides, agencies] = data ?? [[], [], []];
+const agencyNames = new Map(agencies.map(({ id, nombre }) => [id, nombre]));
+const guideById = new Map(guides.map((guide) => [guide.id, guide]));
+const rows = liquidations.map((liquidation) => {
+  const guide = guideById.get(liquidation.guia_id);
+  return { ...liquidation, guide: guide?.numero_guia ?? '', agency: agencyNames.get(guide?.agencia_id ?? 0) ?? '' };
+}).filter(({ guide, agency }) => matchesQuery(q, guide, agency)).sort(newestFirst);
+const { items, total, page, hasNext } = paginate(rows, params);
+---
+<AppShell title="Liquidaciones" mainClass="agency-main">
+  <h1 class="workspace-title">Liquidaciones</h1>
+  <p class="workspace-intro">Revisa las liquidaciones y devoluciones.</p>
+  <FilterCard class="catalog-filters" submitLabel="Buscar"><SearchField value={q} /></FilterCard>
+  <ListMeta label="Liquidaciones" total={total} page={page} />
+  <CatalogTable label="Liquidaciones" class="catalog-table" columns={['Guía', 'Agencia', 'Fecha', 'Estado']}
+    rows={items.map((item) => ({
+      href: `/liquidaciones/${item.id}`,
+      values: [item.guide || '—', item.agency || '—', date(item.fecha), statusLabel(item.estado)],
+    }))} />
+  <CatalogPager page={page} hasNext={hasNext} />
+  <FlashMessage message={error?.message} />
+</AppShell>

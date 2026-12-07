@@ -1,0 +1,72 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import FilterCard from '../../components/FilterCard.astro';
+import FlashMessage from '../../components/FlashMessage.astro';
+import CatalogTable from '../../components/a3/CatalogTable.astro';
+import CatalogPager from '../../components/a3/CatalogPager.astro';
+import ListMeta from '../../components/a3/ListMeta.astro';
+import SearchField from '../../components/a3/SearchField.astro';
+import StatusFilter from '../../components/a3/StatusFilter.astro';
+import { matchesQuery, paginate, readA3, searchQuery } from '../../lib/a3';
+import { api } from '../../lib/api';
+import { money, statusLabel } from '../../lib/format';
+import {
+  collectionSorts, collectionStatuses, sortCollections, type Collection,
+} from '../../lib/resources/cobranzas';
+import type { Guide } from '../../lib/resources/guias';
+import type { LiquidationRow } from '../../lib/resources/liquidaciones';
+
+const params = Astro.url.searchParams;
+const q = searchQuery(params);
+const estado = params.get('estado') ?? '';
+const status = collectionStatuses.find((item) => item === estado);
+const sortParam = params.get('sort');
+const sort = sortParam && Object.hasOwn(collectionSorts, sortParam) ? sortParam as keyof typeof collectionSorts : 'recent';
+
+const { data, error } = await readA3(() => Promise.all([
+  api<Collection[]>(Astro.locals, '/cobranzas'),
+  api<LiquidationRow[]>(Astro.locals, '/liquidaciones'),
+  api<Guide[]>(Astro.locals, '/guias'),
+]));
+if (error) Astro.response.status = error.status;
+const [collections, liquidations, guides] = data ?? [[], [], []];
+const guideNumbers = new Map(guides.map(({ id, numero_guia }) => [id, numero_guia]));
+const liquidationGuides = new Map(liquidations.map(({ id, guia_id }) => [id, guideNumbers.get(guia_id) ?? '']));
+const rows = collections.filter((item) => !status || item.estado === status)
+  .map((item) => ({ ...item, guide: liquidationGuides.get(item.liquidacion_id) ?? '' }))
+  .filter((item) => matchesQuery(q, item.guide, item.agencia_nombre ?? ''))
+  .sort((a, b) => sortCollections(a, b, sort));
+
+const pendingCents = rows.reduce((sum, item) =>
+  item.estado === 'PENDIENTE' ? sum + Math.round(Number(item.monto_pendiente) * 100) : sum, 0);
+const { items, total, page, hasNext } = paginate(rows, params);
+---
+<AppShell title="Cobranzas" mainClass="agency-main">
+  <h1 class="workspace-title">Cobranzas</h1>
+  <p class="workspace-intro">Controla los saldos y registra los pagos.</p>
+  <FilterCard class="collections-filters">
+    <SearchField value={q} label="Agencia o guía" />
+    <StatusFilter options={collectionStatuses} value={estado} />
+    <div>
+      <label for="collection-sort">Ordenar por</label>
+      <select id="collection-sort" name="sort">
+        {Object.entries(collectionSorts).map(([value, label]) => (
+          <option value={value} selected={sort === value}>{label}</option>
+        ))}
+      </select>
+    </div>
+  </FilterCard>
+  <div class="collections-overview">
+    <ListMeta label="Cobranzas" total={total} page={page} />
+    <div class="collections-due"><span>Pendiente en resultados</span><span>{money(pendingCents / 100)}</span></div>
+  </div>
+  <CatalogTable label="Cobranzas" class="collections-table"
+    columns={['Guía', 'Agencia', 'Estado', 'Importe', 'Pagado', 'Pendiente']} numericColumns={[3, 4, 5]}
+    rows={items.map((item) => ({
+      href: `/cobranzas/${item.id}`,
+      values: [item.guide || '—', item.agencia_nombre || '—', statusLabel(item.estado),
+        money(item.monto), money(item.monto_pagado), money(item.monto_pendiente)],
+    }))} />
+  <CatalogPager page={page} hasNext={hasNext} />
+  <FlashMessage message={error?.message} />
+</AppShell>

@@ -1,0 +1,12 @@
+---
+interface Props {
+  value: string;
+  label?: string;
+}
+
+const { value, label = 'Buscar por código o nombre' } = Astro.props;
+---
+<div>
+  <label for="catalog-query">{label}</label>
+  <input id="catalog-query" name="q" type="text" maxlength="80" autocomplete="off" value={value} />
+</div>

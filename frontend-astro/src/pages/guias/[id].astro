@@ -1,0 +1,41 @@
+---
+import RecordDetail from '../../components/a3/RecordDetail.astro';
+import ResourceError from '../../components/a3/ResourceError.astro';
+import { api } from '../../lib/api';
+import { paginate, productNames, readA3, recordId } from '../../lib/a3';
+import { date, money, statusLabel } from '../../lib/format';
+import type { Agency, Guide } from '../../lib/resources/guias';
+
+const id = recordId(Astro.params.id);
+if (!id) return Astro.rewrite('/404');
+const { data, error } = await readA3(async () => {
+  const guide = await api<Guide>(Astro.locals, `/guias/${id}`);
+  const pagination = paginate(guide.detalles.toSorted((a, b) => a.id - b.id), Astro.url.searchParams);
+  const [agency, names] = await Promise.all([
+    api<Agency>(Astro.locals, `/agencias/${guide.agencia_id}`),
+    productNames(Astro.locals, pagination.items.map((line) => line.producto_id)),
+  ]);
+  return { guide, pagination, agency, names };
+});
+if (error) Astro.response.status = error.status;
+
+const entries = (data?.pagination.items ?? []).map((line) => {
+  const price = line.precio == null ? '—' : money(line.precio);
+  const value = line.precio == null ? '—' : money(line.cantidad * Number(line.precio));
+  return {
+    label: data?.names.get(line.producto_id) ?? `Producto ${line.producto_id}`,
+    detail: `${line.cantidad} entregados · ${price} · ${line.porcentaje_cobro ?? '—'}% cobranza · ${value} valor`,
+  };
+});
+---
+{data ? (
+  <RecordDetail title={data.agency.nombre} kind="Guía" code={data.guide.numero_guia} back="/guias"
+    facts={[
+      { label: 'Fecha', value: date(data.guide.fecha) },
+      { label: 'Estado', value: statusLabel(data.guide.estado) },
+      { label: 'Notas', value: data.guide.observacion || '—', wide: true },
+      { label: 'Resumen financiero', value: '', wide: true },
+    ]} entries={entries} page={data.pagination.page} total={data.pagination.total} hasNext={data.pagination.hasNext} />
+) : (
+  <ResourceError title="Detalle del registro" back="/guias" message={error.message} />
+)}

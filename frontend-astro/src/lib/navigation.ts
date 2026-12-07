@@ -1,4 +1,4 @@
-export const ADMIN_PATHS = ['/usuarios', '/reportes'] as const;
+export const ADMIN_PATHS = ['/usuarios', '/reportes', /^\/inventario\/[^/]+\/movimientos\/(?:nuevo|[^/]+\/editar)\/?$/] as const;
 
 // TODO: Revisit the language switch when the comparison parity matrix is settled.
 export const navItems = [
@@ -18,5 +18,5 @@ export function matchesPath(pathname: string, prefix: string): boolean {
 }
 
 export function isAdminPath(pathname: string): boolean {
-  return ADMIN_PATHS.some((prefix) => matchesPath(pathname, prefix));
+  return ADMIN_PATHS.some((prefix) => typeof prefix === 'string' ? matchesPath(pathname, prefix) : prefix.test(pathname));
 }

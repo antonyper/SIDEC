@@ -1,0 +1,22 @@
+---
+import { actions } from 'astro:actions';
+import MovementForm from '../../../../components/a3/MovementForm.astro';
+import ResourceError from '../../../../components/a3/ResourceError.astro';
+import { api } from '../../../../lib/api';
+import { readA3, recordId } from '../../../../lib/a3';
+import type { Product } from '../../../../lib/resources/guias';
+
+if (Astro.locals.user?.rol !== 'ADMIN') return Astro.rewrite('/403');
+const id = recordId(Astro.params.id);
+if (!id) return Astro.rewrite('/404');
+
+const result = Astro.getActionResult(actions.guardarMovimiento);
+if (result && !result.error) return Astro.redirect(result.data.href, 303);
+
+const { data, error } = await readA3(() => api<Product[]>(Astro.locals, '/productos'));
+const exists = data?.some((product) => product.id === id);
+if (!exists) Astro.response.status = error?.status ?? 404;
+---
+{exists ? <MovementForm productId={id} /> : (
+  <ResourceError title="Movimiento manual" back="/inventario" message={error?.message ?? 'Producto no disponible.'} />
+)}
