@@ -263,6 +263,29 @@ html[lang="es-PE"] .language-es, html[lang="en-US"] .language-en { display: none
   .catalog-table td:last-child { margin-block-start: 0; border-block-start: 0; }
   .agency-table td:last-child { margin-block-start: .4rem; border-block-start: 1px solid #e2ebe4; }
   .agency-open { inline-size: 100%; justify-content: center; }
+  /* Card captions follow the page language (the words from i18n/es.json). */
+  html[lang="es-PE"] .agency-table td:nth-child(3)::before { content: 'Propietario'; }
+  html[lang="es-PE"] .agency-table td:nth-child(4)::before { content: 'Agente'; }
+  html[lang="es-PE"] .agency-table td:nth-child(5)::before { content: 'Teléfono'; }
+  html[lang="es-PE"] .agency-table td:nth-child(6)::before { content: 'Estado'; }
+  html[lang="es-PE"] .product-table td:nth-child(3)::before { content: 'Categoría'; }
+  html[lang="es-PE"] .product-table td:nth-child(4)::before { content: 'Precio'; }
+  html[lang="es-PE"] .product-table td:nth-child(5)::before { content: 'Estado'; }
+  html[lang="es-PE"] .collections-table td:nth-child(3)::before { content: 'Estado'; }
+  html[lang="es-PE"] .collections-table td:nth-child(4)::before { content: 'Importe'; }
+  html[lang="es-PE"] .collections-table td:nth-child(5)::before { content: 'Pagado'; }
+  html[lang="es-PE"] .collections-table td:nth-child(6)::before { content: 'Pendiente'; }
+  html[lang="es-PE"] .user-table td:nth-child(2)::before { content: 'Usuario'; }
+  html[lang="es-PE"] .user-table td:nth-child(3)::before { content: 'Rol'; }
+  html[lang="es-PE"] .user-table td:nth-child(4)::before { content: 'Estado'; }
+  html[lang="es-PE"] .catalog-table td:nth-child(3)::before { content: 'Fecha'; }
+  html[lang="es-PE"] .catalog-table td:nth-child(4)::before { content: 'Estado'; }
+  html[lang="es-PE"] .inventory-table td:nth-child(3)::before { content: 'Categoría'; }
+  html[lang="es-PE"] .inventory-table td:nth-child(5)::before { content: 'En stock'; }
+  /* The agency captions also matched catalog and flow tables: no caption on their open action or on flow lines. */
+  html[lang] .catalog-table td:last-child::before, html[lang] .flow-table td:nth-child(n)::before,
+  html[lang] .product-table td:nth-child(6)::before, html[lang] .collections-table td:nth-child(7)::before,
+  html[lang] .user-table td:nth-child(5)::before { content: none; }
 }
 @container agency (inline-size < 36rem) {
   .agency-page-heading { align-items: stretch; flex-direction: column; }
