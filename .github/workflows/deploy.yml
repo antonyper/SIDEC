@@ -19,6 +19,9 @@ on:
     paths-ignore:
       - "docs/**"
       - "**/*.md"
+      # The Astro comparison frontend has its own workflow (astro-comparison.yml).
+      - "frontend-astro/**"
+      - ".github/workflows/astro-comparison.yml"
   pull_request:
   workflow_dispatch:
 
