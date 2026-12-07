@@ -84,7 +84,7 @@ export async function runKeyboard(cfg) {
   try {
     for (const framework of cfg.frameworks) {
       const app = await frontend(framework);
-      for (const id of cfg.flows.filter(value => ['S1', 'S2', 'S3'].includes(value))) {
+      for (const id of cfg.flows.filter(value => ['F2', 'F3', 'F5', 'F7'].includes(value))) {
         const session = await chrome.newContext({ viewport: { width: 1440, height: 900 } });
         const page = await session.newPage();
         page.setDefaultTimeout(10000);

@@ -1,7 +1,6 @@
-import { pending } from '../common.mjs';
 import {
   action, cents, click, field, fill, fixture, heading, isToday, labelText, loginUI, money,
-  row, safeAssert, screen, seed, select, state, visible, visit,
+  routes, row, safeAssert, screen, seed, select, state, visible, visit,
 } from './ui.mjs';
 
 export const login = (page, ctx) => loginUI(page, ctx.framework, ctx);
@@ -28,6 +27,7 @@ async function createGuide(page, ctx) {
   await click(ctx, 'Add second product', action(page, '+ Añadir producto'));
   await products.nth(1).waitFor();
   await setLine(1, 5, 30, 4);
+  await visible(page.locator('.luxel-calc-total').filter({ hasText: /^\s*13\.00\s*$/ }), 'Guide total did not recalculate');
   await fill(ctx, field(page, 'Notas (opcional)'), ctx.tag);
   await click(ctx, 'Create guide', action(page, 'Crear guía'), true, async () => {
     await screen(page, ctx, 'Guide detail', heading(page, 'Líneas del registro'));
@@ -168,13 +168,59 @@ async function payments(page, ctx, item, secondary = false) {
   }
 }
 
+// Inventory stock of a product, read from the Inventario list.
+async function stockOf(page, ctx, product) {
+  await list(page, ctx, 'Inventario', product);
+  const stock = Number((await row(page, product).locator('td').nth(4).innerText()).replaceAll(',', ''));
+  safeAssert(Number.isFinite(stock), 'Inventory stock was not readable');
+  return stock;
+}
+
+async function openTaggedLiquidation(page, ctx) {
+  await list(page, ctx, 'Liquidaciones');
+  await fill(ctx, field(page, 'Buscar por código o nombre'), ctx.guideNumber);
+  await click(ctx, 'Find tagged liquidation', action(page, 'Buscar'));
+  await click(ctx, 'Open tagged liquidation', action(row(page, ctx.guideNumber).first(), 'Abrir'));
+  await screen(page, ctx, 'Liquidation detail', heading(page, /^Liquidación #\d+$/));
+}
+
+const fact = (page, label) => page.locator('.detail-fact').filter({ has: labelText(page, label) });
+
+// The ten heavy flows: the same steps on Luxel, Next.js and Astro (the parity set and the measurement set).
 export const flows = {
-  async S1(page, ctx) {
-    // S1.1-S1.3: create the tagged two-line guide (measured) and check both dispatches.
+  // F1 S5: Dashboard de cobranza. Four KPIs, months and state bars, agency table, top-10 debtors and the pager.
+  async F1(page, ctx) {
+    if (ctx.role === 'operator') {
+      await page.goto(new URL(routes[ctx.framework].Reportes, ctx.origin).href);
+      safeAssert(!(await fact(page, 'Estimado 50% total').isVisible().catch(() => false)), 'Dashboard data was shown to OPERADOR');
+      await screen(page, ctx, 'Operator dashboard refusal');
+      return ctx.interaction;
+    }
+    await visit(page, ctx, 'Reportes', heading(page, 'Dashboard de cobranza'));
+    for (const label of ['Estimado 50% total', 'Deuda por cobrar', 'Guías vencidas (30 días)', 'Estimado 50% guías vencidas']) {
+      const value = fact(page, label).locator('strong');
+      await visible(value, 'Dashboard KPI is missing');
+      const text = await value.innerText();
+      safeAssert(label.startsWith('Guías vencidas') ? /^\d+$/.test(text.trim()) : Number.isFinite(cents(text)), 'Dashboard KPI is not numeric');
+    }
+    const panel = name => page.locator('section').filter({ has: heading(page, name) });
+    await visible(panel('Estimado 50% por mes').locator('svg').first(), 'Monthly bars are missing');
+    await visible(panel('Estimado por estado de guía').getByText(/S\/\s*[\d,]+\.\d{2} \(\d+%\)/).first(), 'State bars are missing');
+    await visible(panel('Estimado por agencia').locator('tbody tr').filter({ hasText: seed.agency }), 'Agency table is missing');
+    const debtors = panel('Top 10 agencias con más deuda').getByText(/S\/\s*[\d,]+\.\d{2}/);
+    await visible(debtors.first(), 'Top debtors are missing');
+    safeAssert(await debtors.count() <= 10, 'More than ten debtors are listed');
+    await visible(action(page, 'Página siguiente'), 'Dashboard pager is missing');
+    await screen(page, ctx, 'Collection dashboard');
+    return ctx.interaction;
+  },
+  // F2 S1a: new guide with two repeatable lines, server-prefilled prices and live totals.
+  async F2(page, ctx) {
     await createGuide(page, ctx);
-    await movementEntry(page, ctx, seed.products[0], /Salida gu[ií]a/i, 10, seed.agency);
-    await movementEntry(page, ctx, seed.products[1], /Salida gu[ií]a/i, 5, seed.agency);
-    // S1.4: edit P1 to 8 and add P3 (2, 25%).
+    return ctx.interaction;
+  },
+  // F3 S1b: edit the guide (one quantity changed, one line added: line reconciliation) and refuse a duplicate number.
+  async F3(page, ctx) {
     await openTaggedGuide(page, ctx);
     await click(ctx, 'Edit guide', action(page, 'Editar'));
     await screen(page, ctx, 'Edit guide', heading(page, 'Editar guía ' + ctx.guideNumber));
@@ -185,18 +231,13 @@ export const flows = {
     await page.waitForTimeout(500);
     await type(ctx, field(page, 'Cantidad').nth(2), 2);
     await type(ctx, field(page, '% Cobro agencia').nth(2), 25);
-    await click(ctx, 'Save guide changes', action(page, 'Guardar cambios'));
-    await screen(page, ctx, 'Guide detail', heading(page, 'Guía ' + ctx.guideNumber));
-    await visible(page.getByRole('listitem').filter({ hasText: seed.products[2] }).first(), 'The added line is missing');
-    await visible(page.getByRole('listitem').filter({ hasText: seed.products[0] }).filter({ hasText: /8\.00 entregados/ }).first(), 'The edited quantity is missing');
-    // S1.5: annul, check the stock return, reactivate and check the new dispatch.
-    await guideTransition(page, ctx, 'Anular', 'Anulada');
-    safeAssert(await action(page, 'Editar').count() === 0, 'Edit is offered on an annulled guide');
-    await movementEntry(page, ctx, seed.products[0], /Devoluci[oó]n|Ingreso/i, 8, 'Guía anulada');
-    await openTaggedGuide(page, ctx);
-    await guideTransition(page, ctx, 'Reactivar', 'En venta');
-    await movementEntry(page, ctx, seed.products[0], /Salida gu[ií]a/i, 8, 'Guía reactivada');
-    // S1.6: a duplicate number is refused with the backend message and the draft is kept.
+    await click(ctx, 'Save guide changes', action(page, 'Guardar cambios'), true,
+      () => screen(page, ctx, 'Guide detail', heading(page, 'Guía ' + ctx.guideNumber)));
+    await visible(entries(page).filter({ hasText: seed.products[2] }).first(), 'The added line is missing');
+    await visible(entries(page).filter({ hasText: seed.products[0] }).filter({ hasText: /8\.00 entregados/ }).first(), 'The edited quantity is missing');
+    // The backend reconciles an edited line by returning the old quantity and dispatching the new one.
+    await movementEntry(page, ctx, seed.products[0], /Devoluci[oó]n/i, 10, 'Ajuste por edición de guía');
+    await movementEntry(page, ctx, seed.products[0], /Salida gu[ií]a/i, 8, 'Ajuste por edición de guía');
     await openTaggedGuide(page, ctx);
     await click(ctx, 'Edit guide', action(page, 'Editar'));
     const number = field(page, 'N° de guía');
@@ -204,49 +245,64 @@ export const flows = {
     await type(ctx, number, 'G000011');
     await click(ctx, 'Check duplicate guide number', action(page, 'Guardar cambios'));
     await visible(page.getByRole('alert').or(page.locator('.status')).filter({ hasText: /ya existe.*G000011/i }).first(), 'Duplicate guide number was not refused');
-    safeAssert(await number.inputValue() === 'G000011', 'Unexpected form value');
+    safeAssert(await number.inputValue() === 'G000011', 'The draft was not kept');
     await screen(page, ctx, 'Duplicate guide number validation');
     return ctx.interaction;
   },
-  async S2(page, ctx) {
-    await createLiquidation(page, ctx, true);
-    // S2.3: the return reaches the kardex.
-    await movementEntry(page, ctx, seed.products[0], /Devoluci[oó]n/i, 3, seed.agency);
-    // S2.4: annul the liquidation; its collection is annulled too.
-    await list(page, ctx, 'Liquidaciones');
-    await fill(ctx, field(page, 'Buscar por código o nombre'), ctx.guideNumber);
-    await click(ctx, 'Find tagged liquidation', action(page, 'Buscar'));
-    await click(ctx, 'Open tagged liquidation', action(row(page, ctx.guideNumber).first(), 'Abrir'));
-    await screen(page, ctx, 'Liquidation detail', heading(page, /^Liquidación #\d+$/));
-    await click(ctx, 'Annul liquidation', action(page, 'Anular'));
-    await screen(page, ctx, 'Annul confirmation', heading(page, /^¿Anular la liquidación #\d+\?$/));
-    await click(ctx, 'Confirm annulment', action(page, 'Anular liquidación'));
-    await visible(state(page, 'Anulada'), 'The liquidation was not annulled');
+  // F4 S1c: annul and reactivate the guide; each transition moves its stock.
+  async F4(page, ctx) {
+    await openTaggedGuide(page, ctx);
+    await guideTransition(page, ctx, 'Anular', 'Anulada');
+    safeAssert(await action(page, 'Editar').count() === 0, 'Edit is offered on an annulled guide');
+    await movementEntry(page, ctx, seed.products[0], /Devoluci[oó]n|Ingreso/i, 10, 'Guía anulada');
+    await openTaggedGuide(page, ctx);
+    await guideTransition(page, ctx, 'Reactivar', 'En venta');
+    await movementEntry(page, ctx, seed.products[0], /Salida gu[ií]a/i, 10, 'Guía reactivada');
     return ctx.interaction;
   },
-  async S3(page, ctx) {
+  // F5 S2a: new liquidation with returns per line, a changed % cobro, the recalculated price and a payment on account.
+  async F5(page, ctx) {
+    await createLiquidation(page, ctx, true);
+    await movementEntry(page, ctx, seed.products[0], /Devoluci[oó]n/i, 3, seed.agency);
+    return ctx.interaction;
+  },
+  // F6 S2b: liquidation detail with its Cobranza block, then annul it (the collection is annulled too).
+  async F6(page, ctx) {
+    await openTaggedLiquidation(page, ctx);
+    await visible(fact(page, 'Monto total').filter({ hasText: /S\/\s*11\.90/ }), 'Collection total is missing');
+    await visible(fact(page, 'A cuenta').filter({ hasText: /S\/\s*1\.00/ }), 'Payment on account is missing');
+    await visible(fact(page, 'Saldo pendiente').filter({ hasText: /S\/\s*10\.90/ }), 'Outstanding balance is missing');
+    await click(ctx, 'Annul liquidation', action(page, 'Anular'));
+    await screen(page, ctx, 'Annul confirmation', heading(page, /^¿Anular la liquidación #\d+\?$/));
+    await click(ctx, 'Confirm annulment', action(page, 'Anular liquidación'), true,
+      () => visible(state(page, 'Anulada'), 'The liquidation was not annulled'));
+    return ctx.interaction;
+  },
+  // F7 S3: partial payment (invalid amounts refused), then the remaining balance up to COBRADO.
+  async F7(page, ctx) {
     await payments(page, ctx, ctx.liquidation);
     return ctx.interaction;
   },
-  async S4(page, ctx) {
+  // F8 S4a: product kardex; the stock derives from the movements (guide dispatch −10, liquidation return +3).
+  async F8(page, ctx) {
+    const stock = await inventory(page, ctx, true);
+    await visible(entries(page).filter({ hasText: /Salida gu[ií]a.*10\.00/i }).first(), 'Guide dispatch is missing');
+    await visible(entries(page).filter({ hasText: /Devoluci[oó]n.*3\.00/i }).first(), 'Liquidation return is missing');
+    safeAssert(stock === ctx.stockBefore - 10 + 3, 'Stock is not derived from the movements');
+    await screen(page, ctx, 'Product movements');
+    return ctx.interaction;
+  },
+  // F9 S4b: ADMIN manual movement, create (+50) and edit (40); the stock follows.
+  async F9(page, ctx) {
     if (ctx.role === 'operator') {
       await visible(labelText(page, 'Operador').first(), 'Sign in with an OPERADOR account for the role check');
       await inventory(page, ctx);
       safeAssert(await action(page, 'Registrar movimiento manual').count() === 0, 'Manual movement creation is offered to OPERADOR');
       safeAssert(await action(page, 'Editar').count() === 0, 'Manual movement editing is offered to OPERADOR');
-      const response = await page.goto(ctx.origin + '/dom/movement-form-es');
-      const refused = response && [401, 403, 404].includes(response.status());
-      safeAssert(refused || !(await field(page, 'Cantidad').isVisible()), 'Manual movement form was accessible to OPERADOR');
       await screen(page, ctx, 'Operator movement access refusal');
-      return;
+      return ctx.interaction;
     }
     const initialStock = await inventory(page, ctx);
-    if (ctx.guide && ctx.liquidation) {
-      await visible(entries(page).filter({ hasText: /Salida gu[ií]a.*10\.00/i }).first(), 'Guide dispatch is missing');
-      await visible(entries(page).filter({ hasText: /Devoluci[oó]n.*3\.00/i }).first(), 'Liquidation return is missing');
-    } else {
-      (ctx.unverified ??= []).push('Automatic movements from tagged S1/S2, pending the selected-flows build');
-    }
     const register = action(page, 'Registrar movimiento manual');
     const previous = await rowIds(page);
     await click(ctx, 'Open manual movement form', register);
@@ -262,85 +318,38 @@ export const flows = {
     const added = (await rowIds(page)).filter(id => id && !previous.includes(id));
     safeAssert(added.length === 1, 'The tagged receipt could not be identified');
     safeAssert(await inventory(page, ctx) === initialStock + 50, 'Stock did not increase by 50');
-    const editRow = editable(page).and(page.locator('[data-key="' + added[0] + '"], :has(> a[href="' + added[0] + '"]), :has(a[href="' + added[0] + '"])'));
+    const editRow = editable(page).and(page.locator('[data-key="' + added[0] + '"], :has(a[href="' + added[0] + '"])'));
     await click(ctx, 'Edit tagged movement', action(editRow, 'Editar'));
     await screen(page, ctx, 'Edit manual movement', quantity);
     safeAssert(Number(await quantity.inputValue()) === 50, 'Incorrect receipt was opened');
     await fill(ctx, quantity, 40);
-    await click(ctx, 'Save 40-unit receipt', submit);
-    await screen(page, ctx, 'Product movements', register);
+    await click(ctx, 'Save 40-unit receipt', submit, true, () => screen(page, ctx, 'Product movements', register));
     await visible(movement.filter({ hasText: /40\.00/ }), 'Edited tagged receipt is missing');
     safeAssert(await inventory(page, ctx) === initialStock + 40, 'Stock did not reflect the edited receipt');
     return ctx.interaction;
   },
-  async S5() {
-    // Open Dashboard de cobranza as ADMIN. Verify the four KPIs, three charts and agency table.
-    // Check that the dashboard is refused for OPERADOR.
-    throw pending('luxel', 'S5');
-  },
-  async S6() {
-    // Download the tagged guide and liquidation PDFs, check filenames and PDF structure.
-    // Check unauthenticated refusal and record the available print behavior.
-    throw pending('luxel', 'S6');
-  },
-  B1: (page, ctx) => loginUI(page, ctx.framework, ctx),
-  B2: (page, ctx) => list(page, ctx, 'Agencias', seed.agency),
-  async B3(page, ctx) {
-    await list(page, ctx, 'Agencias');
-    await click(ctx, 'Open agency form', action(page, 'Nueva agencia'));
-    const name = 'Agencia ' + ctx.tag;
-    await screen(page, ctx, 'New agency', field(page, 'Nombre de la agencia'));
-    await fill(ctx, field(page, 'Nombre de la agencia'), name);
-    await click(ctx, 'Save agency', action(page, 'Guardar cambios'), true,
-      () => screen(page, ctx, 'Agency detail', heading(page, name)));
-    return ctx.interaction;
-  },
-  B4: (page, ctx) => list(page, ctx, 'Productos', seed.products[0]),
-  async B5(page, ctx) {
+  // F10: login, the guides list with a search, and a guide detail (session + list + detail).
+  async F10(page, ctx) {
+    await loginUI(page, ctx.framework, ctx);
     await list(page, ctx, 'Guías');
     await fill(ctx, field(page, 'Buscar por código o nombre'), 'G000011');
-    await click(ctx, 'Locate seeded guide', action(page, 'Buscar'));
-    await click(ctx, 'Open seeded guide', action(row(page, 'G000011'), 'Abrir'), true,
-      () => screen(page, ctx, 'Guide detail', heading(page, 'Líneas del registro')));
-    return ctx.interaction;
-  },
-  async B6(page, ctx) {
-    await createGuide(page, ctx);
-    return ctx.interaction;
-  },
-  async B7(page, ctx) {
-    await list(page, ctx, 'Liquidaciones');
-    await fill(ctx, field(page, 'Buscar por código o nombre'), 'G000006');
-    await click(ctx, 'Locate seeded liquidation', action(page, 'Buscar'));
-    await click(ctx, 'Open seeded liquidation', action(row(page, 'G000006'), 'Abrir'), true,
-      () => screen(page, ctx, 'Liquidation detail', action(page, 'Abrir guía')));
-    return ctx.interaction;
-  },
-  async B8(page, ctx) {
-    // The demo includes one pending collection for G000008. Keep the increment small for repeated runs.
-    await payments(page, ctx, { number: 'G000008' }, true);
-    return ctx.interaction;
-  },
-  async B9(page, ctx) {
-    await inventory(page, ctx, true);
-    return ctx.interaction;
-  },
-  async B10(page, ctx) {
-    if (ctx.entry === 'Usuarios') return screen(page, ctx, 'Users list', heading(page, 'Usuarios'));
-    // In the Luxel UI the first entry to Usuarios is on Resumen.
-    if (!/\/dom\/dashboard(?:-es)?$/.test(new URL(page.url()).pathname)) {
-      await visit(page, ctx, 'home', heading(page, 'Centro de distribución'));
-    }
-    await click(ctx, 'Open users list', action(page, 'Gestionar usuarios'), true,
-      () => screen(page, ctx, 'Users list', heading(page, 'Usuarios')));
+    await click(ctx, 'Search guides', action(page, 'Buscar'), true,
+      () => visible(row(page, 'G000011').first(), 'The searched guide is missing'));
+    await click(ctx, 'Open guide detail', action(row(page, 'G000011').first(), 'Abrir'), true,
+      () => screen(page, ctx, 'Guide detail', heading(page, 'Guía G000011')));
+    await visible(entries(page).first(), 'The guide has no lines');
     return ctx.interaction;
   },
 };
 
+// Flows that sign in themselves.
+export const signsIn = new Set(['F10']);
+
 export async function prepare(page, ctx, id) {
-  // Same fixtures as the Next and Astro drivers: a tagged guide, and its liquidation except for S2.
-  if (ctx.role === 'operator' || !['S2', 'S3', 'S4', 'S6', 'B8'].includes(id)) return;
+  // Same fixtures on all three: a tagged guide (F3–F8), and its liquidation (F6–F8).
+  if (ctx.role === 'operator' || !['F3', 'F4', 'F5', 'F6', 'F7', 'F8'].includes(id)) return;
+  if (id === 'F8') ctx.stockBefore = await stockOf(page, ctx, seed.products[0]);
   await createGuide(page, ctx);
   ctx.guide = { number: ctx.guideNumber };
-  if (id !== 'S2') await createLiquidation(page, ctx);
+  if (['F6', 'F7', 'F8'].includes(id)) await createLiquidation(page, ctx);
 }

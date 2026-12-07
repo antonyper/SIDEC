@@ -32,7 +32,7 @@ export async function runAxe(cfg) {
   try {
     for (const framework of cfg.frameworks) {
       const app = await frontend(framework);
-      for (const id of cfg.flows.filter(id => cfg.role !== 'operator' || ['S4', 'S5'].includes(id))) {
+      for (const id of cfg.flows.filter(id => cfg.role !== 'operator' || ['F1', 'F9'].includes(id))) {
         const session = await chrome.newContext({ acceptDownloads: true });
         const page = await session.newPage();
         page.setDefaultTimeout(10000);
@@ -40,7 +40,7 @@ export async function runAxe(cfg) {
         const ctx = context(framework, { role: cfg.role });
         const audited = new Set();
         try {
-          if (id !== 'B1') {
+          if (!app.signsIn.has(id)) {
             await app.login(page, ctx);
             await app.prepare(page, ctx, id);
           }

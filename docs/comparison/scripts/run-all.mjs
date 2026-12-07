@@ -22,7 +22,7 @@ function command(file, args, { env = process.env, quiet = false } = {}) {
 
 export async function runLoad(cfg) {
   const directory = resolve(cfg.out, 'load');
-  const recorded = await recordHar({ ...cfg, flows: ['S1', 'S2', 'S5'] });
+  const recorded = await recordHar({ ...cfg, flows: ['F2', 'F5', 'F1'] });
   const verified = await verifyHar(cfg, { compile: true });
   const report = [];
   let previous = false;

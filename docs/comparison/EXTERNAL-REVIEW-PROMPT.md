@@ -40,57 +40,41 @@ Luxel**. Your report is the verdict. Our own measurements are only a baseline th
 ### 3. What is the same and what is not (fairness notes)
 Same: the backend service, the database, the Cloudflare edge and tunnel, the Envoy gateway, the container limits
 (CPU 50m request / 500m limit, memory 128Mi / 512Mi, one replica each), the Spanish UI, and the function of the
-selected flows (section 4).
+ten heavy flows (section 4).
 
 Known differences. They are conditions of every result, so please state them next to your numbers:
-- **Visual design.** Luxel and Astro share one stylesheet and markup. The pinned Next.js keeps its own design, with the same
-  palette but table layouts. Page weight and paint times include this.
+- **Visual design.** All three render the same screens, markup and stylesheet on the ten flows (parity checked per view,
+  pixel difference against Luxel 0.2–1.3%). Luxel adds an "English" language button (an open gap).
 - **API path.** Next.js and Astro call the backend's REST API. Luxel calls the backend's delegated read models and events
   (`/aegis/v1`) over the same database.
 - **Token handling.** Next.js keeps the JWT in `localStorage` and calls `/api` from the browser. Astro keeps the JWT in
   an HttpOnly cookie and renders on the server. Luxel keeps an opaque HttpOnly session id, and the JWT never reaches the
   browser.
-- **Features outside the selected flows differ.** Next.js has 15 report variants, batch liquidation and more PDFs.
+- **Features outside the ten flows differ.** Next.js has 15 report variants, batch liquidation and more PDFs.
   Luxel has stale-write refusal, idempotent writes, operator agency scope, a language switch and one-click "mark as
   collected". See `PARITY.md`. Count them as features. Do not time them.
-- **Print.** Next.js has a print button that uses a hidden iframe. In Luxel and Astro, printing is the browser's print of
-  the downloaded PDF.
 - **Operator scope.** OPERADOR data visibility differs because of the API: Luxel scopes operators to assigned agencies,
   while the REST API does not. Time everything as ADMIN.
 
-### 4. The selected flows (exact steps; identical function in all three)
-Use ADMIN unless stated. Tag created values `cmp-…`.
+### 4. The ten heavy flows (exact steps; the same steps in all three)
+Use ADMIN unless stated. Tag created values `cmp-…`. Measure only these ten.
 
-**S1 Guide.** (1) Guías → new guide. The suggested number is editable, and the date defaults to today. (2) Pick an active
-agency. Line 1: a product, quantity 10, price prefilled from the product, collection % 20. Line 2: another product,
-quantity 5, % 30. Watch the line totals and the total. (3) Save. You land on the guide detail with 2 lines, status
-"En venta", and inventory shows two outgoing movements. (4) Edit: line 1 quantity to 8, add a third line (quantity 2, 25 %),
-then save. The detail shows 3 lines. (5) Annul (confirm): the status becomes "Anulada" and the stock returns. Reactivate (confirm):
-the status is "En venta" again. (6) Saving with a duplicate guide number shows the backend message and keeps the draft.
+| ID | Flow | Steps (ADMIN, Spanish UI; created values tagged `cmp-<run>`) | Why it is heavy |
+|---|---|---|---|
+| F1 | S5 Dashboard de cobranza | Reportes → the dashboard. Check the 4 KPIs ("Estimado 50% total", "Deuda por cobrar", "Guías vencidas (30 días)", "Estimado 50% guías vencidas"), the bars "Estimado 50% por mes" and "Estimado por estado de guía" (amount and %), the table "Estimado por agencia", at most 10 bars in "Top 10 agencias con más deuda", and the pager (months and agencies, 20 per page). OPERADOR: no dashboard data. | Heaviest read: two report endpoints, aggregation by month, state, agency and debtor, four charts and a table |
+| F2 | S1a Nueva guía | Guías → "Nueva guía": the suggested number is editable and the date is today in Lima. Agencia Miraflores. Line 1 El Comercio (price prefilled 3.50) qty 10, % 20; "+ Añadir producto"; line 2 Gestión (4.00) qty 5, % 30. Line totals 7.00 and 6.00, total 13.00. "Crear guía" → detail, "En venta", two lines. | Longest form: repeatable lines, server-prefilled prices, live totals, server validation |
+| F3 | S1b Editar guía | On the F2-style guide: "Editar" → line 1 qty 8, add Perú21 qty 2, % 25 → "Guardar cambios" → three lines, line 1 at 8. The kardex shows the reconciliation (Devolución 10, Salida guía 8, "Ajuste por edición de guía"). Then a duplicate number (G000011) is refused with the backend message and the draft is kept. | Line reconciliation by `detalle_guia_id`, stock adjustments, server error round-trip keeping the draft |
+| F4 | S1c Anular + reactivar guía | Guide detail → "Anular" → confirmation → "Anular guía": "Anulada", no "Editar", the kardex shows the return of 10 ("Guía anulada"). Then "Reactivar" → "Reactivar guía": "En venta", the kardex shows a new dispatch of 10 ("Guía reactivada"). | Two state transitions, each moving stock, with confirmation screens |
+| F5 | S2a Nueva liquidación | From the "En venta" guide → "Liquidar": returns 3 and 0; line 2 % cobro 30 → 35 (precio a liquidar 1.40); total S/ 11.90; observación; pago a cuenta 1.00 → "Crear liquidación" → detail "Liquidado" with a "Pendiente" collection; the kardex shows Devolución 3. | Per-line money math (returns, sold, % cobro, price), implicit collection, guide state recalculated, stock effect |
+| F6 | S2b Liquidación: detalle + anular | Liquidaciones → search the guide number → "Abrir": the Cobranza block shows Monto total S/ 11.90, A cuenta S/ 1.00, Saldo pendiente S/ 10.90. "Anular" → confirmation → "Anular liquidación" → "Anulada" (its collection too). | Detail joining liquidation, guide and collection; annulment cascading to collection, guide state and stock |
+| F7 | S3 Cobranza parcial hasta COBRADO | Cobranzas → Estado "Pendiente", "Agencia o guía" = the guide → "Aplicar filtros" → "Abrir" → "Registrar pago". Refused in the form status: above the total and negative ("El importe pagado debe estar entre cero y el total de la cobranza."), 3 decimals ("Usa como máximo dos decimales."). Total paid = previous + 10.00 → still "Pendiente"; then the full amount → "Cobrado". | Money validation (range, decimals) with exact messages, cumulative amount, state change |
+| F8 | S4a Kardex del producto | Inventario → El Comercio → "Abrir": the kardex lists the guide dispatch (Salida guía 10) and the liquidation return (Devolución 3), and the Inventario stock equals the stock before the fixtures − 10 + 3. | Derived stock (never stored), long paged movement list with localized kinds |
+| F9 | S4b Movimiento manual ADMIN: crear + editar | Kardex → "Registrar movimiento manual": Tipo "Stock recibido" (INGRESO), Cantidad 50, Notas tag → "Guardar movimiento": stock +50. "Editar" on that movement → 40 → stock = before + 40. OPERADOR: no create or edit control. | Role rule (ADMIN only), edit of an existing movement, stock recomputed |
+| F10 | Login → guías con búsqueda → detalle | /login → Usuario, Contraseña → "Iniciar sesión" → shell. Guías → "Buscar por código o nombre" = G000011 → "Buscar" → "Abrir" → "Guía G000011" with its lines. | Session creation plus a list with a server search and a detail: the path every user takes first |
 
-**S2 Liquidation.** (1) From an "En venta" guide, start a liquidation. (2) Returns: line 1 = 3, line 2 = 0. Change line 2's
-collection % and check that "precio a liquidar" = price × % / 100 (2 decimals), and that sold, % sold, subtotals and
-"Total a cobrar" update. (3) Payment on account below the total, then save. You land on the liquidation detail ("Liquidado"). Its
-collection is "Pendiente" with paid = payment on account, the guide's status is recalculated, and inventory shows the
-return. (4) Annul (confirm): the liquidation and its collection become "Anulada", the guide status is recalculated, and
-its lines can be liquidated again. (5) A payment on account above the total is refused, and nothing is saved.
-
-**S3 Collection.** (1) Cobranzas → filter "Pendiente" → the S2 collection → register payment with total paid = previous + 10.00.
-It stays "Pendiente". (2) Register payment = full amount, and it becomes "Cobrado". Amounts above the total, negative amounts
-and amounts with 3 decimals are refused with a message.
-
-**S4 Inventory.** (1) Inventario → the S1 product shows the automatic movements of S1 and S2, which are not editable. (2) As ADMIN,
-register an incoming movement of 50 and edit it to 40. The stock follows. (3) As OPERADOR there is no create or edit control,
-and forcing the URL or request is refused by the server.
-
-**S5 Collection dashboard** (ADMIN). It shows 4 KPIs, bars of the 50 % estimate per month, bars per guide status with %,
-a table per agency, and the top 10 debtors as bars. The numbers must match across the three. As OPERADOR it is refused.
-Next.js opens the page and its API refuses the data; that is a recorded difference.
-
-**S6 PDF.** "Descargar PDF" on the S1 guide and on the S2 liquidation gives `guia-<number>.pdf` and `liquidacion-<id>.pdf`.
-Requests without a session or for out-of-scope records are refused.
-
-Secondary shared flows (lists and simple CRUD) are listed in `PARITY.md` §3.
+S6 PDF is excluded by the owner's decision (all three offer "Descargar PDF"; it is not timed).
+Fixtures: F3, F4 and F5 start from a tagged two-line guide created as in F2; F6, F7 and F8 also from its liquidation created as in F5.
+Our driver for these steps is `docs/comparison/scripts/flows/luxel.mjs` (shared by all three).
 
 ### 5. What to measure and how
 Follow `METHOD.md`. Use our scripts (`docs/comparison/scripts/`) or your own tools, and say which.
@@ -98,9 +82,9 @@ Follow `METHOD.md`. Use our scripts (`docs/comparison/scripts/`) or your own too
   (transfer and decoded), total transfer, request count. Use the mobile profile (Lighthouse default simulated throttling) and
   desktop, **cold** (new profile, empty cache) and **warm** (repeat visit). At least 15 runs per framework × flow ×
   profile × cache, interleaved across frameworks. Report the median, IQR, min and max.
-- **Server under load** (k6 or equivalent): p50/p95/p99 latency, error rate and throughput for S1, S2 and S5 page sequences,
+- **Server under load** (k6 or equivalent): p50/p95/p99 latency, error rate and throughput for the F2, F5 and F1 page sequences,
   one framework at a time (the backend is shared), with a ramp to 20 virtual users unless agreed otherwise.
-- **Accessibility**: axe-core violations per screen of S1–S6, plus a keyboard-only pass of each flow with visible focus.
+- **Accessibility**: axe-core violations per screen of F1–F10, plus a keyboard-only pass of each flow with visible focus.
 - **Security headers** and **token handling** (what page JavaScript can read after login).
 - **Code and build** (needs source access): lines of code, client assets per page, image size, build time, and the time
   to make one fixed change (add the "Dirección" column to the agencies list and detail) in each framework.
@@ -125,7 +109,7 @@ For each frontend, and on the selected flows in particular:
 ### 7. Report template
 1. **Summary**: one paragraph per framework, plus a verdict table per metric (win / tie / loss, ties when the IQRs overlap).
 2. **Conditions**: setup, tools and versions, location, dates, and anything that differed from `METHOD.md`.
-3. **Per-flow tables** (S1–S6, then secondary flows) for each profile and cache state:
+3. **Per-flow tables** (F1–F10) for each profile and cache state:
 
    | Metric | Luxel median [IQR] | Next.js median [IQR] | Astro median [IQR] | Verdict | Runs | Raw data |
    |---|---|---|---|---|---|---|
@@ -175,56 +159,40 @@ Luxel**. Tu informe es el veredicto. Nuestras propias mediciones son solo una l�
 ### 3. Qué es igual y qué no (notas de equidad)
 Igual: el servicio backend, la base de datos, el borde y túnel de Cloudflare, el gateway Envoy, los límites del
 contenedor (CPU 50m de reserva / 500m de límite, memoria 128Mi / 512Mi, una réplica cada uno), la interfaz en español y
-la función de los flujos seleccionados (sección 4).
+la función de los diez flujos pesados (sección 4).
 
 Diferencias conocidas. Son condiciones de cada resultado, así que indícalas junto a tus números:
-- **Diseño visual.** Luxel y Astro comparten hoja de estilos y estructura. El Next.js fijado mantiene su propio diseño, con la misma
-  paleta pero con tablas. El peso de página y los tiempos de pintado lo incluyen.
+- **Diseño visual.** Los tres muestran las mismas pantallas, estructura y hoja de estilos en los diez flujos (paridad revisada por
+  vista, diferencia de píxeles frente a Luxel de 0.2–1.3%). Luxel añade un botón de idioma "English" (una brecha abierta).
 - **Ruta de la API.** Next.js y Astro llaman a la API REST del backend. Luxel llama a los modelos de lectura y eventos
   delegados del backend (`/aegis/v1`) sobre la misma base de datos.
 - **Manejo del token.** Next.js guarda el JWT en `localStorage` y llama a `/api` desde el navegador. Astro guarda el JWT en
   una cookie HttpOnly y renderiza en el servidor. Luxel guarda un id de sesión opaco HttpOnly, y el JWT nunca llega al navegador.
-- **Las funciones fuera de los flujos seleccionados difieren.** Next.js tiene 15 variantes de reportes, liquidación por lotes y más
+- **Las funciones fuera de los diez flujos difieren.** Next.js tiene 15 variantes de reportes, liquidación por lotes y más
   PDF. Luxel tiene rechazo de escrituras obsoletas, escrituras idempotentes, alcance de agencias por operador, cambio de idioma y
   "marcar como cobrada" en un clic. Ver `PARITY.md`. Cuéntalas como funciones. No las cronometres.
-- **Impresión.** Next.js tiene un botón de imprimir que usa un iframe oculto. En Luxel y Astro, imprimir es la impresión del PDF
-  descargado desde el navegador.
 - **Alcance del operador.** La visibilidad de datos del OPERADOR difiere por la API: Luxel limita a los operadores a las agencias
   asignadas y la API REST no. Cronometra todo como ADMIN.
 
-### 4. Los flujos seleccionados (pasos exactos; función idéntica en los tres)
-Usa ADMIN salvo que se indique otra cosa. Marca los valores creados con `cmp-…`.
+### 4. Los diez flujos pesados (pasos exactos; los mismos pasos en los tres)
+Usa ADMIN salvo que se indique otra cosa. Marca los valores creados con `cmp-…`. Mide solo estos diez.
 
-**S1 Guía.** (1) Guías → nueva guía. El número sugerido es editable y la fecha es hoy por defecto. (2) Elige una agencia activa.
-Línea 1: un producto, cantidad 10, precio precargado del producto, % de cobro 20. Línea 2: otro producto, cantidad 5,
-% 30. Observa los totales por línea y el total. (3) Guarda. Llegas al detalle de la guía con 2 líneas, estado "En venta",
-y el inventario muestra dos salidas. (4) Edita: cantidad de la línea 1 a 8, añade una tercera línea (cantidad 2, 25 %) y
-guarda. El detalle muestra 3 líneas. (5) Anula (confirmando): el estado pasa a "Anulada" y el stock vuelve. Reactiva (confirmando):
-vuelve a "En venta". (6) Guardar con un número de guía duplicado muestra el mensaje del backend y conserva el borrador.
+| ID | Flujo | Pasos (ADMIN, interfaz en español; valores creados marcados `cmp-<run>`) | Por qué es pesado |
+|---|---|---|---|
+| F1 | S5 Dashboard de cobranza | Reportes → el dashboard. Revisa los 4 KPI ("Estimado 50% total", "Deuda por cobrar", "Guías vencidas (30 días)", "Estimado 50% guías vencidas"), las barras "Estimado 50% por mes" y "Estimado por estado de guía" (importe y %), la tabla "Estimado por agencia", como máximo 10 barras en "Top 10 agencias con más deuda" y el paginador (meses y agencias, 20 por página). OPERADOR: sin datos del dashboard. | La lectura más pesada: dos endpoints de reportes, agregación por mes, estado, agencia y deudor, cuatro gráficos y una tabla |
+| F2 | S1a Nueva guía | Guías → "Nueva guía": el número sugerido es editable y la fecha es hoy en Lima. Agencia Miraflores. Línea 1 El Comercio (precio precargado 3.50) cant. 10, % 20; "+ Añadir producto"; línea 2 Gestión (4.00) cant. 5, % 30. Totales por línea 7.00 y 6.00, total 13.00. "Crear guía" → detalle, "En venta", dos líneas. | El formulario más largo: líneas repetibles, precios precargados por el servidor, totales en vivo, validación en servidor |
+| F3 | S1b Editar guía | Sobre la guía de F2: "Editar" → línea 1 cant. 8, añade Perú21 cant. 2, % 25 → "Guardar cambios" → tres líneas, la 1 en 8. El kardex muestra la conciliación (Devolución 10, Salida guía 8, "Ajuste por edición de guía"). Luego un número duplicado (G000011) se rechaza con el mensaje del backend y se conserva el borrador. | Conciliación de líneas por `detalle_guia_id`, ajustes de stock, error del servidor que conserva el borrador |
+| F4 | S1c Anular + reactivar guía | Detalle de la guía → "Anular" → confirmación → "Anular guía": "Anulada", sin "Editar", el kardex muestra la devolución de 10 ("Guía anulada"). Luego "Reactivar" → "Reactivar guía": "En venta", el kardex muestra una nueva salida de 10 ("Guía reactivada"). | Dos transiciones de estado, cada una mueve stock, con pantallas de confirmación |
+| F5 | S2a Nueva liquidación | Desde la guía "En venta" → "Liquidar": devoluciones 3 y 0; % cobro de la línea 2 de 30 a 35 (precio a liquidar 1.40); total S/ 11.90; observación; pago a cuenta 1.00 → "Crear liquidación" → detalle "Liquidado" con cobranza "Pendiente"; el kardex muestra Devolución 3. | Cálculo de dinero por línea (devoluciones, vendido, % cobro, precio), cobranza implícita, estado de la guía recalculado, efecto en stock |
+| F6 | S2b Liquidación: detalle + anular | Liquidaciones → busca el número de guía → "Abrir": el bloque Cobranza muestra Monto total S/ 11.90, A cuenta S/ 1.00, Saldo pendiente S/ 10.90. "Anular" → confirmación → "Anular liquidación" → "Anulada" (también su cobranza). | Detalle que une liquidación, guía y cobranza; la anulación se propaga a cobranza, estado de la guía y stock |
+| F7 | S3 Cobranza parcial hasta COBRADO | Cobranzas → Estado "Pendiente", "Agencia o guía" = la guía → "Aplicar filtros" → "Abrir" → "Registrar pago". Rechazos en el estado del formulario: por encima del total y negativo ("El importe pagado debe estar entre cero y el total de la cobranza."), 3 decimales ("Usa como máximo dos decimales."). Total pagado = anterior + 10.00 → sigue "Pendiente"; luego el monto completo → "Cobrado". | Validación de dinero (rango, decimales) con mensajes exactos, importe acumulado, cambio de estado |
+| F8 | S4a Kardex del producto | Inventario → El Comercio → "Abrir": el kardex lista la salida de la guía (Salida guía 10) y la devolución de la liquidación (Devolución 3), y el stock de Inventario es el de antes de los datos de prueba − 10 + 3. | Stock derivado (nunca guardado), lista larga y paginada de movimientos con tipos localizados |
+| F9 | S4b Movimiento manual ADMIN: crear + editar | Kardex → "Registrar movimiento manual": Tipo "Stock recibido" (INGRESO), Cantidad 50, Notas con la marca → "Guardar movimiento": stock +50. "Editar" en ese movimiento → 40 → stock = antes + 40. OPERADOR: sin control para crear ni editar. | Regla de rol (solo ADMIN), edición de un movimiento existente, stock recalculado |
+| F10 | Login → guías con búsqueda → detalle | /login → Usuario, Contraseña → "Iniciar sesión" → shell. Guías → "Buscar por código o nombre" = G000011 → "Buscar" → "Abrir" → "Guía G000011" con sus líneas. | Creación de sesión más una lista con búsqueda en servidor y un detalle: el camino que todo usuario hace primero |
 
-**S2 Liquidación.** (1) Desde una guía "En venta", inicia una liquidación. (2) Devoluciones: línea 1 = 3, línea 2 = 0.
-Cambia el % de cobro de la línea 2 y comprueba que "precio a liquidar" = precio × % / 100 (2 decimales), y que vendido,
-% de venta, subtotales y "Total a cobrar" se actualizan. (3) Pago a cuenta menor que el total y guarda. Llegas al detalle de la
-liquidación ("Liquidado"). Su cobranza queda "Pendiente" con pagado = pago a cuenta, el estado de la guía se recalcula y el
-inventario muestra la devolución. (4) Anula (confirmando): la liquidación y su cobranza pasan a "Anulada", el estado de la guía se
-recalcula y sus líneas se pueden volver a liquidar. (5) Un pago a cuenta mayor que el total se rechaza y no se guarda nada.
-
-**S3 Cobranza.** (1) Cobranzas → filtro "Pendiente" → la cobranza de S2 → registrar pago con total pagado = anterior + 10.00.
-Sigue "Pendiente". (2) Registrar un pago = monto total y pasa a "Cobrado". Los importes mayores que el total, negativos o con
-3 decimales se rechazan con un mensaje.
-
-**S4 Inventario.** (1) Inventario → el producto de S1 muestra los movimientos automáticos de S1 y S2, que no son editables.
-(2) Como ADMIN, registra un ingreso de 50 y edítalo a 40. El stock acompaña. (3) Como OPERADOR no hay control de alta ni de
-edición, y forzar la URL o la petición lo rechaza el servidor.
-
-**S5 Dashboard de cobranza** (ADMIN). Muestra 4 KPI, barras del estimado 50 % por mes, barras por estado de guía con %,
-una tabla por agencia y las 10 agencias con más deuda en barras. Los números deben coincidir en los tres. Como OPERADOR
-se rechaza. Next.js abre la página y su API rechaza los datos; es una diferencia registrada.
-
-**S6 PDF.** "Descargar PDF" en la guía de S1 y en la liquidación de S2 da `guia-<número>.pdf` y `liquidacion-<id>.pdf`.
-Las peticiones sin sesión o para registros fuera de alcance se rechazan.
-
-Los flujos secundarios compartidos (listas y altas simples) están en `PARITY.md` §3.
+S6 PDF queda fuera por decisión del propietario (los tres ofrecen "Descargar PDF"; no se cronometra).
+Datos de prueba: F3, F4 y F5 parten de una guía marcada de dos líneas creada como en F2; F6, F7 y F8 además de su liquidación creada como en F5.
+Nuestro driver de estos pasos es `docs/comparison/scripts/flows/luxel.mjs` (compartido por los tres).
 
 ### 5. Qué medir y cómo
 Sigue `METHOD.md`. Usa nuestros scripts (`docs/comparison/scripts/`) o tus herramientas, e indica cuáles.
@@ -234,9 +202,9 @@ Sigue `METHOD.md`. Usa nuestros scripts (`docs/comparison/scripts/`) o tus herra
   (visita repetida). Al menos 15 corridas por framework × flujo × perfil × caché, intercaladas entre frameworks. Informa la
   mediana, el IQR, el mínimo y el máximo.
 - **Servidor bajo carga** (k6 o equivalente): latencia p50/p95/p99, tasa de errores y rendimiento para las secuencias de
-  páginas de S1, S2 y S5, un framework a la vez (el backend es compartido), con una rampa hasta 20 usuarios virtuales salvo
+  páginas de F2, F5 y F1, un framework a la vez (el backend es compartido), con una rampa hasta 20 usuarios virtuales salvo
   acuerdo distinto.
-- **Accesibilidad**: violaciones de axe-core por pantalla de S1–S6 y un recorrido de cada flujo solo con teclado y foco visible.
+- **Accesibilidad**: violaciones de axe-core por pantalla de F1–F10 y un recorrido de cada flujo solo con teclado y foco visible.
 - **Cabeceras de seguridad** y **manejo del token** (qué puede leer el JavaScript de la página tras iniciar sesión).
 - **Código y build** (requiere acceso al código): líneas de código, recursos de cliente por página, tamaño de imagen, tiempo de
   build y el tiempo para hacer un cambio fijo (añadir la columna "Dirección" a la lista y al detalle de agencias) en cada framework.
@@ -263,7 +231,7 @@ En cada frontend, y sobre todo en los flujos seleccionados:
 1. **Resumen**: un párrafo por framework y una tabla de veredicto por métrica (gana / empate / pierde; empate cuando los IQR
    se solapan).
 2. **Condiciones**: montaje, herramientas y versiones, ubicación, fechas y todo lo que difiera de `METHOD.md`.
-3. **Tablas por flujo** (S1–S6, luego los secundarios) para cada perfil y estado de caché:
+3. **Tablas por flujo** (F1–F10) para cada perfil y estado de caché:
 
    | Métrica | Luxel mediana [IQR] | Next.js mediana [IQR] | Astro mediana [IQR] | Veredicto | Corridas | Datos en bruto |
    |---|---|---|---|---|---|---|

@@ -32,10 +32,29 @@ Luxel's stale-write protection) are listed as features and never timed.
 
 ## 2. Flows (all as an ADMIN tester, Spanish UI)
 
-Primary: the six selected flows S1-S6 in [PARITY.md](PARITY.md) §4, which have identical function in all three
-(guide create, edit, annul and reactivate; liquidation create and annul; partial collection payment; inventory movements;
-collection dashboard; guide and liquidation PDFs). Secondary: the shared basic flows in PARITY.md §3 (lists, simple CRUD).
-The exact steps per framework are in `scripts/flows/<framework>.mjs`, one implementation per framework driving the real UI.
+The ten heavy flows F1–F10 in [PARITY.md](PARITY.md) §4 (owner, COORD 16:55Z), the same ten on all three frontends:
+F1 collection dashboard; F2 new guide; F3 edit guide; F4 annul and reactivate a guide; F5 new liquidation; F6 liquidation
+detail and annulment; F7 partial collection payment up to COBRADO; F8 product kardex; F9 ADMIN manual movement create and
+edit; F10 login, guide search and guide detail. S6 PDF is excluded. Nothing else is timed.
+
+| ID | Flow | Steps (ADMIN, Spanish UI; created values tagged `cmp-<run>`) | Why it is heavy |
+|---|---|---|---|
+| F1 | S5 Dashboard de cobranza | Reportes → the dashboard. Check the 4 KPIs ("Estimado 50% total", "Deuda por cobrar", "Guías vencidas (30 días)", "Estimado 50% guías vencidas"), the bars "Estimado 50% por mes" and "Estimado por estado de guía" (amount and %), the table "Estimado por agencia", at most 10 bars in "Top 10 agencias con más deuda", and the pager (months and agencies, 20 per page). OPERADOR: no dashboard data. | Heaviest read: two report endpoints, aggregation by month, state, agency and debtor, four charts and a table |
+| F2 | S1a Nueva guía | Guías → "Nueva guía": the suggested number is editable and the date is today in Lima. Agencia Miraflores. Line 1 El Comercio (price prefilled 3.50) qty 10, % 20; "+ Añadir producto"; line 2 Gestión (4.00) qty 5, % 30. Line totals 7.00 and 6.00, total 13.00. "Crear guía" → detail, "En venta", two lines. | Longest form: repeatable lines, server-prefilled prices, live totals, server validation |
+| F3 | S1b Editar guía | On the F2-style guide: "Editar" → line 1 qty 8, add Perú21 qty 2, % 25 → "Guardar cambios" → three lines, line 1 at 8. The kardex shows the reconciliation (Devolución 10, Salida guía 8, "Ajuste por edición de guía"). Then a duplicate number (G000011) is refused with the backend message and the draft is kept. | Line reconciliation by `detalle_guia_id`, stock adjustments, server error round-trip keeping the draft |
+| F4 | S1c Anular + reactivar guía | Guide detail → "Anular" → confirmation → "Anular guía": "Anulada", no "Editar", the kardex shows the return of 10 ("Guía anulada"). Then "Reactivar" → "Reactivar guía": "En venta", the kardex shows a new dispatch of 10 ("Guía reactivada"). | Two state transitions, each moving stock, with confirmation screens |
+| F5 | S2a Nueva liquidación | From the "En venta" guide → "Liquidar": returns 3 and 0; line 2 % cobro 30 → 35 (precio a liquidar 1.40); total S/ 11.90; observación; pago a cuenta 1.00 → "Crear liquidación" → detail "Liquidado" with a "Pendiente" collection; the kardex shows Devolución 3. | Per-line money math (returns, sold, % cobro, price), implicit collection, guide state recalculated, stock effect |
+| F6 | S2b Liquidación: detalle + anular | Liquidaciones → search the guide number → "Abrir": the Cobranza block shows Monto total S/ 11.90, A cuenta S/ 1.00, Saldo pendiente S/ 10.90. "Anular" → confirmation → "Anular liquidación" → "Anulada" (its collection too). | Detail joining liquidation, guide and collection; annulment cascading to collection, guide state and stock |
+| F7 | S3 Cobranza parcial hasta COBRADO | Cobranzas → Estado "Pendiente", "Agencia o guía" = the guide → "Aplicar filtros" → "Abrir" → "Registrar pago". Refused in the form status: above the total and negative ("El importe pagado debe estar entre cero y el total de la cobranza."), 3 decimals ("Usa como máximo dos decimales."). Total paid = previous + 10.00 → still "Pendiente"; then the full amount → "Cobrado". | Money validation (range, decimals) with exact messages, cumulative amount, state change |
+| F8 | S4a Kardex del producto | Inventario → El Comercio → "Abrir": the kardex lists the guide dispatch (Salida guía 10) and the liquidation return (Devolución 3), and the Inventario stock equals the stock before the fixtures − 10 + 3. | Derived stock (never stored), long paged movement list with localized kinds |
+| F9 | S4b Movimiento manual ADMIN: crear + editar | Kardex → "Registrar movimiento manual": Tipo "Stock recibido" (INGRESO), Cantidad 50, Notas tag → "Guardar movimiento": stock +50. "Editar" on that movement → 40 → stock = before + 40. OPERADOR: no create or edit control. | Role rule (ADMIN only), edit of an existing movement, stock recomputed |
+| F10 | Login → guías con búsqueda → detalle | /login → Usuario, Contraseña → "Iniciar sesión" → shell. Guías → "Buscar por código o nombre" = G000011 → "Buscar" → "Abrir" → "Guía G000011" with its lines. | Session creation plus a list with a server search and a detail: the path every user takes first |
+
+S6 PDF is excluded by the owner's decision (all three offer "Descargar PDF"; it is not timed).
+Fixtures: F3, F4 and F5 start from a tagged two-line guide created as in F2; F6, F7 and F8 also from its liquidation created as in F5.
+The driver is `scripts/flows/luxel.mjs` (`flows.F1`–`flows.F10`); `next.mjs` and `astro.mjs` export the same functions.
+
+The steps are one implementation in `scripts/flows/luxel.mjs`, shared by `next.mjs` and `astro.mjs`, driving the real UI of each frontend.
 
 ## 3. Measurements
 
@@ -56,7 +75,7 @@ outlier is removed unless the raw file shows the run failed. A failed run is rep
 
 ### 3.2 Server load (k6)
 - Tool: k6, `scripts/load/k6-<framework>.js`. Each script replays the HTTP requests that a real browser makes for
-  S1, S2 and S5 in that framework, recorded from a HAR and checked against it (`scripts/load/verify-har.mjs`).
+  F2, F5 and F1 in that framework, recorded from a HAR and checked against it (`scripts/load/verify-har.mjs`).
 - Load profile: ramp 0→20 virtual users over 2 min, hold 5 min, ramp down. One framework at a time, never in parallel
   (the backend is shared). Ten minutes of rest between frameworks.
 - Metrics: request latency p50/p95/p99, error rate, throughput. Container CPU and memory come from the cluster
@@ -66,7 +85,7 @@ outlier is removed unless the raw file shows the run failed. A failed run is rep
   three images, which require access to the sources (see §6).
 
 ### 3.3 Accessibility, keyboard, security, token handling
-- axe-core 4.x via Playwright on every screen of S1–S6 and the secondary flows (`scripts/a11y/axe.mjs`). Reports the count of violations by
+- axe-core 4.x via Playwright on every screen of F1–F10 (`scripts/a11y/axe.mjs`). Reports the count of violations by
   impact and rule. No manual triage is hidden.
 - Keyboard: `scripts/a11y/keyboard.mjs` checks that each flow can be finished with the keyboard alone (Tab, Shift+Tab,
   Enter, Space), that the focus is always visible, and the order of the main controls.
@@ -91,7 +110,7 @@ outlier is removed unless the raw file shows the run failed. A failed run is rep
    as raw JSON plus a generated summary.
 4. Compare with our baseline in `results/`. If your numbers differ, publish them with your conditions.
 
-Writes: S1, S2, S3 and S4 create guides, liquidations, payments and movements in the shared demo database. Every write uses a unique
+Writes: F2–F9 and their fixtures create guides, liquidations, payments and movements in the shared demo database. Every write uses a unique
 suffix `cmp-<run-id>`. The data is reset to the demo seed between measurement campaigns, never during one.
 
 ## 5. Claims policy

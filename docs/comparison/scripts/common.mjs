@@ -9,7 +9,8 @@ delete process.env.DEBUG;
 delete process.env.PWDEBUG;
 
 export const frameworks = ['luxel', 'next', 'astro'];
-export const flowIds = [...Array.from({length: 6}, (_, i) => 'S' + (i + 1)), ...Array.from({length: 10}, (_, i) => 'B' + (i + 1))];
+// The ten heavy flows (owner, COORD 16:55Z): the parity set, the measurement set and the external review's flow list.
+export const flowIds = Array.from({ length: 10 }, (_, i) => 'F' + (i + 1));
 export const here = fileURLToPath(new URL('.', import.meta.url));
 const defaults = {
   luxel: 'https://sidec.tyc-iasolutions.com',

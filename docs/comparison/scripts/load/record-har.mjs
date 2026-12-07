@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { browser, cli, credentials, failure, frontend, isMain, json, options } from '../common.mjs';
 import { context, entries, routes } from '../flows/ui.mjs';
 
-export const loadFlows = ['S1', 'S2', 'S5'];
+export const loadFlows = ['F2', 'F5', 'F1'];
 const sensitive = /^(?:authorization|proxy-authorization|cookie|set-cookie|x-csrf-token|x-luxel-csrf|x-luxel-view-key)$/i;
 const requestHeaders = /^(?:accept|content-type|origin|referer|rsc|next-url|next-router-state-tree|next-router-prefetch|next-router-segment-prefetch|sec-fetch-site|sec-fetch-mode|sec-fetch-dest)$/i;
 const responseHeaders = /^(?:content-type|content-encoding|cf-ray|cf-cache-status|location)$/i;
@@ -166,7 +166,7 @@ export async function recordHar(cfg) {
           await app.prepare(page, ctx, id);
           captured.phase('flow');
           const key = entries[id];
-          await page.goto(ctx.origin + (id === 'S2' ? ctx.guide.path : routes[framework][key]));
+          await page.goto(ctx.origin + routes[framework][key]);
           ctx.entry = key;
           await app.flows[id](page, ctx);
           // Let asset requests triggered by the final UI action settle before taking the snapshot.

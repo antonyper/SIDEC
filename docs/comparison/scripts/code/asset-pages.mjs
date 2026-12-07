@@ -60,7 +60,7 @@ export async function measurePages(cfg) {
           seen.add(label);
           await measure(label, () => page.reload());
         };
-        for (const id of ['B2', 'B4', 'B5', 'B7', 'B9', 'B10', 'S5']) {
+        for (const id of ['F1', 'F8', 'F10']) {
           try {
             await app.flows[id](page, ctx);
           } catch (error) {

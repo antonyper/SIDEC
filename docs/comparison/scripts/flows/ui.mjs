@@ -2,11 +2,11 @@ import { base, credentials, runId } from '../common.mjs';
 
 export const seed = { agency: 'Agencia Miraflores', products: ['El Comercio', 'Gestión', 'Perú21'] };
 export const routes = {
-  luxel: { login: '/dom/login-es', home: '/dom/dashboard-es', Agencias: '/dom/agencies-es', Productos: '/dom/products-es', Guías: '/dom/guides-es', Liquidaciones: '/dom/liquidations-es', Cobranzas: '/dom/collections-es', Inventario: '/dom/inventory-es', Usuarios: '/dom/users-es' },
-  next: { login: '/login', home: '/', Agencias: '/agencias', Productos: '/productos', Guías: '/guias', Liquidaciones: '/liquidaciones', Cobranzas: '/cobranzas', Inventario: '/inventario', Usuarios: '/usuarios', dashboard: '/reportes/dashboard-cobranza' },
+  luxel: { login: '/dom/login-es', home: '/dom/dashboard-es', Agencias: '/dom/agencies-es', Productos: '/dom/products-es', Guías: '/dom/guides-es', Liquidaciones: '/dom/liquidations-es', Cobranzas: '/dom/collections-es', Inventario: '/dom/inventory-es', Usuarios: '/dom/users-es', Reportes: '/dom/collection-dashboard-es' },
+  next: { login: '/login', home: '/', Agencias: '/agencias', Productos: '/productos', Guías: '/guias', Liquidaciones: '/liquidaciones', Cobranzas: '/cobranzas', Inventario: '/inventario', Usuarios: '/usuarios', Reportes: '/reportes/dashboard-cobranza', dashboard: '/reportes/dashboard-cobranza' },
 };
 routes.astro = routes.next;
-export const entries = { S1: 'Guías', S2: 'Guías', S3: 'Cobranzas', S4: 'Inventario', S5: 'dashboard', S6: 'Guías', B1: 'login', B2: 'Agencias', B3: 'Agencias', B4: 'Productos', B5: 'Guías', B6: 'Guías', B7: 'Liquidaciones', B8: 'Cobranzas', B9: 'Inventario', B10: 'Usuarios' };
+export const entries = { F1: 'Reportes', F2: 'Guías', F3: 'Guías', F4: 'Guías', F5: 'Guías', F6: 'Liquidaciones', F7: 'Cobranzas', F8: 'Inventario', F9: 'Inventario', F10: 'login' };
 export const field = (scope, name) => scope.getByLabel(name, { exact: typeof name === 'string' });
 export const heading = (page, name) => page.getByRole('heading', { name, exact: typeof name === 'string' });
 export const labelText = (page, name) => page.getByText(name, { exact: typeof name === 'string' });

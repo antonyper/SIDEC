@@ -83,11 +83,10 @@ function networkCapture(client) {
 }
 
 export function startPath(framework, id, ctx) {
-  if (id === 'S2' || id === 'S6') return ctx.guide?.path;
   return routes[framework][entries[id]];
 }
 
-const unavailable = (framework, id) => framework === 'luxel' && ['S1', 'S2', 'S3', 'S5', 'S6'].includes(id);
+const unavailable = () => false;
 
 async function sample(deps, cfg, framework, id, profile, run, record) {
   const { puppeteer, chromium, startFlow, desktopConfig } = deps;
@@ -117,7 +116,7 @@ async function sample(deps, cfg, framework, id, profile, run, record) {
       client = await pp.createCDPSession();
       await client.send('Network.enable');
       requests = networkCapture(client);
-      if (id !== 'B1') await app.login(page, contexts.cold);
+      if (!app.signsIn.has(id)) await app.login(page, contexts.cold);
       for (const ctx of Object.values(contexts)) await app.prepare(page, ctx, id);
     }
   } catch (error) {
@@ -146,7 +145,7 @@ async function sample(deps, cfg, framework, id, profile, run, record) {
           await page.goto('about:blank');
           await client.send('Network.clearBrowserCache');
         }
-        if (id === 'B1' && cache === 'warm') {
+        if (app.signsIn.has(id) && cache === 'warm') {
           await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
           await page.context().clearCookies();
         }
@@ -154,7 +153,7 @@ async function sample(deps, cfg, framework, id, profile, run, record) {
         if (profile === 'desktop') flowOptions.config = desktopConfig;
         flow = await startFlow(pp, flowOptions);
         ctx.entry = entries[id];
-        ctx.measureLogin = id === 'B1';
+        ctx.measureLogin = app.signsIn.has(id);
         ctx.measure = async (interaction, after) => {
           const begin = requests.length;
           await flow.startTimespan({ stepName: interaction.name });

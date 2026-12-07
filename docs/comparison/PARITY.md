@@ -189,71 +189,25 @@ All as ADMIN, on the demo seed, in Spanish:
 Excluded from three-way measurement: everything marked ➖ in the Shared column. Next-only and Luxel-only features are
 reported as feature counts, not timings.
 
-## 4. Selected flows (owner decision D2 = b, focused)
+## 4. The ten heavy flows (owner, COORD 16:55Z)
 
-Rule: these flows have **identical function** in all three frontends. The pinned Next.js (unchanged) defines the
-function: fields, validations, calculations, state transitions, role rules, outcomes. Luxel's design defines the look
-for Luxel and Astro (D-VIS a). Whatever Luxel or Astro lacks below is built. The old branch
-`codex/aegis-feature-parity` named for this does not exist any more: it is not on the remote, in any local clone, or in any PR.
-The nearest merged work is PR #7 ("Add Aegis admin workflows"), already on main, so the missing Luxel pieces are new work.
+These ten flows are the parity set, the measurement set and the external review's flow list. They run the same steps on
+Luxel, Next.js and Astro, and all three pass them (local builds, 2026-12-07). They replace the earlier selected flows S1–S6
+and the secondary flows B1–B10 for measurement; section 3 stays as the record of the shared basic features.
 
-Why these six: they carry the most steps and detail. They cover multi-step forms with detail lines, state
-transitions that move stock and money, server-side money math, role rules, aggregate reports with charts, and binary
-downloads. Lists, search and simple CRUD (agencies, products, users) add little discrimination between frameworks. They stay
-shared (section 3) but are secondary.
+| ID | Flow | Steps (ADMIN, Spanish UI; created values tagged `cmp-<run>`) | Why it is heavy |
+|---|---|---|---|
+| F1 | S5 Dashboard de cobranza | Reportes → the dashboard. Check the 4 KPIs ("Estimado 50% total", "Deuda por cobrar", "Guías vencidas (30 días)", "Estimado 50% guías vencidas"), the bars "Estimado 50% por mes" and "Estimado por estado de guía" (amount and %), the table "Estimado por agencia", at most 10 bars in "Top 10 agencias con más deuda", and the pager (months and agencies, 20 per page). OPERADOR: no dashboard data. | Heaviest read: two report endpoints, aggregation by month, state, agency and debtor, four charts and a table |
+| F2 | S1a Nueva guía | Guías → "Nueva guía": the suggested number is editable and the date is today in Lima. Agencia Miraflores. Line 1 El Comercio (price prefilled 3.50) qty 10, % 20; "+ Añadir producto"; line 2 Gestión (4.00) qty 5, % 30. Line totals 7.00 and 6.00, total 13.00. "Crear guía" → detail, "En venta", two lines. | Longest form: repeatable lines, server-prefilled prices, live totals, server validation |
+| F3 | S1b Editar guía | On the F2-style guide: "Editar" → line 1 qty 8, add Perú21 qty 2, % 25 → "Guardar cambios" → three lines, line 1 at 8. The kardex shows the reconciliation (Devolución 10, Salida guía 8, "Ajuste por edición de guía"). Then a duplicate number (G000011) is refused with the backend message and the draft is kept. | Line reconciliation by `detalle_guia_id`, stock adjustments, server error round-trip keeping the draft |
+| F4 | S1c Anular + reactivar guía | Guide detail → "Anular" → confirmation → "Anular guía": "Anulada", no "Editar", the kardex shows the return of 10 ("Guía anulada"). Then "Reactivar" → "Reactivar guía": "En venta", the kardex shows a new dispatch of 10 ("Guía reactivada"). | Two state transitions, each moving stock, with confirmation screens |
+| F5 | S2a Nueva liquidación | From the "En venta" guide → "Liquidar": returns 3 and 0; line 2 % cobro 30 → 35 (precio a liquidar 1.40); total S/ 11.90; observación; pago a cuenta 1.00 → "Crear liquidación" → detail "Liquidado" with a "Pendiente" collection; the kardex shows Devolución 3. | Per-line money math (returns, sold, % cobro, price), implicit collection, guide state recalculated, stock effect |
+| F6 | S2b Liquidación: detalle + anular | Liquidaciones → search the guide number → "Abrir": the Cobranza block shows Monto total S/ 11.90, A cuenta S/ 1.00, Saldo pendiente S/ 10.90. "Anular" → confirmation → "Anular liquidación" → "Anulada" (its collection too). | Detail joining liquidation, guide and collection; annulment cascading to collection, guide state and stock |
+| F7 | S3 Cobranza parcial hasta COBRADO | Cobranzas → Estado "Pendiente", "Agencia o guía" = the guide → "Aplicar filtros" → "Abrir" → "Registrar pago". Refused in the form status: above the total and negative ("El importe pagado debe estar entre cero y el total de la cobranza."), 3 decimals ("Usa como máximo dos decimales."). Total paid = previous + 10.00 → still "Pendiente"; then the full amount → "Cobrado". | Money validation (range, decimals) with exact messages, cumulative amount, state change |
+| F8 | S4a Kardex del producto | Inventario → El Comercio → "Abrir": the kardex lists the guide dispatch (Salida guía 10) and the liquidation return (Devolución 3), and the Inventario stock equals the stock before the fixtures − 10 + 3. | Derived stock (never stored), long paged movement list with localized kinds |
+| F9 | S4b Movimiento manual ADMIN: crear + editar | Kardex → "Registrar movimiento manual": Tipo "Stock recibido" (INGRESO), Cantidad 50, Notas tag → "Guardar movimiento": stock +50. "Editar" on that movement → 40 → stock = before + 40. OPERADOR: no create or edit control. | Role rule (ADMIN only), edit of an existing movement, stock recomputed |
+| F10 | Login → guías con búsqueda → detalle | /login → Usuario, Contraseña → "Iniciar sesión" → shell. Guías → "Buscar por código o nombre" = G000011 → "Buscar" → "Abrir" → "Guía G000011" with its lines. | Session creation plus a list with a server search and a detail: the path every user takes first |
 
-| ID | Flow | Why selected | Next.js | Luxel today | Astro today |
-|---|---|---|---|---|---|
-| S1 | Guía: nueva (lines) + **editar** (lines reconciled by `detalle_guia_id`) + **anular / reactivar** | Longest form: repeatable lines, live totals, line reconciliation, 4 state transitions with stock effects | ✅ | nueva only | nueva (building) |
-| S2 | Liquidación: **nueva** (returns per line, % cobro, precio a liquidar, pago a cuenta) + detail + **anular** | Per-line money math, implicit cobranza, guide state recalculated, annulment returns stock | ✅ | detail only | detail (building) |
-| S3 | Cobranza: partial payment (cumulative amount paid) until COBRADO | Money validation (0..monto, 2 decimals), state change | ✅ | ✅ | building |
-| S4 | Inventario: product kardex + ADMIN manual movement create/edit (+ the stock effects of S1/S2) | Role rule (ADMIN only) and derived stock | ✅ | ✅ | building |
-| S5 | **Dashboard de cobranza** (ADMIN): 4 KPIs, 50 % estimate by month (bars), by guide state (bars), by agency (table), top 10 debtors (bars) | Heaviest read: two report endpoints, client- or server-side aggregation, charts | ✅ | ➖ | ➖ |
-| S6 | **PDF** of a guía and of a liquidación (download; print where the framework offers it) | Authenticated, object-scoped binary download | ✅ | ➖ | ➖ |
-
-### Exact steps (the reference for the build, the E2E tests and the external review)
-
-As ADMIN unless stated. "Agencia X" = a seeded active agency. Values tagged `cmp-<run>`.
-
-**S1 Guía**
-1. Guías → "Nueva guía". The suggested number (from `GET /guias/siguiente-numero`) is editable. Fecha = today.
-2. Choose Agencia X. Line 1: product P1, qty 10, price prefilled from P1 (editable), % cobro 20. Add line 2: P2, qty 5,
-   price prefilled, % 30. The line agency price, subtotals and the total update.
-3. Save → guide detail with both lines, estado EN_VENTA. Inventory shows SALIDA_GUIA −10 and −5.
-4. Edit: change line 1 qty to 8, add line 3 (P3, 2, 25 %), save → detail shows 3 lines; the existing lines keep their ids.
-5. Anular (confirm) → estado ANULADA, stock returned. Reactivar (confirm) → EN_VENTA, stock out again.
-6. Errors: duplicate number → backend message, draft kept. Annul refused on PARCIALMENTE_LIQUIDADA/LIQUIDADA (not offered).
-
-**S2 Liquidación**
-1. From an EN_VENTA guide (or Liquidaciones → nueva → choose the guide): lines listed with entregado, precio, % cobro.
-2. Enter devoluciones per line (line 1: 3; line 2: 0), adjust % cobro on line 2 (precio a liquidar recalculated =
-   precio × % / 100, 2 decimals). Vendido, % venta, subtotal and "Total a cobrar" update.
-3. Pago a cuenta = an amount below the total → save → liquidación detail (estado LIQUIDADO). Cobranza PENDIENTE with
-   pagado = pago a cuenta. Guide estado PARCIALMENTE_LIQUIDADA or LIQUIDADA by the lines liquidated.
-   Inventory DEVOLUCION +3.
-4. Anular (confirm) → liquidación ANULADA, its cobranza ANULADA, guide estado recalculated, lines unlocked.
-5. Errors: pago a cuenta > total → backend message, nothing saved; a line already liquidated is not offered.
-
-**S3 Cobranza**
-1. Cobranzas → filter PENDIENTE → the S2 cobranza → registrar pago: total pagado = previous + 10.00 → saved, PENDIENTE.
-2. Registrar pago = monto → COBRADO. Errors: > monto, negative, 3 decimals → refused with a message.
-
-**S4 Inventario**
-1. Inventario → P1 → kardex shows the S1/S2 movements (automatic, not editable).
-2. ADMIN: registrar movimiento INGRESO 50 → stock +50; edit it to 40 → stock reflects 40.
-3. OPERADOR: no create/edit control, and the movement form URL/event is refused on the server.
-
-**S5 Dashboard de cobranza**
-1. ADMIN opens it (Next: /reportes/dashboard-cobranza). It shows: "Estimado 50% total", "Deuda por cobrar",
-   "Guías vencidas (30 días)", "Estimado 50% guías vencidas"; bars "Estimado 50% por mes", bars "Estimado por estado de
-   guía" (with %), table "Estimado por agencia", bars "Top 10 agencias con más deuda". All values equal across the three
-   for the same data.
-2. OPERADOR: not reachable (server-side refusal in Luxel and Astro; in Next the page opens and the API refuses, a
-   recorded difference).
-
-**S6 PDF**
-1. From the S1 guide detail: "Descargar PDF" → file `guia-<numero>.pdf` (backend `GET /guias/{id}/pdf`).
-2. From the S2 liquidación detail: "Descargar PDF" → `liquidacion-<id>.pdf`.
-3. The same bytes structure (backend-generated) in all three. Unauthenticated or out-of-scope requests are refused.
-   "Imprimir" exists in Next. In Luxel and Astro it is the browser's print of the downloaded PDF (a recorded
-   difference: no JS print helper).
+S6 PDF is excluded by the owner's decision (all three offer "Descargar PDF"; it is not timed).
+Fixtures: F3, F4 and F5 start from a tagged two-line guide created as in F2; F6, F7 and F8 also from its liquidation created as in F5.
+The driver is `scripts/flows/luxel.mjs` (`flows.F1`–`flows.F10`); `next.mjs` and `astro.mjs` export the same functions.

@@ -25,12 +25,11 @@ test('all Node entry points load without installing browser dependencies', async
   }
 });
 
-test('Luxel selected flows identify their pending UI build', async () => {
-  const { flows } = await import('../flows/luxel.mjs');
-  for (const id of ['S5', 'S6']) {
-    await assert.rejects(flows[id](), { message: 'luxel ' + id + ': pending the Luxel selected-flows build' });
-  }
-  await assert.rejects(flows.S3(null, {}), { name: 'MissingFixture' });
+test('the ten heavy flows are the same functions on all three frontends', async () => {
+  const [luxel, next, astro] = await Promise.all(['luxel', 'next', 'astro'].map(name => import('../flows/' + name + '.mjs')));
+  assert.deepEqual(flowIds, ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10']);
+  for (const id of flowIds) assert.ok(luxel.flows[id] === next.flows[id] && next.flows[id] === astro.flows[id]);
+  await assert.rejects(luxel.flows.F7(null, {}), { name: 'MissingFixture' });
 });
 
 test('summary uses unrounded linear quartiles and preserves failed attempts', async () => {
