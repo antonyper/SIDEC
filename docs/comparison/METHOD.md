@@ -32,10 +32,10 @@ Luxel's stale-write protection) are listed as features and never timed.
 
 ## 2. Flows (all as an ADMIN tester, Spanish UI)
 
-F1 login → authenticated shell · F2 agencies list · F3 agency create · F4 products list · F5 guides list → guide detail ·
-F6 guide create (1 agency, 2 lines) · F7 liquidations list → detail · F8 collections list → register payment ·
-F9 inventory list → product movements · F10 users list. The exact steps per framework are in
-`scripts/flows/<framework>.mjs`, one implementation per framework driving the real UI.
+Primary: the six selected flows S1-S6 in [PARITY.md](PARITY.md) §4, which have identical function in all three
+(guide create, edit, annul and reactivate; liquidation create and annul; partial collection payment; inventory movements;
+collection dashboard; guide and liquidation PDFs). Secondary: the shared basic flows in PARITY.md §3 (lists, simple CRUD).
+The exact steps per framework are in `scripts/flows/<framework>.mjs`, one implementation per framework driving the real UI.
 
 ## 3. Measurements
 
@@ -56,7 +56,7 @@ outlier is removed unless the raw file shows the run failed. A failed run is rep
 
 ### 3.2 Server load (k6)
 - Tool: k6, `scripts/load/k6-<framework>.js`. Each script replays the HTTP requests that a real browser makes for
-  F2, F5 and F8 in that framework, recorded from a HAR and checked against it (`scripts/load/verify-har.mjs`).
+  S1, S2 and S5 in that framework, recorded from a HAR and checked against it (`scripts/load/verify-har.mjs`).
 - Load profile: ramp 0→20 virtual users over 2 min, hold 5 min, ramp down. One framework at a time, never in parallel
   (the backend is shared). Ten minutes of rest between frameworks.
 - Metrics: request latency p50/p95/p99, error rate, throughput. Container CPU and memory come from the cluster
@@ -66,7 +66,7 @@ outlier is removed unless the raw file shows the run failed. A failed run is rep
   three images, which require access to the sources (see §6).
 
 ### 3.3 Accessibility, keyboard, security, token handling
-- axe-core 4.x via Playwright on every screen of F1–F10 (`scripts/a11y/axe.mjs`). Reports the count of violations by
+- axe-core 4.x via Playwright on every screen of S1–S6 and the secondary flows (`scripts/a11y/axe.mjs`). Reports the count of violations by
   impact and rule. No manual triage is hidden.
 - Keyboard: `scripts/a11y/keyboard.mjs` checks that each flow can be finished with the keyboard alone (Tab, Shift+Tab,
   Enter, Space), that the focus is always visible, and the order of the main controls.

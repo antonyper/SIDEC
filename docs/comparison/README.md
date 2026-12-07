@@ -13,6 +13,7 @@ reviewer check our comparison, or replace it with their own.
 - [METHOD.md](METHOD.md): what is measured, how, and under which conditions.
 - [ACCESS.md](ACCESS.md): how a tester gets an account.
 - [TOKENS.md](TOKENS.md): how each frontend handles the session token.
+- [EXTERNAL-REVIEW-PROMPT.md](EXTERNAL-REVIEW-PROMPT.md): the brief for the external analyst (English and Spanish; draft for owner review).
 - `scripts/`: the reproducible measurement scripts. `results/`: raw data and summaries, one folder per campaign.
 
 Our own measured run is included as a **baseline for the reviewer to verify, with its conditions**. It is not the

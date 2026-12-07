@@ -1,6 +1,6 @@
 # SIDEC functional parity: pinned Next.js vs Luxel (baseline for the Astro build and for the measurements)
 
-Status: draft for the owner, 2026-12-07. Sources: the full feature inventories in `inventory/next-9a4dfc1.md` and
+Status: owner decisions applied 2026-12-07 10:40Z (D2 = b, focused on the selected flows below; D1, D3-D16 and D-VIS a accepted). Sources: the full feature inventories in `inventory/next-9a4dfc1.md` and
 `inventory/luxel-main.md` (every claim has a file:line citation there), Luxel screens captured from a local
 stack, and live checks on that stack.
 
@@ -12,6 +12,8 @@ stack, and live checks on that stack.
 
 Legend: ✅ present · ➖ absent · ≈ present with a difference (see the D-id). **Shared** = both have it. Astro builds the
 shared rows now. Rows with a D-id wait for the owner's decision (Astro's provisional choice is given).
+**Rows that belong to a selected flow (section 4: guide edit/annul/reactivate, liquidación nueva/annul, collection
+dashboard, guide and liquidación PDFs) are now built in Luxel and Astro; section 4 overrides their "not built".**
 
 ## 1. Matrix
 
@@ -153,7 +155,7 @@ shared rows now. Rows with a D-id wait for the owner's decision (Astro's provisi
 | ID | Difference | Options | Recommendation |
 |---|---|---|---|
 | D1 | Nav order and where Usuarios appears | a) Luxel order, b) Next order | **a**. The visual reference is Luxel. Order does not affect measurements. |
-| D2 | Next-only features: liquidación nueva/por agencia/anular, guide edit/annul/reactivate, PDFs, reports | a) leave out of Astro and out of the measurements; b) build in Astro and Luxel first | **a** for this comparison. They are not in Luxel, so a three-way measurement is impossible. Listed as "Next.js only" in the pack. |
+| D2 | Next-only features: liquidación nueva/por agencia/anular, guide edit/annul/reactivate, PDFs, reports | a) leave out; b) build in Astro and Luxel | **Owner: b, focused.** Only the selected flows (section 4) are built in Luxel and Astro. Other Next-only features stay Next-only and are not timed. |
 | D3 | Luxel language switch (es/en) | a) Spanish only in Astro; b) add es/en to Astro | **a**. Next is Spanish only. Measurements use Spanish. |
 | D4 | Operator agency scope + assignment UI (Luxel only, via its API) | a) measure as ADMIN only; b) add scope to the REST API | **a**. Data visibility for OPERADOR differs by API. All measured flows run as ADMIN; the pack states the difference. |
 | D5 | Stale-write refusal and idempotency (Luxel only) | a) record as a Luxel feature (security/robustness column), not as a functional flow | **a** |
@@ -169,7 +171,7 @@ shared rows now. Rows with a D-id wait for the owner's decision (Astro's provisi
 | D16 | "Mark as collected" one-click (Luxel only) | a) leave out of Astro | **a**. Payment via the cumulative-amount form is shared and measured. |
 | D-VIS | **Visual design cannot be identical across the three**: the pinned Next.js has its own layout (tables, 18px Arial, green palette) and Luxel restyled the screens (cards, panels) with the same palette | a) Astro = Luxel design (brief); state in the pack that Next differs visually; b) Astro = Next design | **a**, and every timing claim names the design difference as a condition. "Keep the visual design identical" holds for Luxel and Astro only, unless Next changes, which the owner has ruled out. |
 
-## 3. Flows that all three do identically (the only ones measured)
+## 3. Shared basic flows (secondary measurements)
 
 All as ADMIN, on the demo seed, in Spanish:
 
@@ -186,3 +188,72 @@ All as ADMIN, on the demo seed, in Spanish:
 
 Excluded from three-way measurement: everything marked ➖ in the Shared column. Next-only and Luxel-only features are
 reported as feature counts, not timings.
+
+## 4. Selected flows (owner decision D2 = b, focused)
+
+Rule: these flows have **identical function** in all three frontends. The pinned Next.js (unchanged) defines the
+function: fields, validations, calculations, state transitions, role rules, outcomes. Luxel's design defines the look
+for Luxel and Astro (D-VIS a). Whatever Luxel or Astro lacks below is built. The old branch
+`codex/aegis-feature-parity` named for this does not exist any more: it is not on the remote, in any local clone, or in any PR.
+The nearest merged work is PR #7 ("Add Aegis admin workflows"), already on main, so the missing Luxel pieces are new work.
+
+Why these six: they carry the most steps and detail. They cover multi-step forms with detail lines, state
+transitions that move stock and money, server-side money math, role rules, aggregate reports with charts, and binary
+downloads. Lists, search and simple CRUD (agencies, products, users) add little discrimination between frameworks. They stay
+shared (section 3) but are secondary.
+
+| ID | Flow | Why selected | Next.js | Luxel today | Astro today |
+|---|---|---|---|---|---|
+| S1 | Guía: nueva (lines) + **editar** (lines reconciled by `detalle_guia_id`) + **anular / reactivar** | Longest form: repeatable lines, live totals, line reconciliation, 4 state transitions with stock effects | ✅ | nueva only | nueva (building) |
+| S2 | Liquidación: **nueva** (returns per line, % cobro, precio a liquidar, pago a cuenta) + detail + **anular** | Per-line money math, implicit cobranza, guide state recalculated, annulment returns stock | ✅ | detail only | detail (building) |
+| S3 | Cobranza: partial payment (cumulative amount paid) until COBRADO | Money validation (0..monto, 2 decimals), state change | ✅ | ✅ | building |
+| S4 | Inventario: product kardex + ADMIN manual movement create/edit (+ the stock effects of S1/S2) | Role rule (ADMIN only) and derived stock | ✅ | ✅ | building |
+| S5 | **Dashboard de cobranza** (ADMIN): 4 KPIs, 50 % estimate by month (bars), by guide state (bars), by agency (table), top 10 debtors (bars) | Heaviest read: two report endpoints, client- or server-side aggregation, charts | ✅ | ➖ | ➖ |
+| S6 | **PDF** of a guía and of a liquidación (download; print where the framework offers it) | Authenticated, object-scoped binary download | ✅ | ➖ | ➖ |
+
+### Exact steps (the reference for the build, the E2E tests and the external review)
+
+As ADMIN unless stated. "Agencia X" = a seeded active agency. Values tagged `cmp-<run>`.
+
+**S1 Guía**
+1. Guías → "Nueva guía". The suggested number (from `GET /guias/siguiente-numero`) is editable. Fecha = today.
+2. Choose Agencia X. Line 1: product P1, qty 10, price prefilled from P1 (editable), % cobro 20. Add line 2: P2, qty 5,
+   price prefilled, % 30. The line agency price, subtotals and the total update.
+3. Save → guide detail with both lines, estado EN_VENTA. Inventory shows SALIDA_GUIA −10 and −5.
+4. Edit: change line 1 qty to 8, add line 3 (P3, 2, 25 %), save → detail shows 3 lines; the existing lines keep their ids.
+5. Anular (confirm) → estado ANULADA, stock returned. Reactivar (confirm) → EN_VENTA, stock out again.
+6. Errors: duplicate number → backend message, draft kept. Annul refused on PARCIALMENTE_LIQUIDADA/LIQUIDADA (not offered).
+
+**S2 Liquidación**
+1. From an EN_VENTA guide (or Liquidaciones → nueva → choose the guide): lines listed with entregado, precio, % cobro.
+2. Enter devoluciones per line (line 1: 3; line 2: 0), adjust % cobro on line 2 (precio a liquidar recalculated =
+   precio × % / 100, 2 decimals). Vendido, % venta, subtotal and "Total a cobrar" update.
+3. Pago a cuenta = an amount below the total → save → liquidación detail (estado LIQUIDADO). Cobranza PENDIENTE with
+   pagado = pago a cuenta. Guide estado PARCIALMENTE_LIQUIDADA or LIQUIDADA by the lines liquidated.
+   Inventory DEVOLUCION +3.
+4. Anular (confirm) → liquidación ANULADA, its cobranza ANULADA, guide estado recalculated, lines unlocked.
+5. Errors: pago a cuenta > total → backend message, nothing saved; a line already liquidated is not offered.
+
+**S3 Cobranza**
+1. Cobranzas → filter PENDIENTE → the S2 cobranza → registrar pago: total pagado = previous + 10.00 → saved, PENDIENTE.
+2. Registrar pago = monto → COBRADO. Errors: > monto, negative, 3 decimals → refused with a message.
+
+**S4 Inventario**
+1. Inventario → P1 → kardex shows the S1/S2 movements (automatic, not editable).
+2. ADMIN: registrar movimiento INGRESO 50 → stock +50; edit it to 40 → stock reflects 40.
+3. OPERADOR: no create/edit control, and the movement form URL/event is refused on the server.
+
+**S5 Dashboard de cobranza**
+1. ADMIN opens it (Next: /reportes/dashboard-cobranza). It shows: "Estimado 50% total", "Deuda por cobrar",
+   "Guías vencidas (30 días)", "Estimado 50% guías vencidas"; bars "Estimado 50% por mes", bars "Estimado por estado de
+   guía" (with %), table "Estimado por agencia", bars "Top 10 agencias con más deuda". All values equal across the three
+   for the same data.
+2. OPERADOR: not reachable (server-side refusal in Luxel and Astro; in Next the page opens and the API refuses, a
+   recorded difference).
+
+**S6 PDF**
+1. From the S1 guide detail: "Descargar PDF" → file `guia-<numero>.pdf` (backend `GET /guias/{id}/pdf`).
+2. From the S2 liquidación detail: "Descargar PDF" → `liquidacion-<id>.pdf`.
+3. The same bytes structure (backend-generated) in all three. Unauthenticated or out-of-scope requests are refused.
+   "Imprimir" exists in Next. In Luxel and Astro it is the browser's print of the downloaded PDF (a recorded
+   difference: no JS print helper).
