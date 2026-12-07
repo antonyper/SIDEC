@@ -27,6 +27,7 @@ export interface LiquidableLine {
 
 export interface LiquidableGuide {
   guia_id: number;
+  numero_guia: string;
   agencia: string;
   detalles: LiquidableLine[];
 }

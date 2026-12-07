@@ -50,7 +50,7 @@ test('S6 downloads the backend guide and liquidation PDFs and guards both routes
   await login(page);
   for (const { path, filename } of records) {
     await page.goto(path);
-    const link = page.getByRole('link', { name: 'Descargar PDF' });
+    const link = page.locator('main > .detail-actions').getByRole('link', { name: 'Descargar PDF', exact: true });
     await expect(link).toHaveAttribute('href', `${path}/pdf`);
     const downloadEvent = page.waitForEvent('download');
     await link.click();

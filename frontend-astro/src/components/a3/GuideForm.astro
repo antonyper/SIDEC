@@ -4,11 +4,12 @@ import AppShell from '../../layouts/AppShell.astro';
 import FieldError from '../../components/FieldError.astro';
 import FlashMessage from '../../components/FlashMessage.astro';
 import GuideLine from '../../components/a3/GuideLine.astro';
+import GuideEditLine from '../a4/GuideEditLine.astro';
 import { matchesQuery, productNames, readA3, submittedForm, todayInLima } from '../../lib/a3';
 import { api } from '../../lib/api';
 import { statusLabel } from '../../lib/format';
 import {
-  baseGuideRates, draftGuideLine, editableGuideStatuses, guideTotals, maxGuideLines, maxGuideProducts, newGuideLine, readGuideDraft, withProductPrice,
+  baseGuideRates, draftGuideLine, editableGuideStatuses, editLineAmounts, guideTotals, maxGuideLines, maxGuideProducts, newGuideLine, readGuideDraft, withProductPrice,
   type Agency, type Guide, type GuideDraft, type Product,
 } from '../../lib/resources/guias';
 
@@ -61,12 +62,13 @@ const missingProducts = [...new Set(lines.flatMap((line) => {
 }))];
 const archivedNames = (await readA3(() => productNames(Astro.locals, missingProducts))).data;
 const selectedProducts = lines
+  .filter((line) => !locked.has(line.detalleGuiaId))
   .map((line) => productsById.get(Number(line.producto)))
   .filter((item): item is Product => Boolean(item));
 const matchingProducts = products.filter((product) => matchesQuery(draft.filtro, product.nombre, product.codigo));
-const visibleProducts = editing ? products : [...new Map([...selectedProducts, ...matchingProducts].map((item) => [item.id, item])).values()]
-  .slice(0, maxGuideProducts)
-  .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-PE') || a.id - b.id);
+const visibleProducts = [...new Map([...selectedProducts, ...matchingProducts].map((item) => [item.id, item])).values()]
+  .slice(0, maxGuideProducts);
+if (!editing) visibleProducts.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-PE') || a.id - b.id);
 
 const history = (guideResult?.data ?? []).filter((guide) => guide.agencia_id === Number(draft.agencia))
   .flatMap((guide) => guide.detalles.flatMap((line) => line.porcentaje_cobro == null ? [] : [Number(line.porcentaje_cobro)]))
@@ -78,8 +80,11 @@ const fieldError = (name: string) => issues.find(({ path }) => path[0] === name 
 const issueForLine = (index: number, name: string) => issues.find(({ path }) =>
   path[0] === 'lineas' && path[1] === index && path[2] === name)?.message;
 const lineError = issues.find(({ path }) => path[0] === 'lineas' && path.length === 1)?.message;
-const total = lines.reduce((sum, line) =>
-  sum + (guideTotals(line.producto, line.cantidad, line.precio, line.tasa)?.agency ?? 0), 0);
+const editableLines = lines.map((line, index) => ({ line, index })).filter(({ line }) => !locked.has(line.detalleGuiaId));
+const amount = (line: GuideDraft['lineas'][number]) => editLineAmounts(line.cantidad, line.precio, line.tasa).amount;
+const total = lines.reduce((sum, line) => sum + (editing ? amount(line)
+  : guideTotals(line.producto, line.cantidad, line.precio, line.tasa)?.agency ?? 0), 0);
+const lockedTotal = [...locked.values()].reduce((sum, line) => sum + amount(line), 0);
 const catalogNote = matchingProducts.length >= maxGuideProducts
   ? 'Se muestran hasta 120 productos activos. Refina la búsqueda para encontrar otro producto.'
   : draft.filtro
@@ -91,14 +96,96 @@ const catalogNote = matchingProducts.length >= maxGuideProducts
       : `${matchingProducts.length} ${matchingProducts.length === 1 ? 'producto activo disponible' : 'productos activos disponibles'}.`;
 ---
 <AppShell title={title} mainClass="guide-main">
-  <div class="guide-page-heading">
+  {editing ? <h1 class="workspace-title">{title}</h1> : <div class="guide-page-heading">
     <div>
-      <h1 class="workspace-title">{editing ? title : 'Crear una guía'}</h1>
-      {!editing && <p class="workspace-intro">Registra una entrega con sus productos y los importes de cobranza de la agencia.</p>}
+      <h1 class="workspace-title">Crear una guía</h1>
+      <p class="workspace-intro">Registra una entrega con sus productos y los importes de cobranza de la agencia.</p>
     </div>
-    <a class="button button-secondary" href={back}>{editing ? 'Volver a la guía' : 'Volver a guías'}</a>
-  </div>
-  <form class="workspace-panel luxel-draft guide-form" method="POST" action={action} data-guide-form novalidate>
+    <a class="button button-secondary" href={back}>Volver a guías</a>
+  </div>}
+  <form class="workspace-panel luxel-draft guide-form" method="POST" action={action} data-guide-form
+    data-locked-total={editing ? lockedTotal : undefined} novalidate>
+    {editing ? <>
+      <div class="guide-details-grid">
+        <div class="agency-field">
+          <label for="guide-edit-number">N° de guía</label>
+          <input id="guide-edit-number" name="numero" type="text" autocomplete="off" maxlength="10" value={draft.numero} required
+            aria-invalid={fieldError('numero') ? 'true' : undefined} aria-describedby={fieldError('numero') ? 'guide-edit-number-error' : undefined} />
+          <FieldError id="guide-edit-number-error" message={fieldError('numero')} />
+        </div>
+        <div class="agency-field">
+          <label for="guide-edit-date">Fecha</label>
+          <input id="guide-edit-date" name="fecha" type="date" autocomplete="off" maxlength="10" value={draft.fecha} required
+            aria-invalid={fieldError('fecha') ? 'true' : undefined} aria-describedby={fieldError('fecha') ? 'guide-edit-date-error' : undefined} />
+          <FieldError id="guide-edit-date-error" message={fieldError('fecha')} />
+        </div>
+        <div class="agency-field">
+          <label for="guide-edit-agency">Agencia</label>
+          <select id="guide-edit-agency" name="agencia" required
+            aria-invalid={fieldError('agencia') ? 'true' : undefined} aria-describedby={fieldError('agencia') ? 'guide-edit-agency-error' : undefined}>
+            {(!draft.agencia || !agencies.some(({ id }) => String(id) === draft.agencia)) && (
+              <option value={draft.agencia} selected>Agencia no disponible</option>
+            )}
+            {agencies.map((agency) => <option value={agency.id} selected={draft.agencia === String(agency.id)}>{agency.nombre}</option>)}
+          </select>
+          <FieldError id="guide-edit-agency-error" message={fieldError('agencia')} />
+        </div>
+        <div class="agency-field">
+          <label for="guide-edit-status">Estado</label>
+          <select id="guide-edit-status" name="estado" required
+            aria-invalid={fieldError('estado') ? 'true' : undefined} aria-describedby={fieldError('estado') ? 'guide-edit-status-error' : undefined}>
+            {editableGuideStatuses.map((status) => <option value={status} selected={status === draft.estado}>{statusLabel(status)}</option>)}
+          </select>
+          <FieldError id="guide-edit-status-error" message={fieldError('estado')} />
+        </div>
+      </div>
+      <div class="agency-field guide-notes">
+        <label for="guide-edit-notes">Observación</label>
+        {/[\r\n]/.test(draft.notas) ? (
+          <textarea id="guide-edit-notes" name="notas" maxlength="500" rows="3"
+            aria-invalid={fieldError('notas') ? 'true' : undefined}
+            aria-describedby={fieldError('notas') ? 'guide-edit-notes-error' : undefined}>{draft.notas}</textarea>
+        ) : (
+          <input id="guide-edit-notes" name="notas" type="text" autocomplete="off" maxlength="500" value={draft.notas}
+            aria-invalid={fieldError('notas') ? 'true' : undefined} aria-describedby={fieldError('notas') ? 'guide-edit-notes-error' : undefined} />
+        )}
+        <FieldError id="guide-edit-notes-error" message={fieldError('notas')} />
+      </div>
+      <h2 class="agency-form-heading">Productos entregados</h2>
+      <div>
+        {[...locked.values()].map((line, index) => <GuideEditLine {line} {index} products={products} locked
+          missingName={archivedNames?.get(Number(line.producto))} />)}
+      </div>
+      <div class="agency-field">
+        <label for="guide-edit-productquery">Buscar productos por nombre o código</label>
+        <input id="guide-edit-productquery" name="busqueda" type="text" autocomplete="off" maxlength="80" value={draft.busqueda}
+          aria-invalid={fieldError('busqueda') ? 'true' : undefined} aria-describedby={fieldError('busqueda') ? 'guide-edit-query-error' : undefined} />
+        <input type="hidden" name="filtro" value={draft.filtro} />
+        <FieldError id="guide-edit-query-error" message={fieldError('busqueda')} />
+      </div>
+      <div class="guide-lines" role="group" aria-label="Líneas de productos">
+        {editableLines.map(({ line, index }, position) => <GuideEditLine {line} index={locked.size + position}
+          products={visibleProducts} missingName={archivedNames?.get(Number(line.producto))}
+          errors={{
+            producto: issueForLine(index, 'producto'),
+            cantidad: issueForLine(index, 'cantidad'),
+            precio: issueForLine(index, 'precio'),
+            tasa: issueForLine(index, 'tasa'),
+          }} />)}
+        <FieldError id="guide-lines-error" message={lineError} />
+      </div>
+      <div class="agency-pager line-pager"><div></div><p></p><div></div></div>
+      <div class="guide-total">
+        <strong>Total a cobrar</strong>
+        <p class="luxel-calc-total" aria-live="polite">{total.toFixed(2)}</p>
+      </div>
+      <div><div class="detail-actions">
+        <button class="button button-secondary" type="submit" name="intent" value="buscar">Buscar productos</button>
+        <button class="button button-secondary" type="submit" name="intent" value="anadir">+ Añadir producto</button>
+        <a class="button button-secondary" href={back}>Cancelar</a>
+        <button class="button" type="submit" name="intent" value="guardar">Guardar cambios</button>
+      </div></div>
+    </> : <>
     <h2 class="agency-form-heading">Detalles de la entrega</h2>
     <div class="guide-details-grid">
       <div class="agency-field">
@@ -124,28 +211,21 @@ const catalogNote = matchingProducts.length >= maxGuideProducts
           {agencies.map((agency) => <option value={agency.id} selected={draft.agencia === String(agency.id)}>{agency.nombre}</option>)}
         </select>
         <FieldError id="guide-agency-error" message={fieldError('agencia')} />
-        {!editing && <button class="button button-secondary" type="submit" name="intent" value="tasas">Actualizar tasas de la agencia</button>}
+        <button class="button button-secondary" type="submit" name="intent" value="tasas">Actualizar tasas de la agencia</button>
       </div>
-      {editing ? <div class="agency-field">
-        <label for="guide-status">Estado</label>
-        <select id="guide-status" name="estado" required
-          aria-invalid={fieldError('estado') ? 'true' : undefined} aria-describedby={fieldError('estado') ? 'guide-status-error' : undefined}>
-          {editableGuideStatuses.map((status) => <option value={status} selected={status === draft.estado}>{statusLabel(status)}</option>)}
-        </select>
-        <FieldError id="guide-status-error" message={fieldError('estado')} />
-      </div> : <div class="agency-field">
+      <div class="agency-field">
         <label for="guide-rate">Tasa de cobranza sugerida</label>
         <select id="guide-rate" name="tasaSugerida">
           {rates.map((rate) => <option value={rate} selected={rate === suggestedRate}>{rate}%</option>)}
         </select>
-      </div>}
+      </div>
     </div>
-    {!editing && <p class="guide-hint">Elige una agencia y luego actualiza sus tasas. Cada producto puede tener su propia tasa.</p>}
+    <p class="guide-hint">Elige una agencia y luego actualiza sus tasas. Cada producto puede tener su propia tasa.</p>
     <div class="guide-section-heading">
       <h2 class="agency-form-heading">Productos entregados</h2>
-      {!editing && <span class="guide-hint">Hasta 30 líneas</span>}
+      <span class="guide-hint">Hasta 30 líneas</span>
     </div>
-    {!editing && <div class="guide-product-filter">
+    <div class="guide-product-filter">
       <div class="agency-field">
         <label for="guide-product-query">Buscar productos por nombre o código</label>
         <input id="guide-product-query" name="busqueda" maxlength="80" value={draft.busqueda}
@@ -158,10 +238,9 @@ const catalogNote = matchingProducts.length >= maxGuideProducts
         <button class="button button-secondary" type="submit" name="intent" value="buscar">Buscar productos</button>
         <button class="button button-secondary" type="submit" name="intent" value="limpiar">Mostrar todos los productos</button>
       </div>
-    </div>}
+    </div>
     <div class="guide-lines" role="group" aria-label="Líneas de productos">
       {lines.map((line, index) => <GuideLine line={line} index={index} products={visibleProducts}
-        locked={locked.has(line.detalleGuiaId)} missingName={archivedNames?.get(Number(line.producto))}
         errors={{
           producto: issueForLine(index, 'producto'),
           cantidad: issueForLine(index, 'cantidad'),
@@ -170,16 +249,13 @@ const catalogNote = matchingProducts.length >= maxGuideProducts
         }} />)}
       <FieldError id="guide-lines-error" message={lineError} />
     </div>
-    {!editing && <p class="guide-hint">{catalogNote}</p>}
+    <p class="guide-hint">{catalogNote}</p>
     <button class="button button-secondary guide-add" type="submit" name="intent" value="anadir"
-      disabled={!editing && lines.length >= maxGuideLines}>+ Añadir producto</button>
+      disabled={lines.length >= maxGuideLines}>+ Añadir producto</button>
     <div class="agency-field guide-notes">
-      <label for="guide-notes">{editing ? 'Observación' : 'Notas (opcional)'}</label>
-      {editing ? (
-        <textarea id="guide-notes" name="notas" maxlength="500" rows="3"
-          aria-invalid={fieldError('notas') ? 'true' : undefined} aria-describedby={fieldError('notas') ? 'guide-notes-error' : undefined}>{draft.notas}</textarea>
-      ) : <input id="guide-notes" name="notas" maxlength="500" value={draft.notas}
-        aria-invalid={fieldError('notas') ? 'true' : undefined} aria-describedby={fieldError('notas') ? 'guide-notes-error' : undefined} />}
+      <label for="guide-notes">Notas (opcional)</label>
+      <input id="guide-notes" name="notas" maxlength="500" value={draft.notas}
+        aria-invalid={fieldError('notas') ? 'true' : undefined} aria-describedby={fieldError('notas') ? 'guide-notes-error' : undefined} />
       <FieldError id="guide-notes-error" message={fieldError('notas')} />
     </div>
     <div class="guide-total">
@@ -187,9 +263,9 @@ const catalogNote = matchingProducts.length >= maxGuideProducts
       <p class="luxel-calc-total" aria-live="polite">{total.toFixed(2)}</p>
     </div>
     <div class="controls agency-form-actions">
-      <button class="button" type="submit" name="intent" value="guardar">{editing ? 'Guardar cambios' : 'Crear guía'}</button>
-      {editing && <a class="button button-secondary" href={back}>Cancelar</a>}
+      <button class="button" type="submit" name="intent" value="guardar">Crear guía</button>
     </div>
+    </>}
     <FlashMessage message={inputError ? loadError?.message : failure?.message ?? loadError?.message} />
   </form>
 </AppShell>

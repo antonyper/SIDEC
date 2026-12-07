@@ -1,6 +1,5 @@
 ---
 import AppShell from '../../layouts/AppShell.astro';
-import Facts from '../a2/Facts.astro';
 import FlashMessage from '../FlashMessage.astro';
 import { statusLabel } from '../../lib/format';
 
@@ -8,25 +7,26 @@ interface Props {
   title: string;
   description: string;
   label: string;
-  reference: string;
-  kind: string;
+  intent: 'guide-annul' | 'guide-reactivate' | 'liquidation-annul';
   state: string;
   action: string;
   back: string;
-  danger?: boolean;
   message?: string;
 }
 
-const { title, description, label, reference, kind, state, action, back, danger, message } = Astro.props;
+const { title, description, label, intent, state, action, back, message } = Astro.props;
+const intents = ['guide-annul', 'guide-reactivate', 'liquidation-annul'] as const;
 ---
 <AppShell title={label} mainClass="detail-main">
   <h1 class="workspace-title">{title}</h1>
   <p class="workspace-intro">{description}</p>
   <section class="detail-panel">
-    <Facts facts={[{ label: kind, value: reference }, { label: 'Estado actual', value: statusLabel(state) }]} />
+    <div class="detail-fact"><span>Estado actual</span><strong>{statusLabel(state)}</strong></div>
     <form class="detail-actions" method="POST" action={action}>
-      <button type="submit" class:list={['button', { 'button-danger': danger }]}>{label}</button>
-      <a class="button button-secondary" href={back}>Cancelar</a>
+      {intents.map((item) => <div>{item === intent && (
+        <button type="submit" class:list={['button', { 'button-danger': item !== 'guide-reactivate' }]}>{label}</button>
+      )}</div>)}
+      <span><a class="button button-secondary" href={back}>Cancelar</a></span>
     </form>
     <FlashMessage message={message} />
   </section>

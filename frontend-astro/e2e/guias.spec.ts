@@ -15,11 +15,11 @@ async function startGuide(page: Page, number: string) {
 
 async function expectTwoLines(page: Page, number: string) {
   await expect(page).toHaveURL(/\/guias\/\d+$/);
-  await expect(page.getByText(number, { exact: true })).toBeVisible();
-  const entries = page.getByRole('table', { name: 'Productos entregados' }).locator('tbody');
-  await expect(entries.getByRole('row')).toHaveCount(2);
-  await expect(entries.getByRole('row').filter({ hasText: 'El Comercio' }).getByRole('cell', { name: '2', exact: true })).toBeVisible();
-  await expect(entries.getByRole('row').filter({ hasText: 'Gestión' }).getByRole('cell', { name: '3', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: `Guía ${number}`, exact: true })).toBeVisible();
+  const entries = page.getByRole('list', { name: 'Entradas del registro' }).getByRole('listitem');
+  await expect(entries).toHaveCount(2);
+  await expect(entries.filter({ hasText: 'El Comercio' })).toContainText('2.00 entregados');
+  await expect(entries.filter({ hasText: 'Gestión' })).toContainText('3.00 entregados');
 }
 
 test('searches a guide, filters by status and opens its detail', async ({ page }) => {
@@ -33,8 +33,8 @@ test('searches a guide, filters by status and opens its detail', async ({ page }
   await expect(row).toContainText('Anulada');
   await expect(page.getByRole('table', { name: 'Guías' }).getByRole('row')).toHaveCount(2);
   await row.getByRole('link', { name: 'Abrir' }).click();
-  await expect(page.getByRole('heading', { name: 'Productos entregados' })).toBeVisible();
-  await expect(page.getByRole('table', { name: 'Productos entregados' })).toContainText('Ojo');
+  await expect(page.getByRole('heading', { name: 'Líneas del registro' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Entradas del registro' })).toContainText('Ojo');
 });
 
 test('creates a two-line guide and updates the total while editing', async ({ page }) => {

@@ -1,10 +1,9 @@
 ---
-import RecordDetail from '../../../components/a3/RecordDetail.astro';
 import ResourceError from '../../../components/a3/ResourceError.astro';
-import DetailTable from '../../../components/a4/DetailTable.astro';
+import FlowRecord from '../../../components/a4/FlowRecord.astro';
 import { api } from '../../../lib/api';
-import { productNames, readA3, recordId } from '../../../lib/a3';
-import { date, money, statusLabel } from '../../../lib/format';
+import { paginate, productNames, readA3, recordId } from '../../../lib/a3';
+import { statusLabel } from '../../../lib/format';
 import { canAnnulGuide, canLiquidateGuide, type Agency, type Guide } from '../../../lib/resources/guias';
 
 const id = recordId(Astro.params.id);
@@ -20,42 +19,45 @@ const { data, error } = await readA3(async () => {
 });
 if (error) Astro.response.status = error.status;
 const guide = data?.guide;
+const { items, page, total, hasNext } = paginate(guide?.detalles.toSorted((a, b) => a.id - b.id) ?? [], Astro.url.searchParams);
+const fixed = (value: number | string) => Number(value).toFixed(2);
+const hundredths = (value: number | string) => BigInt(Math.round(Number(value) * 100));
+
+// Luxel's guide read model formats PostgreSQL decimals with ties rounded to even.
+function lineMoney(numerator: bigint, divisor: bigint) {
+  const absolute = numerator < 0n ? -numerator : numerator;
+  let cents = absolute / divisor;
+  const twiceRemainder = 2n * (absolute % divisor);
+  if (twiceRemainder > divisor || (twiceRemainder === divisor && cents % 2n === 1n)) cents++;
+  const digits = cents.toString().padStart(3, '0');
+  return `S/ ${numerator < 0n ? '-' : ''}${digits.slice(0, -2)}.${digits.slice(-2)}`;
+}
 ---
 {data && guide ? (
-  <RecordDetail title={data.agency.nombre} kind="Guía" code={guide.numero_guia} back="/guias"
-    facts={[
-      { label: 'Fecha', value: date(guide.fecha) },
-      { label: 'Estado', value: statusLabel(guide.estado) },
-      ...(guide.observacion ? [{ label: 'Observación', value: guide.observacion, wide: true }] : []),
-    ]}>
-    <div slot="related" class="detail-actions">
-      {guide.estado !== 'ANULADA' && <a class="button button-secondary" href={`${href}/editar`}>Editar</a>}
-      {canLiquidateGuide(guide.estado) && <a class="button" href={`/liquidaciones/nueva?guia_id=${id}`}>Liquidar</a>}
-      {canAnnulGuide(guide.estado) && <a class="button button-danger" href={`${href}/anular`}>Anular</a>}
-      {guide.estado === 'ANULADA' && <a class="button button-secondary" href={`${href}/reactivar`}>Reactivar</a>}
-      <a class="button button-secondary" href={`${href}/pdf`}>Descargar PDF</a>
-    </div>
-    <Fragment slot="lines">
-      <h2>Productos entregados</h2>
-      <DetailTable label="Productos entregados"
-        columns={['Producto', 'Cantidad', 'Precio público', '% Cobro agencia', 'Precio agencia', 'Liquidado en']}>
-        {guide.detalles.toSorted((a, b) => a.id - b.id).map((line) => (
-          <tr>
-            <td>{data.names.get(line.producto_id) ?? `Producto #${line.producto_id}`}</td>
-            <td>{line.cantidad}</td>
-            <td>{line.precio == null ? '—' : money(line.precio)}</td>
-            <td>{line.porcentaje_cobro == null ? '—' : `${Number(line.porcentaje_cobro)}%`}</td>
-            <td>{line.precio == null || line.porcentaje_cobro == null
-              ? '—' : money(Number(line.precio) * Number(line.porcentaje_cobro) / 100)}</td>
-            <td>{line.liquidaciones_activas.length ? line.liquidaciones_activas.map((liquidation) => (
-              <div><a class="dashboard-link" href={`/liquidaciones/${liquidation.liquidacion_id}`}>Liquidación #{liquidation.liquidacion_id}</a>
-                {' '}({date(liquidation.fecha_liquidacion)})</div>
-            )) : '—'}</td>
-          </tr>
-        ))}
-      </DetailTable>
+  <FlowRecord title={`Guía ${guide.numero_guia}`} kind="Guía" code={guide.numero_guia} back="/guias"
+    date={guide.fecha} status={statusLabel(guide.estado)} notes={guide.observacion} agency={data.agency.nombre}
+    {page} {total} {hasNext}>
+    <Fragment slot="actions">
+      {guide.estado !== 'ANULADA' ? <span><a class="button button-secondary" href={`${href}/editar`}>Editar</a></span> : <div></div>}
+      {canLiquidateGuide(guide.estado) ? <span><a class="button" href={`/liquidaciones/nueva?guia_id=${id}`}>Liquidar</a></span> : <div></div>}
+      {canAnnulGuide(guide.estado) ? <span><a class="button button-danger" href={`${href}/anular`}>Anular</a></span> : <div></div>}
+      {guide.estado === 'ANULADA' ? <span><a class="button button-secondary" href={`${href}/reactivar`}>Reactivar</a></span> : <div></div>}
+      <div></div>
+      <span><a class="button button-secondary" href={`${href}/pdf`}>Descargar PDF</a></span>
     </Fragment>
-  </RecordDetail>
+    <Fragment slot="entries">
+      {items.map(({ producto_id, cantidad, precio, porcentaje_cobro }) => {
+        const unit = precio == null || porcentaje_cobro == null ? '—' : lineMoney(hundredths(precio) * hundredths(porcentaje_cobro), 10_000n);
+        const value = precio == null ? '—' : lineMoney(hundredths(cantidad) * hundredths(precio), 100n);
+        const price = precio == null ? '—' : `S/ ${fixed(precio)}`;
+        const rate = porcentaje_cobro == null ? '—' : `${fixed(porcentaje_cobro)}%`;
+        return <li class="record-entry">
+          <strong>{data.names.get(producto_id) ?? `Producto #${producto_id}`}</strong>
+          <span>{`${fixed(cantidad)} entregados · ${price} · ${rate} cobro · ${unit} precio agencia · ${value} valor`}</span>
+        </li>;
+      })}
+    </Fragment>
+  </FlowRecord>
 ) : (
   <ResourceError title="Detalle del registro" back="/guias" message={error?.message ?? 'La guía no existe.'} />
 )}

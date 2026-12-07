@@ -1,14 +1,10 @@
 ---
 import AppShell from '../../layouts/AppShell.astro';
-import FilterCard from '../../components/FilterCard.astro';
 import FlashMessage from '../../components/FlashMessage.astro';
-import CatalogTable from '../../components/a3/CatalogTable.astro';
-import CatalogPager from '../../components/a3/CatalogPager.astro';
-import ListMeta from '../../components/a3/ListMeta.astro';
-import SearchField from '../../components/a3/SearchField.astro';
+import FlowPager from '../../components/a4/FlowPager.astro';
 import { api } from '../../lib/api';
 import { matchesQuery, newestFirst, paginate, readA3, searchQuery } from '../../lib/a3';
-import { date, statusLabel } from '../../lib/format';
+import { statusLabel } from '../../lib/format';
 import type { Agency, Guide } from '../../lib/resources/guias';
 import type { LiquidationRow } from '../../lib/resources/liquidaciones';
 
@@ -30,16 +26,36 @@ const rows = liquidations.map((liquidation) => {
 const { items, total, page, hasNext } = paginate(rows, params);
 ---
 <AppShell title="Liquidaciones" mainClass="agency-main">
-  <h1 class="workspace-title">Liquidaciones</h1>
+  <div class="guide-page-heading">
+    <h1 class="workspace-title">Liquidaciones</h1>
+    <a class="button" href="/liquidaciones/nueva">Nueva liquidación</a>
+  </div>
   <p class="workspace-intro">Revisa las liquidaciones y devoluciones.</p>
-  <a class="button guide-new" href="/liquidaciones/nueva">Liquidar una guía</a>
-  <FilterCard class="catalog-filters" submitLabel="Buscar"><SearchField value={q} /></FilterCard>
-  <ListMeta label="Liquidaciones" total={total} page={page} />
-  <CatalogTable label="Liquidaciones" class="catalog-table" columns={['Guía', 'Agencia', 'Fecha', 'Estado']}
-    rows={items.map((item) => ({
-      href: `/liquidaciones/${item.id}`,
-      values: [item.guide || '—', item.agency || '—', date(item.fecha), statusLabel(item.estado)],
-    }))} />
-  <CatalogPager page={page} hasNext={hasNext} />
+  <form class="agency-filters catalog-filters" method="GET" action="/liquidaciones" novalidate>
+    <div>
+      <label for="liquidations-query">Buscar por código o nombre</label>
+      <input id="liquidations-query" name="q" type="text" autocomplete="off" maxlength="80" value={q} />
+    </div>
+    <button class="button agency-filter-action" type="submit">Buscar</button>
+  </form>
+  <div class="agency-register-meta">
+    <div><p>Liquidaciones</p><p>{total}</p></div>
+    <div><p>Página</p><p>{page}</p></div>
+  </div>
+  <table class="agency-table catalog-table" aria-label="Liquidaciones">
+    <thead>
+      <tr><th scope="col">Guía</th><th scope="col">Agencia</th><th scope="col">Fecha</th><th scope="col">Estado</th><th scope="col">Detalles</th></tr>
+    </thead>
+    <tbody>
+      {items.map((item) => <tr>
+        <td class="agency-code">{item.guide || '—'}</td>
+        <td class="agency-name">{item.agency || '—'}</td>
+        <td>{item.fecha}</td>
+        <td>{statusLabel(item.estado)}</td>
+        <td><a class="agency-open" href={`/liquidaciones/${item.id}`}>Abrir</a></td>
+      </tr>)}
+    </tbody>
+  </table>
+  <FlowPager {page} {hasNext} query={q ? new URLSearchParams({ q }) : undefined} />
   <FlashMessage message={error?.message} />
 </AppShell>

@@ -21,8 +21,8 @@ if (guide && !allowed) Astro.response.status = 400;
     description={reactivating
       ? "Vuelve a estado 'En venta' y lo que había regresado al stock sale de nuevo."
       : 'Lo entregado en esta guía regresa al stock del almacén. Puedes reactivarla después si fue un error.'}
-    label={label} reference={guide.numero_guia} kind="Guía" state={guide.estado}
-    action={action} back={back} danger={!reactivating} message={message} />
+    label={label} intent={reactivating ? 'guide-reactivate' : 'guide-annul'} state={guide.estado}
+    action={action} back={back} message={message} />
 ) : (
   <ResourceError title={label} back={back} message={message ?? (reactivating
     ? 'Solo se puede reactivar una guía anulada.'

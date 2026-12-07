@@ -1,0 +1,73 @@
+---
+import FieldError from '../FieldError.astro';
+import { editLineAmounts, type DraftLine, type Product } from '../../lib/resources/guias';
+
+interface Props {
+  line: DraftLine;
+  index: number;
+  products: Product[];
+  locked?: boolean;
+  missingName?: string;
+  errors?: Partial<Record<'producto' | 'cantidad' | 'precio' | 'tasa', string>>;
+}
+
+const { line, index, products, errors = {}, locked, missingName } = Astro.props;
+const amounts = editLineAmounts(line.cantidad, line.precio, line.tasa);
+const name = products.find(({ id }) => String(id) === line.producto)?.nombre ?? missingName;
+const field = (key: string) => `guide-edit-line-${index}-${key}-error`;
+---
+<div class:list={['guide-line-card', { 'flow-line-card': !locked }]}>
+  <input type="hidden" name="detalle_guia_id" value={line.detalleGuiaId} />
+  <input type="hidden" name="productoAnterior" value={line.producto} />
+  <input type="hidden" name="precioAnterior" value={line.precio} />
+  {locked ? (
+    <>
+      <input type="hidden" name="producto" value={line.producto} />
+      <input type="hidden" name="cantidad" value={line.cantidad} />
+      <input type="hidden" name="precio" value={line.precio} />
+      <input type="hidden" name="tasa" value={line.tasa} />
+      <div><strong>{name ?? `Producto #${line.producto}`}</strong><p>Línea liquidada</p></div>
+      <div><p>Cantidad</p><p>{line.cantidad}</p></div>
+      <div><p>Precio público</p><p>{line.precio || '—'}</p></div>
+      <div><p>% Cobro agencia</p><p>{line.tasa ? `${line.tasa}%` : '—'}</p></div>
+      <div><p>Subtotal</p><p>{amounts.agency}</p></div>
+    </>
+  ) : (
+    <>
+      <div class="guide-line-product">
+        <select aria-label="Producto" name="producto" class="luxel-required-choice" required
+          aria-invalid={errors.producto ? 'true' : undefined} aria-describedby={errors.producto ? field('product') : undefined}>
+          <option value="" selected={!line.producto}>Selecciona…</option>
+          {line.producto && !products.some(({ id }) => String(id) === line.producto) && (
+            <option value={line.producto} selected>{missingName ?? 'Producto no disponible'}</option>
+          )}
+          {products.map((product) => <option value={product.id} selected={String(product.id) === line.producto}
+            data-price={product.precio == null ? undefined : Number(product.precio).toFixed(2)}>{product.nombre}</option>)}
+        </select>
+        <FieldError id={field('product')} message={errors.producto} />
+      </div>
+      <div class="guide-line-field">
+        <input aria-label="Cantidad" class="luxel-calc-qty" name="cantidad" type="text" inputmode="numeric" autocomplete="off"
+          maxlength="8" value={line.cantidad} required aria-invalid={errors.cantidad ? 'true' : undefined}
+          aria-describedby={errors.cantidad ? field('quantity') : undefined} />
+        <FieldError id={field('quantity')} message={errors.cantidad} />
+      </div>
+      <div class="guide-line-field">
+        <input aria-label="Precio público" class="luxel-calc-price" name="precio" type="text" inputmode="decimal" autocomplete="off"
+          maxlength="11" value={line.precio} required aria-invalid={errors.precio ? 'true' : undefined}
+          aria-describedby={errors.precio ? field('price') : undefined} />
+        <FieldError id={field('price')} message={errors.precio} />
+      </div>
+      <div class="guide-line-field">
+        <input aria-label="% Cobro agencia" class="luxel-calc-rate" name="tasa" type="text" inputmode="decimal" autocomplete="off"
+          maxlength="6" value={line.tasa} required aria-invalid={errors.tasa ? 'true' : undefined}
+          aria-describedby={errors.tasa ? field('rate') : undefined} />
+        <FieldError id={field('rate')} message={errors.tasa} />
+      </div>
+      <div class="guide-line-result"><span>Subtotal público</span><span class="luxel-calc-subtotal">{amounts.subtotal}</span></div>
+      <div class="guide-line-result"><span>Precio agencia</span><span class="guide-line-unit">{amounts.unit}</span></div>
+      <div class="guide-line-result"><span>Subtotal</span><span class="luxel-calc-agency">{amounts.agency}</span></div>
+      <button class="guide-remove" type="submit" name="intent" value={`quitar:${index}`}>Quitar</button>
+    </>
+  )}
+</div>

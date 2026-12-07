@@ -16,7 +16,6 @@ if (form) {
     subtotal: card.querySelector<HTMLElement>('[data-subtotal]')!,
   }));
   const total = form.querySelector<HTMLElement>('[data-total]')!;
-  const payment = form.querySelector<HTMLInputElement>('[name="pago_a_cuenta"]')!;
 
   for (const line of lines) {
     line.rate.addEventListener('input', () => {
@@ -29,13 +28,12 @@ if (form) {
     let sum = 0;
     for (const line of lines) {
       const { sold, percent, subtotal } = liquidationAmounts(line.delivered, Number(line.returned.value), Number(line.price.value));
-      line.sold.textContent = String(sold);
-      line.percent.textContent = percent;
-      line.subtotal.textContent = line.price.value ? money(subtotal) : '—';
-      sum += subtotal;
+      line.sold.textContent = Number.isFinite(sold) ? String(sold) : '—';
+      line.percent.textContent = Number.isFinite(sold) ? percent : '—';
+      line.subtotal.textContent = line.price.value && Number.isFinite(subtotal) ? money(subtotal) : '—';
+      sum += Number.isFinite(subtotal) ? subtotal : 0;
     }
     total.textContent = money(sum);
-    payment.max = sum.toFixed(2);
   }
 
   form.addEventListener('input', recalculateTotals);
@@ -48,8 +46,8 @@ if (form) {
     line.card.remove();
     recalculateTotals();
     form.querySelector<HTMLButtonElement>('[value="guardar"]')!.disabled = lines.length === 0;
-    form.querySelector<HTMLElement>('[data-no-lines]')!.hidden = lines.length !== 0;
+    if (lines.length === 0) {
+      form.querySelector<HTMLElement>('[data-no-lines]')!.textContent = 'Quitaste todos los productos. Agrega al menos uno para continuar.';
+    }
   });
-  const recalculate = form.querySelector<HTMLButtonElement>('[data-recalculate]');
-  if (recalculate) recalculate.hidden = true;
 }

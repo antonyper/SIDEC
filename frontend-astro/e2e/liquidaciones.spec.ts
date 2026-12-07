@@ -17,12 +17,12 @@ test('opens a liquidation and navigates to its guide and collection', async ({ p
   await expect(page.getByRole('table', { name: 'Detalle de liquidación' }).getByRole('columnheader', { name: 'Vendido' })).toBeVisible();
   const detail = page.url();
 
-  await page.getByRole('link', { name: 'Abrir guía' }).click();
+  await page.getByRole('link', { name: 'Ver guía G000010' }).click();
   await expect(page).toHaveURL(/\/guias\/\d+$/);
-  await expect(page.getByText('G000010', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Guía G000010', exact: true })).toBeVisible();
 
   await page.goto(detail);
-  await page.getByRole('link', { name: 'Abrir cobranza' }).click();
+  await page.getByRole('link', { name: 'Gestionar en Cobranzas' }).click();
   await expect(page).toHaveURL(/\/cobranzas\/\d+$/);
   await expect(page.getByText('Total de cobranza')).toBeVisible();
 });
