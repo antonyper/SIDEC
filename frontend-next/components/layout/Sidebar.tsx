@@ -18,7 +18,7 @@ export default function Sidebar({ pathname, highlightNav }: { pathname: string; 
       <div className="workspace-menu">
         <nav className="workspace-links" aria-label="Navegación principal">
           {NAV_ITEMS.filter((item) => !item.admin || usuario?.rol === "ADMIN").map((item) => {
-            const active = highlightNav && matchesPath(pathname, item.href);
+            const active = highlightNav && matchesPath(pathname, item.activePath ?? item.href);
             const link = (
               <Link href={item.href} className={active ? "nav-action nav-active" : "nav-action"}
                 aria-current={active ? "page" : undefined}>{item.label}</Link>

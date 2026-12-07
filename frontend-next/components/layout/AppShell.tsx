@@ -8,6 +8,7 @@ import { matchesPath, NAV_ITEMS } from "./nav-items";
 
 function workspacePage(path: string) {
   if (path === "/") return { title: "Resumen", main: "dashboard-main" };
+  if (path === "/reportes/dashboard-cobranza") return { title: "Dashboard de cobranza", main: "guide-main" };
   if (path === "/guias/nueva") return { title: "Nueva guía", context: "Guías", main: "guide-main" };
   if (path === "/liquidaciones/nueva") return { title: "Nueva liquidación", main: "guide-main", highlightNav: false };
   if (/^\/guias\/[^/]+\/editar$/.test(path)) return { title: "Editar guía", main: "guide-main", highlightNav: false };
@@ -27,7 +28,7 @@ function workspacePage(path: string) {
     return { title: "Confirmar cambio de producto", main: "detail-main" };
   }
   if (/^\/productos\/[^/]+/.test(path)) return { title: "Producto", main: "detail-main" };
-  const title = NAV_ITEMS.find((item) => matchesPath(path, item.href))?.label;
+  const title = NAV_ITEMS.find((item) => matchesPath(path, item.activePath ?? item.href))?.label;
   if (["/guias", "/inventario", "/liquidaciones", "/productos"].includes(path)) {
     return { title, main: "agency-main" };
   }

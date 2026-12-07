@@ -1,217 +1,95 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import PageHeader from "@/components/ui/PageHeader";
-import BarChart from "@/components/ui/BarChart";
-import { ApiError } from "@/lib/http";
-import {
-  reporteDeudaPendiente,
-  reporteDetallePorAgencia,
-  type DeudaPendienteResponse,
-  type DetalleAgenciaResponse,
-} from "@/lib/reportes";
-import { ESTADO_GUIA_LABEL, type EstadoGuia } from "@/lib/guias";
+import { useSearchParams } from "next/navigation";
+import { Loading, Status } from "@/components/flows/Feedback";
+import { ReportBars } from "@/components/flows/ReportBars";
+import { useResource } from "@/components/flows/use-resource";
+import { money, recordId } from "@/lib/flow-format";
+import { collectionDashboard } from "@/lib/report-dashboard";
+import { reporteDeudaPendiente, reporteDetallePorAgencia } from "@/lib/reportes";
 
-function money(n: number) {
-  return `S/ ${n.toFixed(2)}`;
-}
-
-const MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
-
-function formatMes(anioMes: string): string {
-  const [anio, mes] = anioMes.split("-");
-  return `${MESES[Number(mes) - 1]} ${anio}`;
-}
-
-const ESTADO_COLOR: Record<string, string> = {
-  EN_VENTA: "var(--blue)",
-  PENDIENTE_LIQUIDACION: "var(--warn-fg)",
-  PARCIALMENTE_LIQUIDADA: "#c2820a",
-};
-
-function diasTranscurridos(fecha: string): number {
-  const hoy = new Date();
-  const f = new Date(fecha + "T00:00:00");
-  return Math.floor((hoy.getTime() - f.getTime()) / 86400000);
-}
+const title = "Dashboard de cobranza";
+const emptyEstimate = "No hay guías pendientes de liquidar.";
+const pageSize = 20;
+const load = () => Promise.all([reporteDeudaPendiente(), reporteDetallePorAgencia({})]);
 
 export default function DashboardCobranzaPage() {
-  const [deuda, setDeuda] = useState<DeudaPendienteResponse | null>(null);
-  const [detalle, setDetalle] = useState<DetalleAgenciaResponse | null>(null);
-  const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
+  const query = useSearchParams();
+  const requestedPage = recordId(query.get("page")) || 1;
+  const { data, error, loading } = useResource("collection-dashboard", load, "No se pudo cargar el dashboard.");
+  const report = data && collectionDashboard(...data);
+  const lastPage = report ? Math.max(1, Math.ceil(Math.max(report.months.length, report.agencies.length) / pageSize)) : 1;
+  const page = Math.min(requestedPage, lastPage);
+  const start = (page - 1) * pageSize;
+  const end = start + pageSize;
 
-  useEffect(() => {
-    Promise.all([reporteDeudaPendiente(), reporteDetallePorAgencia({})])
-      .then(([d, det]) => {
-        setDeuda(d);
-        setDetalle(det);
-      })
-      .catch((err) => setError(err instanceof ApiError ? err.message : "No se pudo cargar el dashboard."))
-      .finally(() => setCargando(false));
-  }, []);
-
-  // Todas las líneas de "detalle por agencia" en una sola lista, cada una con sus días transcurridos.
-  const lineas = (detalle?.grupos ?? []).flatMap((grupo) =>
-    grupo.detalles.map((d) => ({ ...d, agencia: grupo.agencia, dias: diasTranscurridos(d.fecha) }))
-  );
-
-  const guiasVencidasIds = new Set(lineas.filter((l) => l.dias > 30).map((l) => l.guia_id));
-  const estimadoGuiasVencidas = lineas.filter((l) => l.dias > 30).reduce((acc, l) => acc + l.x_estimado, 0);
-  const estimadoTotal = detalle?.total_general ?? 0;
-
-  const porMes = Object.entries(
-    lineas.reduce<Record<string, number>>((acc, l) => {
-      const clave = l.fecha.slice(0, 7);
-      acc[clave] = (acc[clave] ?? 0) + l.x_estimado;
-      return acc;
-    }, {})
-  )
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([clave, monto]) => ({ label: formatMes(clave), value: monto }));
-
-  const estadosGuia: EstadoGuia[] = ["EN_VENTA", "PENDIENTE_LIQUIDACION", "PARCIALMENTE_LIQUIDADA"];
-  const chartEstados = estadosGuia
-    .map((estado) => ({
-      estado,
-      monto: lineas.filter((l) => l.estado_guia === estado).reduce((acc, l) => acc + l.x_estimado, 0),
-    }))
-    .filter((e) => e.monto > 0)
-    .map((e) => ({
-      label: ESTADO_GUIA_LABEL[e.estado],
-      value: e.monto,
-      color: ESTADO_COLOR[e.estado],
-    }));
-
-  const topDeudores = deuda
-    ? Object.values(
-        deuda.items.reduce<Record<string, { agencia: string; total: number }>>((acc, item) => {
-          acc[item.agencia] = acc[item.agencia] ?? { agencia: item.agencia, total: 0 };
-          acc[item.agencia].total += item.monto_pendiente;
-          return acc;
-        }, {})
-      )
-        .sort((a, b) => b.total - a.total)
-        .slice(0, 10)
-    : [];
-
-  const porAgencia = (detalle?.grupos ?? [])
-    .map((grupo) => ({
-      agencia: grupo.agencia,
-      nroGuias: new Set(grupo.detalles.map((d) => d.guia_id)).size,
-      nroProductos: new Set(grupo.detalles.map((d) => d.producto_id)).size,
-      montoEstimado: grupo.total_entregado,
-    }))
-    .sort((a, b) => b.montoEstimado - a.montoEstimado);
+  function href(nextPage: number) {
+    const params = new URLSearchParams(query);
+    params.set("page", String(nextPage));
+    return `?${params}`;
+  }
 
   return (
     <>
-      <PageHeader
-        title="Dashboard de cobranza"
-        subtitle="Reportes"
-        actions={
-          <Link href="/reportes" className="btn btn-secondary">
-            Volver a reportes
-          </Link>
-        }
-      />
-      <div className="page">
-        {error && <p className="error-banner">{error}</p>}
-        {cargando ? (
-          <p className="empty-state">Cargando…</p>
-        ) : (
-          <>
-            <div className="stat-grid">
-              <div className="stat-card">
-                <span>Estimado 50% total</span>
-                <strong>{money(estimadoTotal)}</strong>
-              </div>
-              <div className="stat-card">
-                <span>Deuda por cobrar</span>
-                <strong>{deuda ? money(deuda.total_pendiente) : "—"}</strong>
-              </div>
-              <div className="stat-card">
-                <span>Guías vencidas (30 días)</span>
-                <strong style={{ color: guiasVencidasIds.size > 0 ? "var(--off-fg)" : "var(--ink)" }}>
-                  {guiasVencidasIds.size}
-                </strong>
-              </div>
-              <div className="stat-card">
-                <span>Estimado 50% guías vencidas</span>
-                <strong style={{ color: estimadoGuiasVencidas > 0 ? "var(--off-fg)" : "var(--ink)" }}>
-                  {money(estimadoGuiasVencidas)}
-                </strong>
-              </div>
-            </div>
-
-            <div className="form-grid cols-2" style={{ maxWidth: "none", marginBottom: 20 }}>
-              <div className="card">
-                <h2 style={{ marginBottom: 16 }}>Estimado 50% por mes</h2>
-                {porMes.length === 0 ? (
-                  <p className="empty-state">No hay guías pendientes de liquidar.</p>
-                ) : (
-                  <BarChart data={porMes} valueFormatter={money} orientation="vertical" />
-                )}
-              </div>
-              <div className="card">
-                <h2 style={{ marginBottom: 16 }}>Estimado por estado de guía</h2>
-                {chartEstados.length === 0 ? (
-                  <p className="empty-state">No hay guías pendientes de liquidar.</p>
-                ) : (
-                  <BarChart
-                    data={chartEstados}
-                    valueFormatter={(v) => `${money(v)} (${estimadoTotal > 0 ? ((v / estimadoTotal) * 100).toFixed(0) : 0}%)`}
-                  />
-                )}
-              </div>
-            </div>
-
-            <div className="form-grid cols-2" style={{ maxWidth: "none" }}>
-              <div className="card">
-                <h2 style={{ marginBottom: 12 }}>Estimado por agencia</h2>
-                {porAgencia.length === 0 ? (
-                  <p className="empty-state">No hay guías pendientes de liquidar.</p>
-                ) : (
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Agencia</th>
-                          <th className="num">N° Guías</th>
-                          <th className="num">N° Productos</th>
-                          <th className="num">Monto estimado</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {porAgencia.map((a) => (
-                          <tr key={a.agencia}>
-                            <td>{a.agencia}</td>
-                            <td className="num">{a.nroGuias}</td>
-                            <td className="num">{a.nroProductos}</td>
-                            <td className="num">{money(a.montoEstimado)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-              <div className="card">
-                <h2 style={{ marginBottom: 12 }}>Top 10 agencias con más deuda</h2>
-                {topDeudores.length === 0 ? (
-                  <p className="empty-state">No hay deuda pendiente.</p>
-                ) : (
-                  <BarChart
-                    data={topDeudores.map((d) => ({ label: d.agencia, value: d.total }))}
-                    valueFormatter={money}
-                  />
-                )}
-              </div>
-            </div>
-          </>
-        )}
-      </div>
+      <h1 className="workspace-title">{title}</h1>
+      {loading && <Loading />}
+      {report && (
+        <>
+          <div className="detail-facts report-kpis">
+            {[
+              { label: "Estimado 50% total", value: money(report.total) },
+              { label: "Deuda por cobrar", value: money(report.pendingDebt) },
+              { label: "Guías vencidas (30 días)", value: report.overdueCount },
+              { label: "Estimado 50% guías vencidas", value: money(report.overdueEstimate) },
+            ].map(({ label, value }) => (
+              <div className="detail-fact" key={label}><span>{label}</span><strong>{value}</strong></div>
+            ))}
+          </div>
+          <div className="report-panels">
+            <section className="workspace-panel guide-form" aria-labelledby="estimate-month">
+              <h2 id="estimate-month">Estimado 50% por mes</h2>
+              {report.months.length ? (
+                <ReportBars rows={report.months.slice(start, end)} vertical
+                  maxValue={report.months.reduce((max, { value }) => Math.max(max, value), 0)} />
+              ) : <p>{emptyEstimate}</p>}
+            </section>
+            <section className="workspace-panel guide-form" aria-labelledby="estimate-state">
+              <h2 id="estimate-state">Estimado por estado de guía</h2>
+              {report.states.length ? <ReportBars rows={report.states} percentOf={report.total} /> : <p>{emptyEstimate}</p>}
+            </section>
+            <section className="workspace-panel guide-form" aria-labelledby="estimate-agency">
+              <h2 id="estimate-agency">Estimado por agencia</h2>
+              {report.agencies.length ? (
+                <div className="flow-table-wrap">
+                  <table className="agency-table flow-table">
+                    <thead><tr><th>Agencia</th><th>N° Guías</th><th>N° Productos</th><th>Monto estimado</th></tr></thead>
+                    <tbody>
+                      {report.agencies.slice(start, end).map(({ id, label, guides, products, value }) => (
+                        <tr key={id}><td>{label}</td><td>{guides}</td><td>{products}</td><td>{money(value)}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <p>{emptyEstimate}</p>}
+            </section>
+            <section className="workspace-panel guide-form" aria-labelledby="top-debtors">
+              <h2 id="top-debtors">Top 10 agencias con más deuda</h2>
+              {report.debtors.length ? <ReportBars rows={report.debtors} /> : <p>No hay deuda pendiente.</p>}
+            </section>
+          </div>
+          <div className="agency-pager" role="navigation" aria-label="Paginación">
+            {page > 1
+              ? <Link className="button button-secondary" href={href(page - 1)} rel="prev" scroll={false}>Página anterior</Link>
+              : <button className="button button-secondary" type="button" disabled>Página anterior</button>}
+            <span>{page}</span>
+            {page < lastPage
+              ? <Link className="button button-secondary" href={href(page + 1)} rel="next" scroll={false}>Página siguiente</Link>
+              : <button className="button button-secondary" type="button" disabled>Página siguiente</button>}
+          </div>
+        </>
+      )}
+      <Status error={error} />
     </>
   );
 }
