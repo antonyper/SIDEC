@@ -49,11 +49,11 @@ const { items, page, total, hasNext } = paginate(data?.liquidation.detalles.toSo
     </Fragment>
     <Fragment slot="summary">
       {collection && <div class="detail-panel" role="region" aria-label="Cobranza">
-        <div class="detail-kicker"><h2>Cobranza</h2><strong>{money(collection.monto)}</strong></div>
+        <div class="detail-kicker"><h2>Cobranza</h2><strong>{statusLabel(collection.estado)}</strong></div>
         <div class="detail-facts">
-          <div class="detail-fact"><span>Monto total</span><strong>{pending ? 'A cuenta' : 'Pagado'}</strong></div>
-          <div class="detail-fact"><span>{money(collection.monto_pagado)}</span><strong>{pending ? 'Saldo pendiente' : 'Pendiente'}</strong></div>
-          <div class="detail-fact"><span>{money(collection.monto_pendiente)}</span><strong>{statusLabel(collection.estado)}</strong></div>
+          <div class="detail-fact"><span>Monto total</span><strong>{money(collection.monto)}</strong></div>
+          <div class="detail-fact"><span>{pending ? 'A cuenta' : 'Pagado'}</span><strong>{money(collection.monto_pagado)}</strong></div>
+          <div class="detail-fact"><span>{pending ? 'Saldo pendiente' : 'Pendiente'}</span><strong>{money(collection.monto_pendiente)}</strong></div>
         </div>
       </div>}
     </Fragment>
