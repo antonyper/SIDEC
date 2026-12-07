@@ -36,7 +36,7 @@ const form = failure ? await submittedForm(Astro.request, failure) : null;
     <form class="workspace-panel payment-form" method="POST" action={actions.registrarPago} novalidate>
       <h2>Importe del pago</h2>
       <label for="total-paid">Total pagado después de este pago</label>
-      <input id="total-paid" name="monto_pagado" type="text" inputmode="decimal" maxlength="11" required
+      <input id="total-paid" name="monto_pagado" type="text" inputmode="decimal" maxlength="11"
         value={formValue(form, 'monto_pagado')}
         aria-invalid={fieldError ? 'true' : undefined} aria-describedby={fieldError ? 'payment-error' : undefined} />
       <FieldError id="payment-error" message={fieldError} />
