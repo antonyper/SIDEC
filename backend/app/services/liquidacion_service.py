@@ -55,6 +55,9 @@ class LiquidacionService:
                 "La liquidación debe contener al menos un producto."
             )
 
+        if not self.guia_repository.get_by_id(liquidacion_data.guia_id, lock=True):
+            raise ValueError("La guía no existe.")
+
         detalles_calculados = []
 
         detalles_ids = set()
@@ -225,6 +228,9 @@ class LiquidacionService:
             Decimal("0.00")
         )
 
+        if monto_cobranza > Decimal("99999999.99"):
+            raise ValueError("El monto de la liquidación supera el límite permitido.")
+
         pago_a_cuenta = liquidacion_data.pago_a_cuenta
 
         if pago_a_cuenta < Decimal("0.00"):
@@ -286,6 +292,9 @@ class LiquidacionService:
         liquidacion_id: int,
         liquidacion_data: LiquidacionUpdate
     ):
+        guide_id = self.repository.guide_id(liquidacion_id)
+        if guide_id is not None:
+            self.guia_repository.get_by_id(guide_id, lock=True)
         liquidacion = self.repository.get_by_id(liquidacion_id)
 
         if not liquidacion:
@@ -293,12 +302,6 @@ class LiquidacionService:
 
         if liquidacion.estado == EstadoLiquidacion.ANULADA:
             raise ValueError("No se puede editar una liquidación anulada.")
-
-        if liquidacion_data.fecha is not None:
-            liquidacion.fecha = liquidacion_data.fecha
-
-        if liquidacion_data.observacion is not None:
-            liquidacion.observacion = liquidacion_data.observacion
 
         detalles_calculados = []
 
@@ -407,7 +410,7 @@ class LiquidacionService:
         )
 
         cobranza = self.cobranza_repository.get_by_liquidacion_id(
-            liquidacion_id
+            liquidacion_id, lock=True
         )
 
         nuevo_monto_pendiente = None
@@ -427,6 +430,12 @@ class LiquidacionService:
                     "ya cobrado. Ajusta el pago antes de reducir las "
                     "cantidades devueltas."
                 )
+
+        if liquidacion_data.fecha is not None:
+            liquidacion.fecha = liquidacion_data.fecha
+
+        if liquidacion_data.observacion is not None:
+            liquidacion.observacion = liquidacion_data.observacion
 
         liquidacion = self.repository.update(
             liquidacion=liquidacion,
@@ -529,9 +538,10 @@ class LiquidacionService:
 
     def anular(self, liquidacion_id: int):
 
-        liquidacion = self.repository.get_by_id(
-            liquidacion_id
-        )
+        guide_id = self.repository.guide_id(liquidacion_id)
+        if guide_id is not None:
+            self.guia_repository.get_by_id(guide_id, lock=True)
+        liquidacion = self.repository.get_by_id(liquidacion_id)
 
         if not liquidacion:
             raise ValueError(
@@ -543,24 +553,10 @@ class LiquidacionService:
                 "La liquidación ya está anulada."
             )
 
+        cobranza = self.cobranza_repository.get_by_liquidacion_id(liquidacion.id, lock=True)
         liquidacion.estado = EstadoLiquidacion.ANULADA
-
         self.repository.save(liquidacion)
-
-        # ==========================
-        # Reingresar a inventario lo vendido
-        # ==========================
-
         self.repository.registrar_ingreso_por_anulacion(liquidacion)
-
-        # ==========================
-        # Anular cobranza relacionada
-        # ==========================
-
-        cobranza = (
-            self.cobranza_repository
-            .get_by_liquidacion_id(liquidacion.id)
-        )
 
         if cobranza:
             cobranza.estado = EstadoCobranza.ANULADA

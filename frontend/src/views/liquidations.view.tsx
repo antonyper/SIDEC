@@ -14,6 +14,9 @@ export default function Liquidations() {
           <Action id="nav-guides" event="nav.guides" status="result" className="nav-action">Guides</Action>
           <Action id="nav-liquidations" event="nav.liquidations" status="result" className="nav-action nav-active">Liquidations</Action>
           <Action id="nav-inventory" event="nav.inventory" status="result" className="nav-action">Inventory</Action>
+          <Collection id="report-links" bind="identity.reports" itemKey="id" maxItems={1} className="nav-report-links">
+            {(item) => <Action event="nav.reports" param={item.id} status="result" className="nav-action">{item.label}</Action>}
+          </Collection>
           <Stack className="workspace-account"><Text id="account-name" bind="identity.name" as="strong" /><Text id="account-role" bind="identity.role" as="span" /></Stack>
           <Action id="nav-logout" event="session.logout" status="result" className="nav-action nav-logout">Sign out</Action>
         </Row>
@@ -21,7 +24,10 @@ export default function Liquidations() {
     </Stack>
     <Row className="workspace-topbar"><Text id="topbar-context" as="span">SIDEC / Workspace</Text><Text id="topbar-title" as="strong">Liquidations</Text></Row>
     <Stack as="main" className="workspace-main agency-main">
-      <Text id="title" as="h1" className="workspace-title">Liquidations</Text>
+      <Row className="guide-page-heading">
+        <Text id="title" as="h1" className="workspace-title">Liquidations</Text>
+        <Action id="new" event="liquidation.new" status="result" fields={[]} className="button">New liquidation</Action>
+      </Row>
       <Text id="intro" as="p" className="workspace-intro">Review settlements and returns.</Text>
       <Stack as="form" className="agency-filters catalog-filters"><Stack><Field name="query" label="Search by code or name" maxLength={80} autoComplete="off" /></Stack><Action id="search" event="liquidations.search" status="result" className="button agency-filter-action">Search</Action></Stack>
       <Row className="agency-register-meta"><Row><Text id="results-label">Liquidations</Text><Text bind="catalog.total" /></Row><Row><Text id="page-label">Page</Text><Text bind="catalog.page" /></Row></Row>

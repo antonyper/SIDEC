@@ -552,3 +552,33 @@ html[lang="es-PE"] .language-es, html[lang="en-US"] .language-en { display: none
   .guide-line-card > div > span:first-child { margin-block-end: .2rem; }
   .guide-total { align-items: start; flex-direction: column; }
 }
+
+.nav-report-links:not(:has(button)),
+.detail-actions > div:not(:has(button)),
+.line-pager:not(:has(button)),
+.liquidation-detail-table:not(:has(tbody tr)) { display: none; }
+.flow-line-card { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+.flow-line-card .guide-line-product { grid-column: 1 / -1; }
+.flow-table-wrap { overflow-x: auto; }
+.flow-table.agency-table { display: table; }
+.flow-table.agency-table thead { display: table-header-group; position: static; inline-size: auto; block-size: auto; clip-path: none; }
+.flow-table.agency-table tbody { display: table-row-group; }
+.flow-table.agency-table tr { display: table-row; }
+.flow-table.agency-table td { display: table-cell; padding: .65rem; white-space: nowrap; }
+.flow-table.agency-table td::before { content: none !important; }
+.report-kpis { margin-block: 1rem; }
+.report-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1rem; }
+.report-panels > section { min-inline-size: 0; }
+.report-panels h2 { font-size: 1.12rem; margin-block: 0 1rem; }
+.report-months { display: flex; align-items: end; gap: .65rem; overflow-x: auto; padding-block-end: .5rem; }
+.report-column { display: grid; grid-template-rows: auto 8rem auto; gap: .35rem; min-inline-size: 6rem; align-items: end; text-align: center; font-size: .85rem; }
+.report-column-bar { block-size: 8rem; inline-size: 100%; color: var(--sidec-green); fill: currentColor; }
+.report-bars { display: grid; gap: .75rem; }
+.report-bar > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .7rem; }
+.report-bar svg { display: block; width: 100%; height: .55rem; fill: var(--sidec-green); margin-block-start: .3rem; }
+.liquidation-picker .record-entries { max-block-size: 13rem; overflow-y: auto; }
+/* Luxel's vertical Bar draws from the top of its box: flip it so month columns rise from the baseline. */
+.report-column-bar { transform: scaleY(-1); }
+/* Report panels reuse the guide-form panel; drop its form spacing and the empty-state placeholders. */
+.report-panels > section { gap: .75rem; }
+.report-panels > section > p:empty { display: none; }

@@ -1,12 +1,13 @@
 import hashlib
 import json
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from sqlalchemy import text
 
 from app.enums.rol_usuario import RolUsuario
 from app.core.security import hash_password
 from app.repositories.aegis_repository import AegisRepository
+from app.services.aegis_flows_service import AegisFlowsService, EVENT_VIEWS, LIMA
 
 
 def cents(value) -> int:
@@ -25,6 +26,14 @@ class AegisService:
              product_id: int | None = None, record_kind: str | None = None,
              record_id: int | None = None, movement_id: int | None = None) -> dict:
         is_admin = user.rol == RolUsuario.ADMIN
+        if view == "guide-edit":
+            return AegisFlowsService(self.repository).guide_edit(record_id, user, query)
+        if view == "liquidation-form":
+            return AegisFlowsService(self.repository).liquidation_form(record_id, user, query, page, size)
+        if view == "collection-dashboard":
+            if not is_admin:
+                return {"code": "REFUSED", "message": "Administrator access required."}
+            return AegisFlowsService(self.repository).dashboard(page, size)
         if view == "guide-form":
             if agency_id and not self.repository.guide_agency(agency_id, user.id, is_admin):
                 return {"code": "NOT_FOUND", "message": "Agency unavailable."}
@@ -40,7 +49,7 @@ class AegisService:
                 rates.setdefault(int(Decimal(value) * 100), value)
             return {"stateVersion": "0", "state": {
                 "guideForm.number": next_number,
-                "guideForm.date": date.today().isoformat(),
+                "guideForm.date": datetime.now(LIMA).date().isoformat(),
                 "guideForm.agency": str(agency_id) if agency_id else "",
                 "guideForm.notes": "",
                 "guideForm.productquery": query,
@@ -240,36 +249,47 @@ class AegisService:
                 items = [{"id": str(row["id"]), "label": row["label"],
                           "detail": f'{row["cantidad"]} delivered · S/ {row["precio"]} · '
                                     f'{row["porcentaje_cobro"]}% collection · '
+                                    f'S/ {(row["precio"] * row["porcentaje_cobro"] / 100):.2f} agency price · '
                                     f'S/ {(row["cantidad"] * row["precio"]):.2f} value'} for row in rows]
             elif record_kind == "liquidations":
-                items = [{"id": str(row["id"]), "label": row["label"],
-                          "detail": f'{row["cantidad_vendida"]} sold · '
-                                    f'{row["cantidad_devuelta"]} returned · '
-                                    f'S/ {row["precio"] if row["precio"] is not None else "—"} price · '
-                                    f'{row["porcentaje_cobro"] if row["porcentaje_cobro"] is not None else "—"}% collection · '
-                                    f'S/ {row["amount"]} total'} for row in rows]
+                items = []
+                for row in rows:
+                    sold, returned = row["cantidad_vendida"], row["cantidad_devuelta"]
+                    delivered = sold + returned
+                    price, rate = row["precio"], row["porcentaje_cobro"]
+                    items.append({
+                        "id": str(row["id"]), "label": row["label"],
+                        "price": cents(price) if price is not None else None,
+                        "agencyPrice": float(price * rate / 100) if price is not None and rate is not None else None,
+                        "delivered": delivered, "sold": sold, "returned": returned,
+                        "soldRate": sold / delivered * 100 if delivered else None, "amount": cents(row["amount"]),
+                    })
             else:
                 items = [{"id": str(row["id"]), "label": row["label"].replace("_", " ").title(),
                           "detail": f'{row["date"]} · {row["cantidad"]} units'
                                     + (f' · {row["notes"]}' if row["notes"] else '')}
                          for row in rows]
-            state = {"record.title": parent["name"],
+            state = {"record.title": (f'Guide {parent["code"]}' if record_kind == "guides" else
+                                      f'Liquidation #{record_id}' if record_kind == "liquidations" else parent["name"]),
+                     "record.agency": parent["name"] if record_kind != "inventory" else "",
                      "record.kind": {"guides": "Guide", "liquidations": "Liquidation",
                                      "inventory": "Inventory"}[record_kind],
                      "record.code": parent["code"], "record.date": parent["date"] or "—",
                      "record.dateLabel": "Latest movement" if record_kind == "inventory" else "Date",
                      "record.status": parent["status"].replace("_", " ").title(),
                      "record.notes": parent["notes"] or "—",
-                     "record.notesLabel": "Category" if record_kind == "inventory" else "Notes",
-                     "record.financial": (f'Amount S/ {parent["amount"]} · Paid S/ {parent["paid"]} · '
-                                          f'Outstanding S/ {parent["pending"]}'
-                                          if parent["amount"] is not None else ""),
+                     "record.notesLabel": "Category" if record_kind == "inventory" else "Observation",
+                     "record.summary": ({"amount": cents(parent["amount"]), "paid": cents(parent["paid"]),
+                                         "pending": cents(parent["pending"]), "status": parent["collection_status"]}
+                                        if parent["amount"] is not None else None),
                      "record.related": ([{"id": f'guides-{parent["guide_id"]}',
-                                          "label": "Open guide"}] if parent["guide_id"] else [])
+                                          "label": f'View guide {parent["code"]}'}] if parent["guide_id"] else [])
                                        + ([{"id": f'collections-{parent["collection_id"]}',
-                                            "label": "Open collection"}]
+                                            "label": "Manage in Collections"}]
                                           if parent["collection_id"] else []),
                      "record.items": items,
+                     "record.target": ({"id": record_id, "kind": record_kind, "version": str(parent["row_version"]),
+                                        "status": parent["status"]} if record_kind != "inventory" else None),
                      "record.adminActions": ([{"id": "new", "label": "Register manual movement"}]
                                              if record_kind == "inventory" and is_admin else []),
                      "record.editableMovements": ([{"id": str(row["id"]),
@@ -357,18 +377,25 @@ class AegisService:
                          "user.toggle-status": "user-detail", "user.agency": "user-detail"})
         policies["inventory.movement-save"] = "movement-form"
         policies["guide.save"] = "guide-form"
+        policies.update(EVENT_VIEWS)
         if policies.get(event) != request.view:
             return {"code": "REFUSED", "message": "Action unavailable."}
         if (event.startswith("user.") or event.startswith("inventory.movement-")) and user.rol != RolUsuario.ADMIN:
             return {"code": "REFUSED", "message": "Action unavailable."}
         payload = request.model_dump(mode="json")
+        if event in EVENT_VIEWS:
+            payload["event"] = event
         digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
         claim = self.repository.claim(user.id, request.view, request.eventId, digest)
         if claim:
             if claim["request_hash"] != digest:
                 return {"code": "EVENT_MISMATCH", "message": "Action unavailable."}
+            if event in EVENT_VIEWS:
+                return AegisFlowsService(self.repository).event(event, request, user, replay=claim["result"])
             return claim["result"]
-        if event == "collection.mark-collected":
+        if event in EVENT_VIEWS:
+            result = AegisFlowsService(self.repository).event(event, request, user)
+        elif event == "collection.mark-collected":
             result = self._mark_collected(request, user)
         elif event == "agency.save":
             result = self._save_agency(request, user)
@@ -450,7 +477,7 @@ class AegisService:
                                                  fields["notes"].strip(), lines,
                                                  agency["nombre"])
         if guide_id is None:
-            return {"code": "VALIDATION", "message": "Guide number already exists."}
+            return {"code": "VALIDATION", "message": f"Ya existe una guía con el número '{number}'."}
         return {"selectedId": guide_id, "stateVersion": "1"}
 
     def _save_movement(self, request) -> dict:

@@ -13,6 +13,9 @@ export default function UserDetail() {
         <Action id="nav-liquidations" event="nav.liquidations" status="result" className="nav-action">Liquidations</Action>
         <Action id="nav-inventory" event="nav.inventory" status="result" className="nav-action">Inventory</Action>
         <Action id="nav-users" event="nav.users" status="result" className="nav-action nav-active">Users</Action>
+        <Collection id="report-links" bind="identity.reports" itemKey="id" maxItems={1} className="nav-report-links">
+            {(item) => <Action event="nav.reports" param={item.id} status="result" className="nav-action">{item.label}</Action>}
+          </Collection>
         <Stack className="workspace-account"><Text id="account-name" bind="identity.name" as="strong" /><Text id="account-role" bind="identity.role" as="span" /></Stack>
         <Action id="nav-logout" event="session.logout" status="result" className="nav-action nav-logout">Sign out</Action>
       </Row></Stack>

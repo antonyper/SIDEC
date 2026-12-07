@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal
 from io import BytesIO
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -210,7 +211,7 @@ def _tarjetas(celdas_valores: list[tuple[str, str, str]]) -> Table:
     ancho = 170 * mm / len(celdas_valores)
     celdas = [
         [
-            Paragraph(f'{label}<br/><br/><font size=12 color="#{color_hex}"><b>{valor}</b></font>', cuadro_style)
+            Paragraph(f'{label}<br/><br/><font size=12 color="#{color_hex}"><b>{escape(valor)}</b></font>', cuadro_style)
             for label, valor, color_hex in celdas_valores
         ]
     ]
@@ -253,7 +254,7 @@ def generar_pdf_guia(guia) -> bytes:
     estado_color = ESTADO_GUIA_COLOR.get(guia.estado.value, "2457c5")
 
     elementos = [
-        Paragraph(f"Guía {guia.numero_guia}", titulo_style),
+        Paragraph(f"Guía {escape(guia.numero_guia)}", titulo_style),
         Paragraph(f"Generado el {date.today().isoformat()}", subtitulo_style),
         Spacer(1, 6 * mm),
         _tarjetas(
@@ -267,7 +268,7 @@ def generar_pdf_guia(guia) -> bytes:
     ]
     if guia.observacion:
         elementos.append(Paragraph("<b>Observación</b>", observacion_style))
-        elementos.append(Paragraph(guia.observacion, observacion_style))
+        elementos.append(Paragraph(escape(guia.observacion), observacion_style))
         elementos.append(Spacer(1, 6 * mm))
 
     seccion_style = ParagraphStyle("seccion", parent=styles["Heading2"], fontSize=13, spaceAfter=6)
@@ -368,7 +369,7 @@ def generar_pdf_liquidacion(liquidacion, cobranza=None) -> bytes:
 
     if liquidacion.observacion:
         elementos.append(Paragraph("<b>Observación</b>", observacion_style))
-        elementos.append(Paragraph(liquidacion.observacion, observacion_style))
+        elementos.append(Paragraph(escape(liquidacion.observacion), observacion_style))
         elementos.append(Spacer(1, 6 * mm))
 
     elementos.append(Paragraph("Detalle", seccion_style))
