@@ -26,6 +26,14 @@ export function restFlows(framework) {
   const line = (page, index) => (
     next ? bodyRows(page) : page.getByRole('group', { name: 'Líneas de productos' }).locator('.guide-line-card')
   ).nth(index);
+  // The pinned Next.js may list an edited guide's lines in backend order, so find a line by its selected product.
+  const lineOf = async (page, product) => {
+    const lines = next ? bodyRows(page) : page.getByRole('group', { name: 'Líneas de productos' }).locator('.guide-line-card');
+    const index = (await lines.locator('select').evaluateAll(items => items.map(item => item.selectedOptions[0]?.label ?? '')))
+      .findIndex(label => label.startsWith(product));
+    safeAssert(index >= 0, 'Guide line was not found by product');
+    return line(page, index);
+  };
   const lineQty = (card) => next ? card.getByRole('spinbutton').nth(0) : field(card, 'Cantidad');
   const lineAdd = page => action(page, next ? '+ Agregar producto' : '+ Añadir producto');
   const errors = page => next ? page.locator('.error-banner') : page.getByRole('alert');
@@ -149,6 +157,8 @@ export function restFlows(framework) {
     await openGuide(page, ctx);
     await click(ctx, 'Open liquidation form', action(page, 'Liquidar', 'link'));
     await screen(page, ctx, 'New liquidation', field(page, /Guía a liquidar/));
+    // Next.js loads the guide list and the selected guide on the client; a click before they settle is lost.
+    await page.waitForLoadState('networkidle');
     const card = index => next ? row(page, seed.products[index]) : page.getByRole('group', { name: seed.products[index], exact: true });
     const input = (index, name, position) => next ? card(index).getByRole('spinbutton').nth(position) : field(card(index), name);
     const returns = index => input(index, 'Devoluciones', 0);
@@ -390,7 +400,7 @@ export function restFlows(framework) {
       // S1.5: annul and reactivate, then inspect the return and dispatch in the kardex.
       await transition(page, ctx, 'Anular', 'guía', () => screen(page, ctx, 'Annulled guide', state(page, 'Anulada')));
       await transition(page, ctx, 'Reactivar', 'guía', () => screen(page, ctx, 'Reactivated guide', state(page, 'En venta')));
-      await movement(page, ctx, seed.products[0], /Ingreso|Stock recibido/i, /\b8(?:\.00)?\b/, 'Guía anulada');
+      await movement(page, ctx, seed.products[0], /Devolución|Ingreso|Stock recibido/i, /\b8(?:\.00)?\b/, 'Guía anulada');
       await movement(page, ctx, seed.products[0], /Salida guía|Entrega a agencia/i, /\b8(?:\.00)?\b/, 'Guía reactivada');
       // S1.6: an existing seed number fails and the UI keeps the draft.
       await openGuide(page, ctx);
@@ -404,7 +414,7 @@ export function restFlows(framework) {
       await click(ctx, 'Check duplicate guide number', action(page, 'Guardar cambios'));
       await visible(errors(page).filter({ hasText: /ya existe.*G000011/i }), 'Duplicate guide number was not refused');
       await valueIs(guideInput(page), 'G000011');
-      await valueIs(lineQty(line(page, 0)), 8);
+      await valueIs(lineQty(await lineOf(page, seed.products[0])), 8);
       await screen(page, ctx, 'Duplicate guide number validation');
       await visit(page, ctx, 'Guías');
       if (!next) {
@@ -461,7 +471,7 @@ export function restFlows(framework) {
       await fill(ctx, field(page, next ? 'Observación' : 'Notas'), ctx.tag);
       await click(ctx, 'Save 50-unit receipt', submit, true, () => screen(page, ctx, 'Product movements', inventoryOpen(page)));
       const entry = next ? row(page, ctx.tag) : page.getByRole('list', { name: 'Entradas del registro' }).getByRole('listitem').filter({ hasText: ctx.tag });
-      await visible(entry.filter({ hasText: /50(?:\.00)?\b/ }).first(), 'New 50-unit receipt is missing');
+      await visible(entry.filter({ hasText: /(?<![\d.])\+?50(?:\.00)?(?![\d.])/ }).first(), 'New 50-unit receipt is missing');
       safeAssert(await inventory(page, ctx) === initialStock + 50, 'Stock did not increase by 50');
       const currentLinks = next ? [] : await editLinks.evaluateAll(links => links.map(link => link.getAttribute('href')));
       const added = currentLinks.filter(href => !previousLinks.includes(href));
@@ -470,10 +480,11 @@ export function restFlows(framework) {
       await click(ctx, 'Edit tagged movement', edit);
       await screen(page, ctx, 'Edit manual movement', quantity);
       await valueIs(quantity, 50);
-      await valueIs(field(page, next ? 'Observación' : 'Notas'), ctx.tag);
+      // A label that wraps a prefilled control includes its value in the accessible name, so match the prefix.
+      await valueIs(field(page, next ? /^Observación/ : 'Notas'), ctx.tag);
       await fill(ctx, quantity, 40);
       await click(ctx, 'Save 40-unit receipt', submit);
-      await visible(entry.filter({ hasText: /40(?:\.00)?\b/ }).first(), 'Edited 40-unit receipt is missing');
+      await visible(entry.filter({ hasText: /(?<![\d.])\+?40(?:\.00)?(?![\d.])/ }).first(), 'Edited 40-unit receipt is missing');
       await screen(page, ctx, 'Product movements');
       safeAssert(await inventory(page, ctx) === initialStock + 40, 'Stock did not reflect the edited receipt');
       return ctx.interaction;

@@ -12,7 +12,8 @@ export const heading = (page, name) => page.getByRole('heading', { name, exact: 
 export const labelText = (page, name) => page.getByText(name, { exact: typeof name === 'string' });
 export const action = (scope, name, role = 'button') => scope.getByRole(role, { name, exact: typeof name === 'string' });
 export const row = (page, text) => page.locator('tbody tr').filter({ hasText: text });
-export const state = (page, text) => page.getByRole('main').getByText(text, { exact: true }).first();
+// The pinned Next.js has no <main> landmark, so fall back to the body when a page has none.
+export const state = (page, text) => page.locator('main, body:not(:has(main))').first().getByText(text, { exact: true }).first();
 export const safeAssert = (ok, reason) => {
   if (!ok) throw Object.assign(new Error(reason), { safeReason: reason });
 };
@@ -57,7 +58,9 @@ export async function fill(ctx, locator, value) {
 
 export async function select(ctx, locator, option) {
   const choices = await locator.locator('option').evaluateAll(items => items.map(item => ({ label: item.label, value: item.value })));
-  const match = choices.find(item => item.label === option || item.value === option);
+  const want = String(option).toLowerCase();
+  // Luxel item keys are lowercase, so compare labels and values without case.
+  const match = choices.find(item => item.label.toLowerCase() === want || item.value.toLowerCase() === want);
   safeAssert(match, 'Expected seeded option was unavailable');
   if (ctx.keyboard) return ctx.keyboard.select(locator, match);
   return locator.selectOption(match.value);
