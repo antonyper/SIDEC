@@ -29,7 +29,7 @@ async function pendingCollection() {
     const guideResult = await api.post('/guias', {
       headers, data: {
         numero_guia, fecha, agencia_id: agency!.id,
-        detalles: [{ producto_id: product!.id, cantidad: 10, precio: 0.8, porcentaje_cobro: 75 }],
+        detalles: [{ producto_id: product!.id, cantidad: 50, precio: 0.8, porcentaje_cobro: 75 }],
       },
     });
     await expect(guideResult).toBeOK();
@@ -51,10 +51,10 @@ async function pendingCollection() {
   }
 }
 
-test('filters pending collections and raises the total paid without JavaScript', async ({ page }) => {
+test('S3 rejects invalid payments, records a partial payment and collects the balance without JavaScript', async ({ page }) => {
   const item = await pendingCollection();
-  const nextPaid = (item.paid + 0.01).toFixed(2);
-  expect(Number(nextPaid)).toBeLessThanOrEqual(item.amount);
+  const nextPaid = (item.paid + 10).toFixed(2);
+  expect(Number(nextPaid)).toBeLessThan(item.amount);
 
   await login(page);
   await page.goto('/cobranzas');
@@ -75,9 +75,25 @@ test('filters pending collections and raises the total paid without JavaScript',
   await expect(page.getByRole('alert')).toContainText('El monto pagado no puede ser mayor al monto de la cobranza.');
   await expect(input).toHaveValue(aboveTotal);
 
+  for (const invalid of ['-1.00', '1.001']) {
+    await input.fill(invalid);
+    await submit.click();
+    await expect(page.getByText('Introduce un importe válido con hasta dos decimales.')).toBeVisible();
+    await expect(input).toHaveValue(invalid);
+  }
+
   await input.fill(nextPaid);
   await submit.click();
   await expect(page).toHaveURL(new RegExp(`/cobranzas/${item.id}$`));
   const paid = page.locator('.detail-fact').filter({ has: page.getByText('Pagado', { exact: true }) });
   await expect(paid).toContainText(nextPaid);
+  const state = page.locator('.detail-fact').filter({ has: page.getByText('Estado', { exact: true }) });
+  await expect(state).toContainText('Pendiente');
+
+  await page.getByRole('link', { name: 'Registrar pago' }).click();
+  await input.fill(item.amount.toFixed(2));
+  await submit.click();
+  await expect(page).toHaveURL(new RegExp(`/cobranzas/${item.id}$`));
+  await expect(state).toContainText('Cobrado');
+  await expect(paid).toContainText(item.amount.toFixed(2));
 });

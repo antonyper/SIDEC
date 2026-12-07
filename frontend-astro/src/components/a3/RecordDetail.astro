@@ -10,13 +10,13 @@ interface Props {
   code: string;
   back: string;
   facts: { label: string; value: string; wide?: boolean }[];
-  entries: { label: string; detail: string }[];
-  page: number;
-  total: number;
-  hasNext: boolean;
+  entries?: { label: string; detail: string }[];
+  page?: number;
+  total?: number;
+  hasNext?: boolean;
 }
 
-const { title, kind, code, back, facts, entries, page, total, hasNext } = Astro.props;
+const { title, kind, code, back, facts, entries = [], page = 1, total = 0, hasNext = false } = Astro.props;
 ---
 <AppShell title="Detalle del registro" mainClass="detail-main">
   <a class="button button-secondary record-back" href={back}>Volver a la lista</a>
@@ -31,14 +31,16 @@ const { title, kind, code, back, facts, entries, page, total, hasNext } = Astro.
     <slot name="related" />
   </section>
   <section class="detail-related">
-    <h2>Líneas del registro</h2>
-    <slot name="actions" />
-    <ListMeta label="Líneas del registro" total={total} page={page} />
-    <ul class="record-entries" aria-label="Entradas del registro">
-      {entries.map(({ label, detail }) => <li class="record-entry"><strong>{label}</strong><span>{detail}</span></li>)}
-    </ul>
-    <slot name="edit" />
-    <CatalogPager page={page} hasNext={hasNext} />
+    <slot name="lines">
+      <h2>Líneas del registro</h2>
+      <slot name="actions" />
+      <ListMeta label="Líneas del registro" total={total} page={page} />
+      <ul class="record-entries" aria-label="Entradas del registro">
+        {entries.map(({ label, detail }) => <li class="record-entry"><strong>{label}</strong><span>{detail}</span></li>)}
+      </ul>
+      <slot name="edit" />
+      <CatalogPager page={page} hasNext={hasNext} />
+    </slot>
   </section>
   <FlashMessage />
 </AppShell>

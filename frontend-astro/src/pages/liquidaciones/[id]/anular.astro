@@ -1,0 +1,26 @@
+---
+import { actions } from 'astro:actions';
+import RecordConfirm from '../../../components/a4/RecordConfirm.astro';
+import ResourceError from '../../../components/a3/ResourceError.astro';
+import { readA3, recordId } from '../../../lib/a3';
+import { api } from '../../../lib/api';
+import type { Liquidation } from '../../../lib/resources/liquidaciones';
+
+const id = recordId(Astro.params.id);
+if (!id) return Astro.rewrite('/404');
+const result = Astro.getActionResult(actions.anularLiquidacion);
+if (result?.data?.href) return Astro.redirect(result.data.href, 303);
+const back = `/liquidaciones/${id}`;
+const { data: liquidation, error } = await readA3(() => api<Liquidation>(Astro.locals, back));
+if (error) Astro.response.status = error.status;
+if (liquidation?.estado === 'ANULADA') Astro.response.status = 400;
+const message = result?.error?.message ?? error?.message;
+---
+{liquidation?.estado === 'LIQUIDADO' ? (
+  <RecordConfirm title={`¿Anular la liquidación #${id}?`}
+    description="También se anulará la cobranza asociada. Esta acción no se puede deshacer."
+    label="Anular liquidación" reference={`#${id}`} kind="Liquidación" state={liquidation.estado}
+    action={actions.anularLiquidacion} back={back} danger message={message} />
+) : (
+  <ResourceError title="Anular liquidación" back={back} message={message ?? 'La liquidación ya está anulada.'} />
+)}

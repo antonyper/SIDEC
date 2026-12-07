@@ -1,0 +1,53 @@
+---
+import FieldError from '../FieldError.astro';
+import { money } from '../../lib/format';
+import { liquidationAmounts, type LiquidableLine, type LiquidationDraftLine } from '../../lib/resources/liquidaciones';
+
+interface Props {
+  line: LiquidableLine;
+  draft: LiquidationDraftLine;
+  errors: Partial<Record<'devuelta' | 'tasa' | 'precio', string>>;
+}
+
+const { line, draft, errors } = Astro.props;
+const { sold, percent, subtotal } = liquidationAmounts(line.cantidad, Number(draft.devuelta), Number(draft.precio));
+const field = (name: string) => `liquidation-${line.detalle_guia_id}-${name}`;
+---
+<div class="guide-line-card" role="group" aria-label={line.producto} data-liquidation-line
+  data-delivered={line.cantidad} data-public-price={line.precio}>
+  <input type="hidden" name="detalle_guia_id" value={draft.id} />
+  <input type="hidden" name="tasaAnterior" value={draft.tasa} />
+  <input type="hidden" name="precioAnterior" value={draft.precio} />
+  <div class="guide-line-product">
+    <span>Producto</span>
+    <strong>{line.producto}</strong>
+  </div>
+  <div class="guide-line-result"><span>Entregado</span><span>{line.cantidad}</span></div>
+  <div class="guide-line-result"><span>Precio</span><span>{money(line.precio)}</span></div>
+  <div class="guide-line-field">
+    <span><label for={field('returns')}>Devoluciones</label></span>
+    <input id={field('returns')} name="devuelta" type="number" min="0" max={line.cantidad} step="1" value={draft.devuelta}
+      aria-invalid={errors.devuelta ? 'true' : undefined} aria-describedby={errors.devuelta ? field('returns-error') : undefined} />
+    <FieldError id={field('returns-error')} message={errors.devuelta} />
+  </div>
+  <div class="guide-line-result"><span>Vendido</span><span data-sold>{Number.isFinite(sold) ? sold : '—'}</span></div>
+  <div class="guide-line-result"><span>% Venta</span><span data-sold-percent>{Number.isFinite(sold) ? percent : '—'}</span></div>
+  <div class="guide-line-field">
+    <span><label for={field('rate')}>% Cobro agencia</label></span>
+    <input id={field('rate')} name="tasa" type="number" min="0" max="100" step="0.01" value={draft.tasa} required
+      aria-invalid={errors.tasa ? 'true' : undefined} aria-describedby={errors.tasa ? field('rate-error') : undefined} />
+    <FieldError id={field('rate-error')} message={errors.tasa} />
+  </div>
+  <div class="guide-line-field">
+    <span><label for={field('price')}>Precio a liquidar (PEN)</label></span>
+    <input id={field('price')} name="precio" type="number" min="0" step="0.01" value={draft.precio} required
+      aria-invalid={errors.precio ? 'true' : undefined} aria-describedby={errors.precio ? field('price-error') : undefined} />
+    <FieldError id={field('price-error')} message={errors.precio} />
+  </div>
+  <div class="guide-line-result"><span>Subtotal</span><span data-subtotal>{draft.precio && Number.isFinite(subtotal) ? money(subtotal) : '—'}</span></div>
+  <button class="guide-remove" type="submit" name="intent" value={`quitar:${draft.id}`}>Quitar</button>
+</div>
+
+<style>
+  .guide-line-card label { font: inherit; }
+</style>

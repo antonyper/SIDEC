@@ -1,0 +1,208 @@
+---
+import { actions, isInputError } from 'astro:actions';
+import AppShell from '../../layouts/AppShell.astro';
+import FieldError from '../../components/FieldError.astro';
+import FlashMessage from '../../components/FlashMessage.astro';
+import GuideLine from '../../components/a3/GuideLine.astro';
+import { matchesQuery, productNames, readA3, submittedForm, todayInLima } from '../../lib/a3';
+import { api } from '../../lib/api';
+import { statusLabel } from '../../lib/format';
+import {
+  baseGuideRates, draftGuideLine, editableGuideStatuses, guideTotals, maxGuideLines, maxGuideProducts, newGuideLine, readGuideDraft, withProductPrice,
+  type Agency, type Guide, type GuideDraft, type Product,
+} from '../../lib/resources/guias';
+
+interface Props {
+  guide?: Guide;
+  result: ReturnType<typeof Astro.getActionResult<typeof actions.crearGuia>>;
+  action: string;
+}
+
+const { guide, result, action } = Astro.props;
+const editing = Boolean(guide);
+const back = guide ? `/guias/${guide.id}` : '/guias';
+const title = guide ? `Editar guía ${guide.numero_guia}` : 'Nueva guía';
+const locked = new Map(guide?.detalles.filter((line) => line.liquidaciones_activas.length)
+  .map((line) => [String(line.id), draftGuideLine(line)]));
+const failure = result?.error;
+const inputError = isInputError(failure);
+const form = failure ? await submittedForm(Astro.request, failure) : null;
+const draft: GuideDraft = result?.data?.draft ?? (form ? readGuideDraft(form) : {
+  numero: guide?.numero_guia ?? '', fecha: guide?.fecha ?? todayInLima(), agencia: guide ? String(guide.agencia_id) : '',
+  estado: guide?.estado ?? '', tasaSugerida: '20', notas: guide?.observacion ?? '', busqueda: '', filtro: '',
+  lineas: guide ? guide.detalles.toSorted((a, b) => a.id - b.id).map(draftGuideLine) : [newGuideLine()],
+});
+
+const query = editing ? undefined : { estado: 'ACTIVO' };
+const [agencyResult, productResult, guideResult, numberResult] = await Promise.all([
+  readA3(() => api<Agency[]>(Astro.locals, '/agencias', { query })),
+  readA3(() => api<Product[]>(Astro.locals, '/productos', { query })),
+  !editing && draft.agencia ? readA3(() => api<Guide[]>(Astro.locals, '/guias')) : undefined,
+  editing || result ? undefined : readA3(() => api<{ numero_guia: string }>(Astro.locals, '/guias/siguiente-numero')),
+]);
+const loadError = agencyResult.error ?? productResult.error ?? guideResult?.error ?? numberResult?.error;
+if (loadError && !result) Astro.response.status = loadError.status;
+
+const agencies = (agencyResult.data ?? []).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-PE') || a.id - b.id);
+const products = (productResult.data ?? []).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-PE') || a.id - b.id);
+const productsById = new Map(products.map((item) => [item.id, item]));
+const originals = new Map(guide?.detalles.map((line) => [String(line.id), line]));
+const lines = (editing ? draft.lineas : draft.lineas.slice(0, maxGuideLines)).map((line) => {
+  const original = locked.get(line.detalleGuiaId);
+  if (original) return original;
+  return productResult.data ? withProductPrice(line, productsById) : line;
+});
+for (const [id, line] of locked) {
+  if (!lines.some((item) => item.detalleGuiaId === id)) lines.push(line);
+}
+const missingProducts = [...new Set(lines.flatMap((line) => {
+  const product = originals.get(line.detalleGuiaId)?.producto_id;
+  return product && !productsById.has(product) ? [product] : [];
+}))];
+const archivedNames = (await readA3(() => productNames(Astro.locals, missingProducts))).data;
+const selectedProducts = lines
+  .map((line) => productsById.get(Number(line.producto)))
+  .filter((item): item is Product => Boolean(item));
+const matchingProducts = products.filter((product) => matchesQuery(draft.filtro, product.nombre, product.codigo));
+const visibleProducts = editing ? products : [...new Map([...selectedProducts, ...matchingProducts].map((item) => [item.id, item])).values()]
+  .slice(0, maxGuideProducts)
+  .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-PE') || a.id - b.id);
+
+const history = (guideResult?.data ?? []).filter((guide) => guide.agencia_id === Number(draft.agencia))
+  .flatMap((guide) => guide.detalles.flatMap((line) => line.porcentaje_cobro == null ? [] : [Number(line.porcentaje_cobro)]))
+  .filter((rate) => rate >= 0 && rate <= 100);
+const rates = [...new Set([...baseGuideRates, ...history])].sort((a, b) => a - b);
+const suggestedRate = rates.includes(Number(draft.tasaSugerida)) && draft.tasaSugerida !== '' ? Number(draft.tasaSugerida) : 20;
+const issues = inputError ? failure.issues : [];
+const fieldError = (name: string) => issues.find(({ path }) => path[0] === name && path.length === 1)?.message;
+const issueForLine = (index: number, name: string) => issues.find(({ path }) =>
+  path[0] === 'lineas' && path[1] === index && path[2] === name)?.message;
+const lineError = issues.find(({ path }) => path[0] === 'lineas' && path.length === 1)?.message;
+const total = lines.reduce((sum, line) =>
+  sum + (guideTotals(line.producto, line.cantidad, line.precio, line.tasa)?.agency ?? 0), 0);
+const catalogNote = matchingProducts.length >= maxGuideProducts
+  ? 'Se muestran hasta 120 productos activos. Refina la búsqueda para encontrar otro producto.'
+  : draft.filtro
+    ? matchingProducts.length === 0
+      ? 'No hay productos que coincidan. Usa Mostrar todos los productos para borrar el filtro.'
+      : `${matchingProducts.length} ${matchingProducts.length === 1 ? 'producto coincidente' : 'productos coincidentes'}.`
+    : matchingProducts.length === 0
+      ? 'No hay productos activos disponibles.'
+      : `${matchingProducts.length} ${matchingProducts.length === 1 ? 'producto activo disponible' : 'productos activos disponibles'}.`;
+---
+<AppShell title={title} mainClass="guide-main">
+  <div class="guide-page-heading">
+    <div>
+      <h1 class="workspace-title">{editing ? title : 'Crear una guía'}</h1>
+      {!editing && <p class="workspace-intro">Registra una entrega con sus productos y los importes de cobranza de la agencia.</p>}
+    </div>
+    <a class="button button-secondary" href={back}>{editing ? 'Volver a la guía' : 'Volver a guías'}</a>
+  </div>
+  <form class="workspace-panel luxel-draft guide-form" method="POST" action={action} data-guide-form novalidate>
+    <h2 class="agency-form-heading">Detalles de la entrega</h2>
+    <div class="guide-details-grid">
+      <div class="agency-field">
+        <label for="guide-number">Número de guía</label>
+        <input id="guide-number" name="numero" maxlength="10" value={numberResult?.data?.numero_guia ?? draft.numero} required
+          aria-invalid={fieldError('numero') ? 'true' : undefined} aria-describedby={fieldError('numero') ? 'guide-number-error' : undefined} />
+        <FieldError id="guide-number-error" message={fieldError('numero')} />
+      </div>
+      <div class="agency-field">
+        <label for="guide-date">Fecha de entrega</label>
+        <input id="guide-date" name="fecha" type="date" value={draft.fecha} required
+          aria-invalid={fieldError('fecha') ? 'true' : undefined} aria-describedby={fieldError('fecha') ? 'guide-date-error' : undefined} />
+        <FieldError id="guide-date-error" message={fieldError('fecha')} />
+      </div>
+      <div class="agency-field">
+        <label for="guide-agency">Agencia</label>
+        <select id="guide-agency" name="agencia" class="luxel-required-choice" required
+          aria-invalid={fieldError('agencia') ? 'true' : undefined} aria-describedby={fieldError('agencia') ? 'guide-agency-error' : undefined}>
+          <option value="" selected={!draft.agencia}>Elige una agencia</option>
+          {draft.agencia && !agencies.some(({ id }) => String(id) === draft.agencia) && (
+            <option value={draft.agencia} selected>Agencia no disponible</option>
+          )}
+          {agencies.map((agency) => <option value={agency.id} selected={draft.agencia === String(agency.id)}>{agency.nombre}</option>)}
+        </select>
+        <FieldError id="guide-agency-error" message={fieldError('agencia')} />
+        {!editing && <button class="button button-secondary" type="submit" name="intent" value="tasas">Actualizar tasas de la agencia</button>}
+      </div>
+      {editing ? <div class="agency-field">
+        <label for="guide-status">Estado</label>
+        <select id="guide-status" name="estado" required
+          aria-invalid={fieldError('estado') ? 'true' : undefined} aria-describedby={fieldError('estado') ? 'guide-status-error' : undefined}>
+          {editableGuideStatuses.map((status) => <option value={status} selected={status === draft.estado}>{statusLabel(status)}</option>)}
+        </select>
+        <FieldError id="guide-status-error" message={fieldError('estado')} />
+      </div> : <div class="agency-field">
+        <label for="guide-rate">Tasa de cobranza sugerida</label>
+        <select id="guide-rate" name="tasaSugerida">
+          {rates.map((rate) => <option value={rate} selected={rate === suggestedRate}>{rate}%</option>)}
+        </select>
+      </div>}
+    </div>
+    {!editing && <p class="guide-hint">Elige una agencia y luego actualiza sus tasas. Cada producto puede tener su propia tasa.</p>}
+    <div class="guide-section-heading">
+      <h2 class="agency-form-heading">Productos entregados</h2>
+      {!editing && <span class="guide-hint">Hasta 30 líneas</span>}
+    </div>
+    {!editing && <div class="guide-product-filter">
+      <div class="agency-field">
+        <label for="guide-product-query">Buscar productos por nombre o código</label>
+        <input id="guide-product-query" name="busqueda" maxlength="80" value={draft.busqueda}
+          aria-invalid={fieldError('busqueda') ? 'true' : undefined}
+          aria-describedby={fieldError('busqueda') ? 'guide-product-query-error' : undefined} />
+        <input type="hidden" name="filtro" value={draft.filtro} />
+        <FieldError id="guide-product-query-error" message={fieldError('busqueda')} />
+      </div>
+      <div class="guide-filter-actions">
+        <button class="button button-secondary" type="submit" name="intent" value="buscar">Buscar productos</button>
+        <button class="button button-secondary" type="submit" name="intent" value="limpiar">Mostrar todos los productos</button>
+      </div>
+    </div>}
+    <div class="guide-lines" role="group" aria-label="Líneas de productos">
+      {lines.map((line, index) => <GuideLine line={line} index={index} products={visibleProducts}
+        locked={locked.has(line.detalleGuiaId)} missingName={archivedNames?.get(Number(line.producto))}
+        errors={{
+          producto: issueForLine(index, 'producto'),
+          cantidad: issueForLine(index, 'cantidad'),
+          precio: issueForLine(index, 'precio'),
+          tasa: issueForLine(index, 'tasa'),
+        }} />)}
+      <FieldError id="guide-lines-error" message={lineError} />
+    </div>
+    {!editing && <p class="guide-hint">{catalogNote}</p>}
+    <button class="button button-secondary guide-add" type="submit" name="intent" value="anadir"
+      disabled={!editing && lines.length >= maxGuideLines}>+ Añadir producto</button>
+    <div class="agency-field guide-notes">
+      <label for="guide-notes">{editing ? 'Observación' : 'Notas (opcional)'}</label>
+      {editing ? (
+        <textarea id="guide-notes" name="notas" maxlength="500" rows="3"
+          aria-invalid={fieldError('notas') ? 'true' : undefined} aria-describedby={fieldError('notas') ? 'guide-notes-error' : undefined}>{draft.notas}</textarea>
+      ) : <input id="guide-notes" name="notas" maxlength="500" value={draft.notas}
+        aria-invalid={fieldError('notas') ? 'true' : undefined} aria-describedby={fieldError('notas') ? 'guide-notes-error' : undefined} />}
+      <FieldError id="guide-notes-error" message={fieldError('notas')} />
+    </div>
+    <div class="guide-total">
+      <strong>Total a cobrar a la agencia (PEN)</strong>
+      <p class="luxel-calc-total" aria-live="polite">{total.toFixed(2)}</p>
+    </div>
+    <div class="controls agency-form-actions">
+      <button class="button" type="submit" name="intent" value="guardar">{editing ? 'Guardar cambios' : 'Crear guía'}</button>
+      {editing && <a class="button button-secondary" href={back}>Cancelar</a>}
+    </div>
+    <FlashMessage message={inputError ? loadError?.message : failure?.message ?? loadError?.message} />
+  </form>
+</AppShell>
+
+<script src="../../scripts/guide-form.ts"></script>
+
+<style>
+  textarea {
+    min-inline-size: 0;
+    padding: .7rem .8rem;
+    border: 1px solid var(--sidec-line);
+    border-radius: 10px;
+    color: var(--sidec-ink);
+    font: inherit;
+  }
+</style>

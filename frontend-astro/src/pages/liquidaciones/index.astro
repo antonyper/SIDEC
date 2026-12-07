@@ -32,6 +32,7 @@ const { items, total, page, hasNext } = paginate(rows, params);
 <AppShell title="Liquidaciones" mainClass="agency-main">
   <h1 class="workspace-title">Liquidaciones</h1>
   <p class="workspace-intro">Revisa las liquidaciones y devoluciones.</p>
+  <a class="button guide-new" href="/liquidaciones/nueva">Liquidar una guía</a>
   <FilterCard class="catalog-filters" submitLabel="Buscar"><SearchField value={q} /></FilterCard>
   <ListMeta label="Liquidaciones" total={total} page={page} />
   <CatalogTable label="Liquidaciones" class="catalog-table" columns={['Guía', 'Agencia', 'Fecha', 'Estado']}

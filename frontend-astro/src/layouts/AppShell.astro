@@ -13,6 +13,7 @@ const { title, mainClass } = Astro.props;
 const { user } = Astro.locals;
 if (!user) throw new Error('AppShell requires an authenticated user');
 
+const moduleLabel = navItems.find(({ href }) => href !== '/' && matchesPath(Astro.url.pathname, href))?.label;
 const items = navItems.filter(({ href }) => user.rol === 'ADMIN' || !isAdminPath(href));
 ---
 <Document title={title}>
@@ -42,7 +43,7 @@ const items = navItems.filter(({ href }) => user.rol === 'ADMIN' || !isAdminPath
       </div>
     </header>
     <div class="workspace-topbar">
-      <span>SIDEC / Área de trabajo</span>
+      <span>SIDEC / {moduleLabel ?? 'Área de trabajo'}</span>
       <strong>{title}</strong>
     </div>
     <main class:list={['workspace-main', mainClass]}>

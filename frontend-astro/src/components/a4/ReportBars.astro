@@ -1,0 +1,40 @@
+---
+import { money } from '../../lib/format';
+
+interface Props {
+  rows: { label: string; value: number }[];
+  empty: string;
+  vertical?: boolean;
+  percentOf?: number;
+}
+
+const { rows, empty, vertical, percentOf } = Astro.props;
+const largest = rows.reduce((max, row) => Math.max(max, row.value), 1);
+---
+{rows.length ? (
+  <ul class:list={['record-entries', { 'vertical-bars': vertical }]}>
+    {rows.map(({ label, value }) => {
+      const size = 100 * Math.max(value, 0) / largest;
+      const percent = percentOf === undefined ? '' : ` (${percentOf > 0 ? (100 * value / percentOf).toFixed(0) : 0}%)`;
+      return <li>
+        {vertical && <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <rect x="20" y={100 - size} width="60" height={size} />
+        </svg>}
+        <div class="bar-label"><strong>{label}</strong><span>{money(value)}{percent}</span></div>
+        {!vertical && <svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
+          <rect width={size} height="8" />
+        </svg>}
+      </li>;
+    })}
+  </ul>
+) : <p class="workspace-intro">{empty}</p>}
+
+<style>
+  svg { display: block; inline-size: 100%; block-size: .55rem; border-radius: 4px; background: var(--sidec-green-light); }
+  rect { fill: var(--sidec-green); }
+  .bar-label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .65rem; margin-block-end: .25rem; }
+  .vertical-bars { display: flex; overflow-x: auto; }
+  .vertical-bars li { flex: 1 0 5rem; text-align: center; }
+  .vertical-bars svg { block-size: 8rem; }
+  .vertical-bars .bar-label { display: grid; justify-content: center; }
+</style>

@@ -10,9 +10,11 @@ test('opens a liquidation and navigates to its guide and collection', async ({ p
   await row.getByRole('link', { name: 'Abrir' }).click();
 
   await expect(page).toHaveURL(/\/liquidaciones\/\d+$/);
-  await expect(page.getByText('Resumen financiero')).toBeVisible();
-  await expect(page.getByText(/Importe S\/.*Pagado S\/.*Pendiente S\//)).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Entradas del registro' })).toContainText('vendidos');
+  const collection = page.getByRole('region', { name: 'Cobranza' });
+  await expect(collection).toContainText('Monto total');
+  await expect(collection).toContainText('Pagado');
+  await expect(collection).toContainText('Pendiente');
+  await expect(page.getByRole('table', { name: 'Detalle de liquidación' }).getByRole('columnheader', { name: 'Vendido' })).toBeVisible();
   const detail = page.url();
 
   await page.getByRole('link', { name: 'Abrir guía' }).click();
