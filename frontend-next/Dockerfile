@@ -17,6 +17,8 @@ RUN npm run build
 
 FROM node:22-alpine AS runner
 WORKDIR /app
+ARG BACKEND_URL=http://backend:8000
+ENV BACKEND_URL=$BACKEND_URL
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 # server.js escucha en HOSTNAME: sin fijarlo usa el hostname del contenedor/pod.

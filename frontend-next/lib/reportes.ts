@@ -1,4 +1,4 @@
-import { apiGet, buildQuery, ApiError, getToken } from "./http";
+import { apiGet, buildQuery, ApiError, fetchApi, type ApiReader } from "./http";
 
 export { ApiError } from "./http";
 
@@ -110,10 +110,7 @@ export function reporteDesempenoAgencias(rango: RangoFechas): Promise<DesempenoA
 }
 
 export async function descargarDesempenoAgenciasPdf(rango: RangoFechas): Promise<void> {
-  const token = getToken();
-  const res = await fetch(`/api/reportes/desempeno-agencias/pdf${buildQuery(rango)}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  const res = await fetchApi(`/reportes/desempeno-agencias/pdf${buildQuery(rango)}`);
   if (!res.ok) {
     throw new ApiError("No se pudo generar el PDF.");
   }
@@ -126,8 +123,8 @@ export async function descargarDesempenoAgenciasPdf(rango: RangoFechas): Promise
   URL.revokeObjectURL(url);
 }
 
-export function reporteDeudaPendiente(): Promise<DeudaPendienteResponse> {
-  return apiGet(`/reportes/deuda-pendiente`);
+export function reporteDeudaPendiente(read: ApiReader = apiGet): Promise<DeudaPendienteResponse> {
+  return read(`/reportes/deuda-pendiente`);
 }
 
 export function reportePorProducto(): Promise<ReporteProductoItem[]> {
@@ -135,10 +132,7 @@ export function reportePorProducto(): Promise<ReporteProductoItem[]> {
 }
 
 export async function descargarPorProductoPdf(): Promise<void> {
-  const token = getToken();
-  const res = await fetch(`/api/reportes/por-producto/pdf`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  const res = await fetchApi(`/reportes/por-producto/pdf`);
   if (!res.ok) {
     throw new ApiError("No se pudo generar el PDF.");
   }
@@ -156,10 +150,7 @@ export function reporteAgencias(): Promise<ReporteAgenciaItem[]> {
 }
 
 export async function descargarAgenciasPdf(): Promise<void> {
-  const token = getToken();
-  const res = await fetch(`/api/reportes/agencias/pdf`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  const res = await fetchApi(`/reportes/agencias/pdf`);
   if (!res.ok) {
     throw new ApiError("No se pudo generar el PDF.");
   }
@@ -275,15 +266,12 @@ export type DetalleAgenciaResponse = {
   total_general: number;
 };
 
-export function reporteDetallePorAgencia(rango: RangoFechas): Promise<DetalleAgenciaResponse> {
-  return apiGet(`/reportes/detalle-por-agencia${buildQuery(rango)}`);
+export function reporteDetallePorAgencia(rango: RangoFechas, read: ApiReader = apiGet): Promise<DetalleAgenciaResponse> {
+  return read(`/reportes/detalle-por-agencia${buildQuery(rango)}`);
 }
 
 export async function descargarDetallePorAgenciaPdf(rango: RangoFechas): Promise<void> {
-  const token = getToken();
-  const res = await fetch(`/api/reportes/detalle-por-agencia/pdf${buildQuery(rango)}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  const res = await fetchApi(`/reportes/detalle-por-agencia/pdf${buildQuery(rango)}`);
   if (!res.ok) {
     throw new ApiError("No se pudo generar el PDF.");
   }

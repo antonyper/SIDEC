@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { AuthProvider } from "@/components/auth/AuthContext";
-import AppShell from "@/components/layout/AppShell";
 import "./globals.css";
 import "./legacy.css";
 
@@ -18,11 +16,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es-PE">
-      <body>
-        <AuthProvider>
-          <AppShell>{children}</AppShell>
-        </AuthProvider>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

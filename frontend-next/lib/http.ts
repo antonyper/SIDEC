@@ -1,49 +1,12 @@
-const TOKEN_KEY = "sidec_token";
-
 export class ApiError extends Error {
   constructor(message: string, readonly status?: number) {
     super(message);
   }
 }
 
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setToken(token: string): void {
-  try {
-    window.localStorage.setItem(TOKEN_KEY, token);
-  } catch {
-    // almacenamiento no disponible, la sesión no persistirá al recargar
-  }
-}
-
-export function clearToken(): void {
-  try {
-    window.localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    // almacenamiento no disponible
-  }
-}
-
-function authHeaders(): Record<string, string> {
-  const token = getToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 export async function parseResponse<T>(res: Response): Promise<T> {
   if (res.ok) {
     return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
-  }
-
-  if (res.status === 401 && typeof window !== "undefined") {
-    clearToken();
-    window.dispatchEvent(new Event("sidec:auth-expired"));
   }
 
   let mensaje = `Error ${res.status}`;
@@ -61,7 +24,7 @@ export async function parseResponse<T>(res: Response): Promise<T> {
       mensaje = body.detail;
     }
   } catch {
-    // respuesta sin cuerpo JSON, se conserva el mensaje genérico
+    // Keep the status message when the response has no JSON body.
   }
   throw new ApiError(mensaje, res.status);
 }
@@ -75,8 +38,16 @@ export function buildQuery(params: Record<string, string | number | undefined>):
   return query ? `?${query}` : "";
 }
 
+export async function fetchApi(path: string, init?: RequestInit) {
+  const response = await fetch(`/api${path}`, init);
+  if (response.status === 401) window.location.replace("/login");
+  return response;
+}
+
+export type ApiReader = <T>(path: string) => Promise<T>;
+
 export function apiGet<T>(path: string): Promise<T> {
-  return fetch(`/api${path}`, { headers: authHeaders() }).then((res) => parseResponse<T>(res));
+  return fetchApi(path).then((response) => parseResponse<T>(response));
 }
 
 export function apiSend<T>(
@@ -84,12 +55,9 @@ export function apiSend<T>(
   path: string,
   data?: unknown
 ): Promise<T> {
-  return fetch(`/api${path}`, {
+  return fetchApi(path, {
     method,
-    headers: {
-      ...authHeaders(),
-      ...(data !== undefined ? { "Content-Type": "application/json" } : {}),
-    },
+    headers: data !== undefined ? { "Content-Type": "application/json" } : undefined,
     body: data !== undefined ? JSON.stringify(data) : undefined,
   }).then((res) => parseResponse<T>(res));
 }

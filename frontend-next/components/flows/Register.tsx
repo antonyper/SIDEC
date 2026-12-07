@@ -1,7 +1,4 @@
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { Status } from "./Feedback";
 import { recordId } from "@/lib/flow-format";
 
 export function paginate<T>(rows: T[], requestedPage: number, size = 20) {
@@ -10,12 +7,17 @@ export function paginate<T>(rows: T[], requestedPage: number, size = 20) {
   return { rows: rows.slice((page - 1) * size, page * size), page, hasNext: page < pages, total: rows.length };
 }
 
-export function useRegisterQuery() {
-  const params = useSearchParams();
+export type RegisterSearchParams = Record<string, string | string[] | undefined>;
+
+function first(value: RegisterSearchParams[string]) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export function registerQuery(params: RegisterSearchParams) {
   return {
-    q: (params.get("q") ?? "").trim().slice(0, 80),
-    status: params.get("estado") ?? "",
-    requestedPage: recordId(params.get("page")),
+    q: (first(params.q) ?? "").trim().slice(0, 80),
+    status: first(params.estado) ?? "",
+    requestedPage: recordId(first(params.page)),
   };
 }
 
@@ -29,29 +31,15 @@ export function SearchForm({ id, className, q, label = "Buscar por código o nom
   status?: string;
   options?: readonly (readonly [string, string])[];
 }) {
-  const pathname = usePathname();
-  const router = useRouter();
-
-  function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const query = new URLSearchParams();
-    const text = String(fields.get("query") ?? "").trim();
-    const state = String(fields.get("status") ?? "");
-    if (text) query.set("q", text);
-    if (state) query.set("estado", state);
-    router.push(query.size ? `${pathname}?${query}` : pathname, { scroll: false });
-  }
-
   return (
-    <form key={`${q}:${status}`} className={className} onSubmit={search} noValidate>
+    <form key={`${q}:${status}`} className={className} method="get" noValidate>
       <div>
         <label htmlFor={`${id}-query`}>{label}</label>
-        <input id={`${id}-query`} name="query" type="text" autoComplete="off" maxLength={80} defaultValue={q} />
+        <input id={`${id}-query`} name="q" type="text" autoComplete="off" maxLength={80} defaultValue={q} />
       </div>
       {options && <div>
         <label htmlFor={`${id}-status`}>Estado</label>
-        <select id={`${id}-status`} name="status" defaultValue={status}>
+        <select id={`${id}-status`} name="estado" defaultValue={status}>
           <option value="">Todos los estados</option>
           {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
         </select>
@@ -70,35 +58,35 @@ export function RegisterMeta({ label, total, page }: { label: string; total: num
   );
 }
 
-export function Pager({ page, hasNext, showPage = false, endMessage }: {
+export function RegisterPager({ page, hasNext, searchParams, showPage = false }: {
   page: number;
   hasNext: boolean;
+  searchParams: RegisterSearchParams;
   showPage?: boolean;
-  endMessage?: string;
 }) {
-  const query = useSearchParams();
-  const [messageQuery, setMessageQuery] = useState<string>();
-  const currentQuery = query.toString();
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(searchParams)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined) query.append(key, item);
+    }
+  }
+
   function href(nextPage: number) {
     const params = new URLSearchParams(query);
     params.set("page", String(nextPage));
     return `?${params}`;
   }
+
   return (
-    <>
-      <div className="agency-pager" role="navigation" aria-label="Paginación">
-        {page > 1
-          ? <Link className="button button-secondary" href={href(page - 1)} rel="prev" scroll={false} onClick={() => setMessageQuery(undefined)}>Página anterior</Link>
-          : <button className="button button-secondary" type="button" disabled={showPage || !endMessage}
-              onClick={() => setMessageQuery(undefined)}>Página anterior</button>}
-        {showPage && <p>{page}</p>}
-        {hasNext
-          ? <Link className="button button-secondary" href={href(page + 1)} rel="next" scroll={false} onClick={() => setMessageQuery(undefined)}>Página siguiente</Link>
-          : <button className="button button-secondary" type="button" disabled={!endMessage}
-              onClick={() => setMessageQuery(currentQuery)}>Página siguiente</button>}
-      </div>
-      {messageQuery === currentQuery && <Status error={endMessage} />}
-    </>
+    <div className="agency-pager" role="navigation" aria-label="Paginación">
+      {page > 1
+        ? <Link className="button button-secondary" href={href(page - 1)} rel="prev" scroll={false}>Página anterior</Link>
+        : <button className="button button-secondary" type="button" disabled>Página anterior</button>}
+      {showPage && <span>{page}</span>}
+      {hasNext
+        ? <Link className="button button-secondary" href={href(page + 1)} rel="next" scroll={false}>Página siguiente</Link>
+        : <button className="button button-secondary" type="button" disabled>Página siguiente</button>}
+    </div>
   );
 }
 

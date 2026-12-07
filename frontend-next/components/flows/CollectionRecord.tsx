@@ -1,19 +1,18 @@
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { obtenerCobranza, type Cobranza } from "@/lib/cobranzas";
 import { recordId } from "@/lib/flow-format";
-import { Loading, Status } from "./Feedback";
-import { useResource } from "./use-resource";
+import { readResource, serverGet } from "@/lib/server-api";
+import { Status } from "./Feedback";
 
-export function CollectionRecord({ title, children }: {
+export async function CollectionRecord({ id, title, children }: {
+  id: string;
   title: string;
   children: (collection: Cobranza) => ReactNode;
 }) {
-  const id = recordId(useParams<{ id: string }>().id);
-  const { data, loading, error } = useResource(id, () => id ? obtenerCobranza(id) : Promise.resolve(undefined));
-  if (!id) return <h1 className="workspace-title">Página no encontrada</h1>;
-  if (loading) return <Loading />;
+  const collectionId = recordId(id);
+  if (!collectionId) return <h1 className="workspace-title">Página no encontrada</h1>;
+  const { data, error } = await readResource(() => obtenerCobranza(collectionId, serverGet));
   if (data) return children(data);
 
   return (

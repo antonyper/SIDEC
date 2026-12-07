@@ -8,10 +8,6 @@ export function Status({ error }: { error?: string }) {
   );
 }
 
-export function Loading() {
-  return <p role="status">Cargando…</p>;
-}
-
 export function ResourceError({ title, back, error }: { title: string; back: string; error?: string }) {
   return (
     <>

@@ -1,8 +1,10 @@
+"use client";
+
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { useAuth } from "@/components/auth/AuthContext";
-import { Loading, ResourceError, Status } from "./Feedback";
+import type { RolUsuario } from "@/lib/auth";
+import { ResourceError, Status } from "./Feedback";
 import { useResource } from "./use-resource";
 import { decimal, decimalAmount, errorMessage, isoDate, recordId, todayInLima, validDate } from "@/lib/flow-format";
 import {
@@ -11,15 +13,14 @@ import {
 } from "@/lib/inventario";
 import { obtenerProducto } from "@/lib/productos";
 
-export function MovementForm({ editing = false }: { editing?: boolean }) {
-  const { usuario } = useAuth();
+export function MovementForm({ editing = false, role }: { editing?: boolean; role: RolUsuario }) {
   const params = useParams<{ id: string; movId?: string }>();
   const id = recordId(params.id);
   const movId = recordId(params.movId);
   const back = id ? `/inventario/${id}` : "/inventario";
   const title = editing ? "Editar movimiento" : "Registrar movimiento";
   const { data, loading, error } = useResource(`${id}:${movId}`, async () => {
-    if (usuario?.rol !== "ADMIN") throw new Error("Se requiere acceso de administrador.");
+    if (role !== "ADMIN") throw new Error("Se requiere acceso de administrador.");
     if (!id) throw new Error("Producto no disponible.");
     await obtenerProducto(id);
     if (!editing) return {};
@@ -28,7 +29,7 @@ export function MovementForm({ editing = false }: { editing?: boolean }) {
     if (!movement) throw new Error("Movimiento no disponible.");
     return { movement };
   });
-  if (loading) return <Loading />;
+  if (loading) return null;
   if (!data) return <ResourceError title={title} back={back} error={error} />;
   return <MovementDraft key={`${id}:${movId}`} id={id} back={back} title={title} movement={data.movement} />;
 }

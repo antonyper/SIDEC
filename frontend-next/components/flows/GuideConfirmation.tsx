@@ -1,6 +1,6 @@
 import { useParams } from "next/navigation";
-import { Loading, ResourceError } from "./Feedback";
-import { ConfirmRecord } from "./Record";
+import { ResourceError } from "./Feedback";
+import { ConfirmRecord } from "./ConfirmRecord";
 import { useResource } from "./use-resource";
 import { recordId } from "@/lib/flow-format";
 import { anularGuia, ESTADO_GUIA_LABEL, obtenerGuia, puedeAnularGuia, reactivarGuia } from "@/lib/guias";
@@ -8,7 +8,7 @@ import { anularGuia, ESTADO_GUIA_LABEL, obtenerGuia, puedeAnularGuia, reactivarG
 export function GuideConfirmation({ reactivating = false }: { reactivating?: boolean }) {
   const id = recordId(useParams<{ id: string }>().id);
   const { data: guide, loading, error } = useResource(id, () => obtenerGuia(id));
-  if (loading) return <Loading />;
+  if (loading) return null;
   const back = id ? `/guias/${id}` : "/guias";
   const label = reactivating ? "Reactivar guía" : "Anular guía";
   if (!guide) return <ResourceError title={label} back={back} error={error ?? "La guía no existe."} />;

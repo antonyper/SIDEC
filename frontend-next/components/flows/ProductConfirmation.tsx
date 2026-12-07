@@ -1,14 +1,14 @@
 import { useParams } from "next/navigation";
 import { darDeBajaProducto, eliminarProducto, reactivarProducto, obtenerProducto } from "@/lib/productos";
 import { recordId } from "@/lib/flow-format";
-import { Loading, ResourceError } from "./Feedback";
-import { ConfirmRecord } from "./Record";
+import { ResourceError } from "./Feedback";
+import { ConfirmRecord } from "./ConfirmRecord";
 import { useResource } from "./use-resource";
 
 export function ProductConfirmation({ deleting = false }: { deleting?: boolean }) {
   const id = recordId(useParams<{ id: string }>().id);
   const { data, loading, error } = useResource(id, () => obtenerProducto(id));
-  if (loading) return <Loading />;
+  if (loading) return null;
   const back = id ? `/productos/${id}` : "/productos";
   if (!data) return <ResourceError title="Confirmar cambio de producto" back={back} error={error} />;
   const active = data.estado === "ACTIVO";

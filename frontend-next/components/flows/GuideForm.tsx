@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { Loading, ResourceError, Status } from "./Feedback";
+import { ResourceError, Status } from "./Feedback";
 import { useResource } from "./use-resource";
 import { listarAgencias, type AgenciaListItem } from "@/lib/agencias";
 import { decimal, decimalAmount, errorMessage, isoDate, matchesQuery, todayInLima, validDate } from "@/lib/flow-format";
@@ -47,7 +47,7 @@ async function loadGuideForm(id?: number) {
 export function GuideForm({ id }: { id?: number }) {
   const back = id ? `/guias/${id}` : "/guias";
   const { data, loading, error } = useResource(id ?? "new-guide", () => loadGuideForm(id));
-  if (loading) return <Loading />;
+  if (loading) return null;
   if (!data || data.guide?.estado === "ANULADA") {
     return <ResourceError title={id ? "Editar guía" : "Crear una guía"} back={back} error={error ??
       "El estado 'Anulada' no se cambia editando la guía: usa el botón Anular o Reactivar."} />;

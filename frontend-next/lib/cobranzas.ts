@@ -1,4 +1,4 @@
-import { apiGet, apiSend } from "./http";
+import { apiGet, apiSend, type ApiReader } from "./http";
 
 export { ApiError } from "./http";
 
@@ -14,16 +14,16 @@ export type Cobranza = {
   estado: EstadoCobranza;
 };
 
-export function listarCobranzas(): Promise<Cobranza[]> {
-  return apiGet(`/cobranzas`);
+export function listarCobranzas(read: ApiReader = apiGet): Promise<Cobranza[]> {
+  return read(`/cobranzas`);
 }
 
-export function obtenerCobranza(id: number): Promise<Cobranza> {
-  return apiGet(`/cobranzas/${id}`);
+export function obtenerCobranza(id: number, read: ApiReader = apiGet): Promise<Cobranza> {
+  return read(`/cobranzas/${id}`);
 }
 
-export function obtenerCobranzaPorLiquidacion(liquidacionId: number): Promise<Cobranza> {
-  return apiGet(`/cobranzas/liquidacion/${liquidacionId}`);
+export function obtenerCobranzaPorLiquidacion(liquidacionId: number, read: ApiReader = apiGet): Promise<Cobranza> {
+  return read(`/cobranzas/liquidacion/${liquidacionId}`);
 }
 
 export function registrarPago(id: number, montoPagado: number): Promise<Cobranza> {

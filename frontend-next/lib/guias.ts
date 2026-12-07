@@ -1,4 +1,4 @@
-import { apiGet, apiSend, ApiError, getToken } from "./http";
+import { apiGet, apiSend, ApiError, fetchApi, type ApiReader } from "./http";
 import { imprimirPdfBlob } from "./pdf";
 
 export { ApiError } from "./http";
@@ -67,16 +67,16 @@ export type GuiaUpdateInput = {
   detalles?: DetalleGuiaUpdateInput[];
 };
 
-export function listarGuias(): Promise<Guia[]> {
-  return apiGet(`/guias`);
+export function listarGuias(read: ApiReader = apiGet): Promise<Guia[]> {
+  return read(`/guias`);
 }
 
 export function obtenerSiguienteNumeroGuia(): Promise<{ numero_guia: string }> {
   return apiGet(`/guias/siguiente-numero`);
 }
 
-export function obtenerGuia(id: number): Promise<Guia> {
-  return apiGet(`/guias/${id}`);
+export function obtenerGuia(id: number, read: ApiReader = apiGet): Promise<Guia> {
+  return read(`/guias/${id}`);
 }
 
 export function crearGuia(data: GuiaCreateInput): Promise<Guia> {
@@ -96,10 +96,7 @@ export function reactivarGuia(id: number): Promise<Guia> {
 }
 
 export async function descargarGuiaPdf(id: number, numeroGuia: string): Promise<void> {
-  const token = getToken();
-  const res = await fetch(`/api/guias/${id}/pdf`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  const res = await fetchApi(`/guias/${id}/pdf`);
   if (!res.ok) {
     throw new ApiError("No se pudo generar el PDF.");
   }
@@ -113,10 +110,7 @@ export async function descargarGuiaPdf(id: number, numeroGuia: string): Promise<
 }
 
 export async function imprimirGuiaPdf(id: number): Promise<void> {
-  const token = getToken();
-  const res = await fetch(`/api/guias/${id}/pdf`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  const res = await fetchApi(`/guias/${id}/pdf`);
   if (!res.ok) {
     throw new ApiError("No se pudo generar el PDF.");
   }
