@@ -56,17 +56,20 @@ test('S2 calculates sales, validates payment, creates the collection and annuls 
   await guideDetail(page, guide, 'En venta');
   await page.getByRole('link', { name: 'Liquidar', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/liquidaciones/nueva\\?guia_id=${guide.id}$`));
-  await expect(page.getByLabel('Guía a liquidar')).toHaveValue(String(guide.id));
+  await expect(page.locator('form .detail-kicker strong')).toHaveText(`Guía ${guide.numero_guia}`);
   const first = productCard(page, p1);
   const second = productCard(page, p2);
   await expect(first.getByText('Entregado', { exact: true })).toBeVisible();
   await expect(first.getByText(/3\.50/)).toBeVisible();
-  await expect(first.getByLabel('% Cobro agencia')).toHaveValue('20');
-  await expect(first.getByLabel('Devoluciones')).toHaveAttribute('max', '10');
+  await expect(first.getByLabel('% Cobro agencia')).toHaveValue('20.00');
+  await first.getByLabel('Devoluciones').fill('11');
+  await page.getByRole('button', { name: 'Crear liquidación' }).click();
+  await expect(page.getByRole('alert')).toContainText('La cantidad devuelta no puede ser mayor a la cantidad entregada.');
+  expect(await get<Liquidation[]>(`/liquidaciones/por-guia/${guide.id}`)).toEqual([]);
   await first.getByLabel('Devoluciones').fill('3');
   await second.getByLabel('Devoluciones').fill('0');
   await second.getByLabel('% Cobro agencia').fill('35');
-  await expect(second.getByLabel('Precio a liquidar (PEN)')).toHaveValue('1.40');
+  await expect(second.getByLabel('Precio a liquidar', { exact: true })).toHaveValue('1.40');
   await expect(first.locator('[data-sold]')).toHaveText('7');
   await expect(first.locator('[data-sold-percent]')).toHaveText('70%');
   await expect(first.locator('[data-subtotal]')).toContainText('4.90');
@@ -79,7 +82,7 @@ test('S2 calculates sales, validates payment, creates the collection and annuls 
   await expect(page.getByRole('alert')).toContainText('El pago a cuenta no puede ser mayor al monto de la liquidación.');
   await expect(payment(page)).toHaveValue('12');
   await expect(first.getByLabel('Devoluciones')).toHaveValue('3');
-  await expect(second.getByLabel('Precio a liquidar (PEN)')).toHaveValue('1.40');
+  await expect(second.getByLabel('Precio a liquidar', { exact: true })).toHaveValue('1.40');
   expect(await get<Liquidation[]>(`/liquidaciones/por-guia/${guide.id}`)).toEqual([]);
   expect((await get<Movement[]>(`/inventario/${p1.id}/movimientos`)).map(({ tipo }) => tipo)).toEqual(['SALIDA_GUIA']);
 
@@ -102,7 +105,9 @@ test('S2 calculates sales, validates payment, creates the collection and annuls 
   await guideDetail(page, guide, 'Liquidada');
   await expect(page.getByRole('link', { name: 'Anular', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Liquidar', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: `Liquidación #${liquidation.id}` })).toHaveCount(2);
+  const liquidatedGuide = await get<Guide>(`/guias/${guide.id}`);
+  expect(liquidatedGuide.detalles.map(({ liquidaciones_activas }) => liquidaciones_activas.map(({ liquidacion_id }) => liquidacion_id)))
+    .toEqual([[liquidation.id], [liquidation.id]]);
   await page.goto(`/inventario/${p1.id}`);
   const kardex = page.getByRole('list', { name: 'Entradas del registro' });
   await expect(kardex.getByRole('listitem').filter({ hasText: 'Devolución' })).toContainText('3.00 unidades');
@@ -132,19 +137,21 @@ test.describe('S2 without JavaScript', () => {
     const { guide, products: [p1, p2], get } = await fixture(request);
     await login(page);
     await page.goto('/liquidaciones');
-    await page.getByRole('link', { name: 'Liquidar una guía' }).click();
-    await page.getByLabel('Guía a liquidar').selectOption(String(guide.id));
-    await page.getByRole('button', { name: 'Cargar guía' }).click();
+    await page.getByRole('link', { name: 'Nueva liquidación' }).click();
+    await page.getByLabel('Buscar guías').fill(guide.numero_guia);
+    await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+    await page.getByRole('listitem').filter({ hasText: guide.numero_guia })
+      .getByRole('link', { name: 'Selecciona una guía' }).click();
     const first = productCard(page, p1);
     const second = productCard(page, p2);
     await first.getByLabel('Devoluciones').fill('3');
     await first.getByLabel('% Cobro agencia').fill('25');
     await page.getByLabel('Observación').fill('Borrador sin JavaScript');
     await page.getByRole('button', { name: 'Recalcular' }).click();
-    await expect(first.getByLabel('Precio a liquidar (PEN)')).toHaveValue('0.88');
+    await expect(first.getByLabel('Precio a liquidar', { exact: true })).toHaveValue('0.88');
     await expect(first.locator('[data-sold]')).toHaveText('7');
     await expect(page.getByLabel('Observación')).toHaveValue('Borrador sin JavaScript');
-    await first.getByLabel('Precio a liquidar (PEN)').fill('1.10');
+    await first.getByLabel('Precio a liquidar', { exact: true }).fill('1.10');
     await second.getByRole('button', { name: 'Quitar' }).click();
     await expect(second).toHaveCount(0);
     await expect(saleTotal(page)).toContainText('7.70');
@@ -160,10 +167,10 @@ test.describe('S2 without JavaScript', () => {
     expect(refused?.status()).toBe(400);
     await guideDetail(page, guide, 'Parcialmente liquidada');
     await page.getByRole('link', { name: 'Editar', exact: true }).click();
-    const locked = page.locator('.guide-line-card').filter({ hasText: 'Liquidación activa' });
-    await expect(locked.getByLabel('Producto', { exact: true })).toHaveValue(p1.nombre);
-    await expect(locked.getByLabel('Cantidad')).not.toBeEditable();
-    await expect(locked.getByRole('button', { name: 'Quitar línea' })).toHaveCount(0);
+    const locked = page.locator('.guide-line-card').filter({ hasText: 'Línea liquidada' });
+    await expect(locked.getByText(p1.nombre, { exact: true })).toBeVisible();
+    await expect(locked.locator('input:not([type="hidden"]), select')).toHaveCount(0);
+    await expect(locked.getByRole('button', { name: 'Quitar', exact: true })).toHaveCount(0);
     await page.getByLabel('Observación').fill('La edición conserva el detalle liquidado');
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
     await expect(page).toHaveURL(new RegExp(`/guias/${guide.id}$`));

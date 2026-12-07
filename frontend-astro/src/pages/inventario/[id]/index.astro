@@ -3,7 +3,7 @@ import RecordDetail from '../../../components/a3/RecordDetail.astro';
 import ResourceError from '../../../components/a3/ResourceError.astro';
 import { api } from '../../../lib/api';
 import { paginate, readA3, recordId } from '../../../lib/a3';
-import { date, statusLabel } from '../../../lib/format';
+import { statusLabel } from '../../../lib/format';
 import type { Product } from '../../../lib/resources/guias';
 import { isManualMovement, movementLabels, type Movement } from '../../../lib/resources/inventario';
 
@@ -23,7 +23,7 @@ const { items, page, total, hasNext } = paginate(movements, Astro.url.searchPara
 const editable = admin ? items.filter(isManualMovement) : [];
 const entries = items.map((movement) => ({
   label: movementLabels[movement.tipo],
-  detail: [date(movement.fecha), `${Number(movement.cantidad).toFixed(2)} unidades`, movement.observacion]
+  detail: [movement.fecha, `${Number(movement.cantidad).toFixed(2)} unidades`, movement.observacion]
     .filter(Boolean).join(' · '),
 }));
 const movementPath = `/inventario/${id}/movimientos`;
@@ -31,10 +31,9 @@ const movementPath = `/inventario/${id}/movimientos`;
 {product ? (
   <RecordDetail title={product.nombre} kind="Inventario" code={product.codigo} back="/inventario"
     facts={[
-      { label: 'Último movimiento', value: date(movements[0]?.fecha) },
+      { label: 'Último movimiento', value: movements[0]?.fecha ?? '—' },
       { label: 'Estado', value: statusLabel(product.estado) },
       { label: 'Categoría', value: product.categoria || '—', wide: true },
-      { label: 'Resumen financiero', value: '', wide: true },
     ]} entries={entries} page={page} total={total} hasNext={hasNext}>
     <div slot="actions">
       {admin && <a class="button" href={`${movementPath}/nuevo`}>Registrar movimiento manual</a>}
@@ -42,7 +41,7 @@ const movementPath = `/inventario/${id}/movimientos`;
     <ul slot="edit" class="record-entries" aria-label="Movimientos de inventario editables">
       {editable.map((movement) => (
         <li class="record-entry">
-          <span>{movement.tipo} · {date(movement.fecha)} · {Number(movement.cantidad).toFixed(2)}</span>
+          <span>{movement.tipo} · {movement.fecha} · {Number(movement.cantidad).toFixed(2)}</span>
           <a class="agency-open" href={`${movementPath}/${movement.id}/editar`}>Editar</a>
         </li>
       ))}

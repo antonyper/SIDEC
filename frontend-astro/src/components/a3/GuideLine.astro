@@ -1,6 +1,5 @@
 ---
 import FieldError from '../FieldError.astro';
-import { money } from '../../lib/format';
 import { guideTotals, type DraftLine, type Product } from '../../lib/resources/guias';
 
 interface Props {
@@ -43,36 +42,32 @@ const fieldId = (name: string) => `line-${index + 1}-${name}`;
   </div>
   <div class="guide-line-field">
     <span><label for={fieldId('quantity')}>Cantidad</label></span>
-    <input id={fieldId('quantity')} class="luxel-calc-qty" name="cantidad" inputmode="numeric" maxlength="6"
+    <input id={fieldId('quantity')} class="luxel-calc-qty" name="cantidad" type="text" inputmode="numeric" autocomplete="off" maxlength="6"
       value={line.cantidad} readonly={locked} required aria-invalid={errors.cantidad ? 'true' : undefined}
       aria-describedby={errors.cantidad ? fieldId('quantity-error') : undefined} />
     <FieldError id={fieldId('quantity-error')} message={errors.cantidad} />
   </div>
   <div class="guide-line-field">
     <span><label for={fieldId('price')}>Precio al público (PEN)</label></span>
-    <input id={fieldId('price')} class="luxel-calc-price" name="precio" inputmode="decimal" maxlength="11"
+    <input id={fieldId('price')} class="luxel-calc-price" name="precio" type="text" inputmode="decimal" autocomplete="off" maxlength="11"
       aria-label="Precio al público en PEN" value={line.precio} readonly={locked} required
       aria-invalid={errors.precio ? 'true' : undefined} aria-describedby={errors.precio ? fieldId('price-error') : undefined} />
     <FieldError id={fieldId('price-error')} message={errors.precio} />
   </div>
   <div class="guide-line-field">
     <span><label for={fieldId('rate')}>Tasa de agencia (%)</label></span>
-    <input id={fieldId('rate')} class="luxel-calc-rate" name="tasa" inputmode="decimal" maxlength="6"
+    <input id={fieldId('rate')} class="luxel-calc-rate" name="tasa" type="text" inputmode="decimal" autocomplete="off" maxlength="6"
       aria-label="Porcentaje de cobranza de la agencia" value={line.tasa} readonly={locked} required
       aria-invalid={errors.tasa ? 'true' : undefined} aria-describedby={errors.tasa ? fieldId('rate-error') : undefined} />
     <FieldError id={fieldId('rate-error')} message={errors.tasa} />
   </div>
   <div class="guide-line-result">
     <span>Subtotal al público (PEN)</span>
-    <span class="luxel-calc-subtotal">{totals ? money(totals.subtotal) : '—'}</span>
+    <span class="luxel-calc-subtotal">{totals?.subtotal.toFixed(2) ?? '—'}</span>
   </div>
   <div class="guide-line-result">
     <span>Total de agencia (PEN)</span>
-    <span class="luxel-calc-agency">{totals ? money(totals.agency) : '—'}</span>
-  </div>
-  <div class="guide-line-result">
-    <span>Precio agencia (PEN)</span>
-    <span class="guide-line-unit">{totals ? money(totals.agency / Number(line.cantidad)) : '—'}</span>
+    <span class="luxel-calc-agency">{totals?.agency.toFixed(2) ?? '—'}</span>
   </div>
   {!locked && <button class="guide-remove" type="submit" name="intent" value={`quitar:${index}`}>Quitar línea</button>}
 </div>

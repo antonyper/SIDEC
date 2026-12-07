@@ -28,11 +28,18 @@ async function fixture(request: APIRequestContext) {
   return { headers, products, agency };
 }
 
-async function fillLine(page: Page, index: number, product: Product, quantity: string, rate: string) {
+async function fillLine(page: Page, index: number, product: Product, quantity: string, rate: string, editing = false) {
   const card = line(page, index);
   await card.getByLabel('Producto', { exact: true }).selectOption(String(product.id));
   await card.getByLabel('Cantidad').fill(quantity);
-  await card.getByLabel('Porcentaje de cobranza de la agencia').fill(rate);
+  await card.getByLabel(editing ? '% Cobro agencia' : 'Porcentaje de cobranza de la agencia', { exact: true }).fill(rate);
+}
+
+// The guide form lists the first 120 active products, as Luxel does: search for the fixture products by their suffix.
+async function searchProducts(page: Page, product: Product) {
+  await page.getByLabel('Buscar productos por nombre o código').fill(product.nombre.split(' ').at(-1)!);
+  await page.getByRole('button', { name: 'Buscar productos', exact: true }).click();
+  await expect(page.getByLabel('Buscar productos por nombre o código')).toHaveValue(product.nombre.split(' ').at(-1)!);
 }
 
 test('S1 creates, edits, annuls and reactivates a guide with reconciled stock', async ({ page, request }) => {
@@ -63,12 +70,13 @@ test('S1 creates, edits, annuls and reactivates a guide with reconciled stock', 
   expect(await publicPriceLabel.evaluate((label) => label.getClientRects().length)).toBe(1);
   await page.getByLabel('Número de guía').fill(number);
   await page.getByLabel('Agencia', { exact: true }).selectOption(String(agency.id));
+  await searchProducts(page, p1);
   await page.getByRole('button', { name: '+ Añadir producto' }).click();
   await fillLine(page, 0, p1, '10', '20');
   await fillLine(page, 1, p2, '5', '30');
   await expect(line(page, 0).getByLabel('Precio al público en PEN')).toHaveValue('3.50');
   await expect(line(page, 1).getByLabel('Precio al público en PEN')).toHaveValue('4.00');
-  await expect(line(page, 0).locator('.guide-line-unit')).toContainText('0.70');
+  // Luxel's new-guide line has no agency unit price; the subtotal and total carry the calculation.
   await expect(line(page, 0).locator('.luxel-calc-subtotal')).toContainText('35.00');
   await expect(page.locator('.luxel-calc-total')).toHaveText('13.00');
 
@@ -76,8 +84,8 @@ test('S1 creates, edits, annuls and reactivates a guide with reconciled stock', 
   await expect(page).toHaveURL(/\/guias\/\d+$/);
   const path = new URL(page.url()).pathname;
   const created = await readGuide(path);
-  const table = page.getByRole('table', { name: 'Productos entregados' });
-  await expect(table.locator('tbody tr')).toHaveCount(2);
+  const entries = page.getByRole('list', { name: 'Entradas del registro' }).getByRole('listitem');
+  await expect(entries).toHaveCount(2);
   await expect(page.getByText('En venta', { exact: true })).toBeVisible();
   expect(created.estado).toBe('EN_VENTA');
   await stock([-10, -5, 0]);
@@ -90,13 +98,16 @@ test('S1 creates, edits, annuls and reactivates a guide with reconciled stock', 
 
   await page.goto(path);
   await page.getByRole('link', { name: 'Editar', exact: true }).click();
+  await searchProducts(page, p3);
   await line(page, 0).getByLabel('Cantidad').fill('8');
   await page.getByRole('button', { name: '+ Añadir producto' }).click();
-  await fillLine(page, 2, p3, '2', '25');
+  await fillLine(page, 2, p3, '2', '25', true);
   await expect(page.locator('.luxel-calc-total')).toHaveText('14.60');
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page).toHaveURL(new RegExp(`${path}$`));
-  await expect(table.locator('tbody tr')).toHaveCount(3);
+  await expect(entries).toHaveCount(3);
+  await expect(entries.filter({ hasText: p1.nombre }).locator('span'))
+    .toHaveText('8.00 entregados · S/ 3.50 · 20.00% cobro · S/ 0.70 precio agencia · S/ 28.00 valor');
   const edited = await readGuide(path);
   for (const original of created.detalles) {
     expect(edited.detalles.find(({ producto_id }) => producto_id === original.producto_id)?.id).toBe(original.id);
@@ -122,7 +133,7 @@ test('S1 creates, edits, annuls and reactivates a guide with reconciled stock', 
 
   await page.goto(path);
   await page.getByRole('link', { name: 'Editar', exact: true }).click();
-  await page.getByLabel('Número de guía').fill('G000011');
+  await page.getByLabel('N° de guía').fill('G000011');
   await page.getByLabel('Observación').fill('Borrador de edición');
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByRole('alert')).toContainText("Ya existe otra guía con el número 'G000011'.");
@@ -150,10 +161,13 @@ test.describe('S1 without JavaScript', () => {
     await expect(page.getByLabel('Agencia', { exact: true })).toHaveValue(String(agency.id));
     await expect(page.getByLabel('Estado', { exact: true }).locator('option[value="ANULADA"]')).toHaveCount(0);
     await line(page, 0).getByLabel('Cantidad').fill('8');
+    await page.getByLabel('Buscar productos por nombre o código').fill(p2.nombre);
+    await page.getByRole('button', { name: 'Buscar productos', exact: true }).click();
+    await expect(line(page, 0).getByLabel('Producto', { exact: true })).toHaveValue(String(p1.id));
     await page.getByRole('button', { name: '+ Añadir producto' }).click();
-    await fillLine(page, 1, p2, '5', '30');
+    await fillLine(page, 1, p2, '5', '30', true);
     await page.getByRole('button', { name: '+ Añadir producto' }).click();
-    await line(page, 2).getByRole('button', { name: 'Quitar línea' }).click();
+    await line(page, 2).getByRole('button', { name: 'Quitar', exact: true }).click();
     await expect(page.locator('.luxel-calc-total')).toHaveText('11.60');
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));

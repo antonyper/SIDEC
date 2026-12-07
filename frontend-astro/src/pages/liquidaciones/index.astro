@@ -2,13 +2,13 @@
 import AppShell from '../../layouts/AppShell.astro';
 import FilterCard from '../../components/FilterCard.astro';
 import FlashMessage from '../../components/FlashMessage.astro';
-import CatalogTable from '../../components/a3/CatalogTable.astro';
 import CatalogPager from '../../components/a3/CatalogPager.astro';
+import CatalogTable from '../../components/a3/CatalogTable.astro';
 import ListMeta from '../../components/a3/ListMeta.astro';
 import SearchField from '../../components/a3/SearchField.astro';
 import { api } from '../../lib/api';
-import { matchesQuery, newestFirst, paginate, readA3, searchQuery } from '../../lib/a3';
-import { date, statusLabel } from '../../lib/format';
+import { matchesQuery, newestFirst, paginate, pastLastPage, readA3, searchQuery } from '../../lib/a3';
+import { statusLabel } from '../../lib/format';
 import type { Agency, Guide } from '../../lib/resources/guias';
 import type { LiquidationRow } from '../../lib/resources/liquidaciones';
 
@@ -30,16 +30,18 @@ const rows = liquidations.map((liquidation) => {
 const { items, total, page, hasNext } = paginate(rows, params);
 ---
 <AppShell title="Liquidaciones" mainClass="agency-main">
-  <h1 class="workspace-title">Liquidaciones</h1>
+  <div class="guide-page-heading">
+    <h1 class="workspace-title">Liquidaciones</h1>
+    <a class="button" href="/liquidaciones/nueva">Nueva liquidación</a>
+  </div>
   <p class="workspace-intro">Revisa las liquidaciones y devoluciones.</p>
-  <a class="button guide-new" href="/liquidaciones/nueva">Liquidar una guía</a>
   <FilterCard class="catalog-filters" submitLabel="Buscar"><SearchField value={q} /></FilterCard>
-  <ListMeta label="Liquidaciones" total={total} page={page} />
+  <ListMeta label="Liquidaciones" {total} {page} />
   <CatalogTable label="Liquidaciones" class="catalog-table" columns={['Guía', 'Agencia', 'Fecha', 'Estado']}
     rows={items.map((item) => ({
       href: `/liquidaciones/${item.id}`,
-      values: [item.guide || '—', item.agency || '—', date(item.fecha), statusLabel(item.estado)],
+      values: [item.guide || '—', item.agency || '—', item.fecha, statusLabel(item.estado)],
     }))} />
-  <CatalogPager page={page} hasNext={hasNext} />
-  <FlashMessage message={error?.message} />
+  <CatalogPager {page} {hasNext} boundaryLinks />
+  <FlashMessage message={error?.message ?? (pastLastPage(Astro.url, page) ? 'No hay más registros.' : undefined)} />
 </AppShell>

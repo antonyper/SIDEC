@@ -12,6 +12,8 @@ import { liquidacionActions } from './liquidaciones';
 
 const validRate = (value: string) => guideRate.test(value) && decimal(value) <= 100;
 const completeLine = 'Completa producto, cantidad, precio y porcentaje de cobro en cada línea.';
+const invalidLine = 'Revisa la cantidad, el precio y el porcentaje de cada línea.';
+const validNumberAndNotes = 'Introduce un número de guía y notas válidos.';
 
 function guideFormAction(editing: boolean) {
   return defineAction({
@@ -43,25 +45,29 @@ function guideFormAction(editing: boolean) {
       }
       if (draft.intent !== 'guardar') return;
 
-      if (!draft.numero.trim() && editing) issue(['numero'], 'El número de guía es obligatorio.');
-      else if (!editing && !/^G\d{1,9}$/.test(draft.numero.trim())) issue(['numero'], 'Introduce G seguida de 1 a 9 dígitos.');
-      else if (draft.numero.trim().length > 10) issue(['numero'], 'Introduce como máximo 10 caracteres.');
-      if (!z.iso.date().safeParse(draft.fecha).success) issue(['fecha'], 'Elige una fecha válida.');
-      if (!recordId(draft.agencia)) issue(['agencia'], editing ? 'Selecciona una agencia.' : 'Elige una agencia.');
+      const number = draft.numero.trim();
+      const dateAndAgency = 'Elige una fecha y una agencia válidas.';
+      if (!number && editing) issue(['numero'], 'El número de guía es obligatorio.');
+      else if (!number || number.length > 10 || /[\p{C}\p{Z}]/u.test(number.replaceAll(' ', ''))) {
+        issue(['numero'], validNumberAndNotes);
+      }
+      if (!z.iso.date().safeParse(draft.fecha).success) issue(['fecha'], editing ? 'Introduce una fecha válida.' : dateAndAgency);
+      if (!recordId(draft.agencia)) issue(['agencia'], editing ? 'Selecciona una agencia.' : dateAndAgency);
       if (editing && !editableGuideStatuses.some((status) => status === draft.estado)) issue(['estado'], 'Elige un estado válido.');
-      if (draft.notas.length > 500) issue(['notas'], 'Introduce como máximo 500 caracteres.');
+      if (draft.notas.length > 500) issue(['notas'], editing ? 'Introduce una observación válida.' : validNumberAndNotes);
       if (draft.lineas.length === 0) issue(['lineas'], editing ? 'La guía debe tener al menos un producto.' : 'Añade entre 1 y 30 productos.');
 
+      const quantity = editing ? /^[1-9]\d{0,7}$/ : guideQuantity;
       draft.lineas.forEach((line, index) => {
-        if (!recordId(line.producto)) issue(['lineas', index, 'producto'], editing ? completeLine : 'Elige un producto.');
-        if (!guideQuantity.test(line.cantidad) || decimal(line.cantidad) < 1) {
-          issue(['lineas', index, 'cantidad'], editing && !line.cantidad ? completeLine : 'Introduce una cantidad entre 1 y 999999.');
+        if (!recordId(line.producto)) issue(['lineas', index, 'producto'], completeLine);
+        if (!quantity.test(line.cantidad) || decimal(line.cantidad) < 1) {
+          issue(['lineas', index, 'cantidad'], line.cantidad ? invalidLine : completeLine);
         }
         if (line.precio && !guidePrice.test(line.precio)) {
-          issue(['lineas', index, 'precio'], 'Introduce un precio válido con dos decimales.');
+          issue(['lineas', index, 'precio'], invalidLine);
         }
         if (!validRate(line.tasa) && !(editing && line.detalleGuiaId && !line.tasa)) {
-          issue(['lineas', index, 'tasa'], editing && !line.tasa ? completeLine : 'Introduce una tasa entre 0 y 100.');
+          issue(['lineas', index, 'tasa'], line.tasa ? invalidLine : completeLine);
         }
       });
     })),
@@ -119,7 +125,7 @@ function guideFormAction(editing: boolean) {
           const locked = Boolean(original?.liquidaciones_activas.length);
           const precio = locked ? line.precio : withProductPrice(line, productsById).precio;
           if ((!guidePrice.test(precio) || !validRate(line.tasa)) && !locked) {
-            throw new ActionError({ code: 'BAD_REQUEST', message: editing ? completeLine : 'Introduce un precio válido con dos decimales.' });
+            throw new ActionError({ code: 'BAD_REQUEST', message: completeLine });
           }
           return {
             detalle_guia_id, producto_id, cantidad: decimal(line.cantidad),

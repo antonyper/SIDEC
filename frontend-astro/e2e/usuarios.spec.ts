@@ -11,7 +11,7 @@ test('creates, edits and toggles an operator, who gets 403 on Usuarios', async (
   const nuevoNombre = `Operador editado ${suffix}`;
 
   await login(page);
-  await page.getByRole('link', { name: 'Usuarios', exact: true }).click();
+  await page.getByRole('link', { name: 'Gestionar usuarios', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Usuarios', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Nuevo usuario' }).click();
   await page.getByLabel('Nombre', { exact: true }).fill(nombre);

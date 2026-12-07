@@ -112,7 +112,7 @@ export function readGuideDraft(form: FormData): GuideDraft {
 export function withProductPrice(line: DraftLine, products: Map<number, Product>): DraftLine {
   const productPrice = products.get(Number(line.producto))?.precio;
   const changed = line.producto !== line.productoAnterior && line.precio === line.precioAnterior;
-  if (!changed && line.precio !== '') return line;
+  if (!changed) return line;
   return { ...line, precio: productPrice == null ? '' : Number(productPrice).toFixed(2) };
 }
 
@@ -129,12 +129,20 @@ export function guideTotals(product: string, quantity: string, price: string, ra
   return { subtotal, agency: subtotal * pct / 100 };
 }
 
+export function editLineAmounts(quantity: string, price: string, rate: string) {
+  const subtotal = decimal(quantity) * decimal(price);
+  const unit = decimal(price) * decimal(rate) / 100;
+  const agency = subtotal * decimal(rate) / 100;
+  const fixed = (amount: number) => Number.isFinite(amount) ? amount.toFixed(2) : '—';
+  return { subtotal: fixed(subtotal), unit: fixed(unit), agency: fixed(agency), amount: Number.isFinite(agency) ? agency : 0 };
+}
+
 export function draftGuideLine(line: GuideLine): DraftLine {
   const producto = String(line.producto_id);
   const precio = line.precio == null ? '' : Number(line.precio).toFixed(2);
   return {
     detalleGuiaId: String(line.id), producto, cantidad: String(line.cantidad), precio,
-    tasa: line.porcentaje_cobro == null ? '' : String(Number(line.porcentaje_cobro)),
+    tasa: line.porcentaje_cobro == null ? '' : Number(line.porcentaje_cobro).toFixed(2),
     productoAnterior: producto, precioAnterior: precio,
   };
 }

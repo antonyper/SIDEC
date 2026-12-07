@@ -1,0 +1,52 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import FlashMessage from '../FlashMessage.astro';
+import CatalogPager from '../a3/CatalogPager.astro';
+import ListMeta from '../a3/ListMeta.astro';
+import DetailTable from './DetailTable.astro';
+import { pastLastPage } from '../../lib/a3';
+
+interface Props {
+  title: string;
+  kind: string;
+  code: string;
+  back: string;
+  date: string;
+  status: string;
+  notes: string | null;
+  agency: string;
+  page: number;
+  hasNext: boolean;
+  total: number;
+}
+
+const { title, kind, code, back, date, status, notes, agency, page, hasNext, total } = Astro.props;
+---
+<AppShell title="Detalle del registro" mainClass="detail-main" highlightNav={false}>
+  <div class="detail-actions">
+    <a class="button button-secondary record-back" href={back}>Volver a la lista</a>
+    <slot name="actions" />
+  </div>
+  <h1 class="workspace-title">{title}</h1>
+  <div class="detail-kicker"><p>{kind}</p><p>{code}</p></div>
+  <section class="detail-panel">
+    <div class="detail-facts">
+      <div class="detail-fact"><span>Fecha</span><strong>{date}</strong></div>
+      <div class="detail-fact"><span>Estado</span><strong>{status}</strong></div>
+      <div class="detail-fact detail-fact-wide"><span>Observación</span><strong>{notes || '—'}</strong></div>
+      <strong>{agency}</strong>
+    </div>
+    <div><slot name="summary" /></div>
+    <div><slot name="related" /></div>
+  </section>
+  <section class="detail-related">
+    <h2>Líneas del registro</h2>
+    <div></div>
+    <ListMeta label="Líneas del registro" {total} {page} />
+    <ul class="record-entries" aria-label="Entradas del registro"><slot name="entries" /></ul>
+    <DetailTable><slot name="table" /></DetailTable>
+    <ul class="record-entries"></ul>
+    <CatalogPager {page} {hasNext} boundaryLinks />
+  </section>
+  <FlashMessage message={pastLastPage(Astro.url, page) ? 'No hay más entradas.' : undefined} />
+</AppShell>

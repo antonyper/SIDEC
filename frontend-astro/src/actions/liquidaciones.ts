@@ -7,7 +7,8 @@ import {
   readLiquidationDraft, withLiquidationPrice, type LiquidableGuide, type Liquidation,
 } from '../lib/resources/liquidaciones';
 
-const amount = /^\d{1,12}(?:\.\d{1,2})?$/;
+const amount = /^\d{1,8}(?:\.\d{1,2})?$/;
+const invalidLine = 'Revisa las devoluciones, el precio y el porcentaje de cada línea.';
 
 export const liquidacionActions = {
   crearLiquidacion: defineAction({
@@ -29,23 +30,23 @@ export const liquidacionActions = {
       function issue(path: (string | number)[], message: string) {
         context.addIssue({ code: 'custom', path, message });
       }
-      if (!recordId(draft.guia_id)) issue(['guia_id'], 'Selecciona una guía para liquidar.');
+      if (!recordId(draft.guia_id)) issue(['guia_id'], 'No se encontró la guía.');
       if (draft.intent !== 'guardar') return;
-      if (!z.iso.date().safeParse(draft.fecha).success) issue(['fecha'], 'Elige una fecha válida.');
-      if (draft.observacion.length > 500) issue(['observacion'], 'Introduce como máximo 500 caracteres.');
+      if (!z.iso.date().safeParse(draft.fecha).success) issue(['fecha'], 'Introduce una fecha válida.');
+      if (draft.observacion.length > 500 || draft.observacion.includes('\0')) issue(['observacion'], 'Introduce una observación válida.');
       if (!draft.lineas.length) issue(['lineas'], 'Selecciona al menos un producto para liquidar.');
       if (Number(draft.pago_a_cuenta) < 0) issue(['pago_a_cuenta'], 'El pago a cuenta no puede ser negativo.');
-      else if (draft.pago_a_cuenta && !amount.test(draft.pago_a_cuenta)) issue(['pago_a_cuenta'], 'Introduce un pago a cuenta válido con hasta dos decimales.');
+      else if (draft.pago_a_cuenta && !amount.test(draft.pago_a_cuenta)) issue(['pago_a_cuenta'], 'Introduce un pago a cuenta válido.');
       draft.lineas.forEach((line, index) => {
         if (!recordId(line.id)) issue(['lineas', index, 'id'], 'Producto no disponible.');
-        if (line.devuelta && !/^-?\d{1,10}$/.test(line.devuelta)) {
-          issue(['lineas', index, 'devuelta'], 'Introduce una cantidad entera.');
+        if (line.devuelta && !/^\d{1,8}$/.test(line.devuelta)) {
+          issue(['lineas', index, 'devuelta'], invalidLine);
         }
         if (!amount.test(line.tasa) || Number(line.tasa) > 100) {
-          issue(['lineas', index, 'tasa'], 'Introduce una tasa entre 0 y 100.');
+          issue(['lineas', index, 'tasa'], invalidLine);
         }
         if (!amount.test(line.precio)) {
-          issue(['lineas', index, 'precio'], 'Introduce un precio válido con hasta dos decimales.');
+          issue(['lineas', index, 'precio'], line.precio ? invalidLine : 'Introduce un precio a liquidar válido.');
         }
       });
     })),
@@ -63,7 +64,7 @@ export const liquidacionActions = {
           api<LiquidableGuide>(locals, `/liquidaciones/guia/${guia_id}`),
         ]);
         if (!canLiquidateGuide(guide.estado)) {
-          throw new ActionError({ code: 'BAD_REQUEST', message: 'La guía no está disponible para liquidar.' });
+          throw new ActionError({ code: 'BAD_REQUEST', message: 'No se encontró la guía.' });
         }
         const byId = new Map(available.detalles.map((line) => [line.detalle_guia_id, line]));
         const detalles = draft.lineas.map((line) => {

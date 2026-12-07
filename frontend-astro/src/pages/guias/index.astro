@@ -8,8 +8,8 @@ import ListMeta from '../../components/a3/ListMeta.astro';
 import SearchField from '../../components/a3/SearchField.astro';
 import StatusFilter from '../../components/a3/StatusFilter.astro';
 import { api } from '../../lib/api';
-import { matchesQuery, newestFirst, paginate, readA3, searchQuery } from '../../lib/a3';
-import { date, statusLabel } from '../../lib/format';
+import { matchesQuery, newestFirst, paginate, pastLastPage, readA3, searchQuery } from '../../lib/a3';
+import { statusLabel } from '../../lib/format';
 import { guideStatuses, type Agency, type Guide } from '../../lib/resources/guias';
 
 const params = Astro.url.searchParams;
@@ -41,8 +41,8 @@ const { items, total, page, hasNext } = paginate(rows, params);
   <CatalogTable label="Guías" class="catalog-table" columns={['Guía', 'Agencia', 'Fecha', 'Estado']}
     rows={items.map((guide) => ({
       href: `/guias/${guide.id}`,
-      values: [guide.numero_guia, agencyNames.get(guide.agencia_id) ?? '—', date(guide.fecha), statusLabel(guide.estado)],
+      values: [guide.numero_guia, agencyNames.get(guide.agencia_id) ?? '—', guide.fecha, statusLabel(guide.estado)],
     }))} />
-  <CatalogPager page={page} hasNext={hasNext} />
-  <FlashMessage message={error?.message} />
+  <CatalogPager {page} {hasNext} boundaryLinks />
+  <FlashMessage message={error?.message ?? (pastLastPage(Astro.url, page) ? 'No hay más registros.' : undefined)} />
 </AppShell>

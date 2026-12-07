@@ -3,6 +3,7 @@ import AppShell from '../../layouts/AppShell.astro';
 import FlashMessage from '../FlashMessage.astro';
 import CatalogPager from './CatalogPager.astro';
 import ListMeta from './ListMeta.astro';
+import { pastLastPage } from '../../lib/a3';
 
 interface Props {
   title: string;
@@ -18,17 +19,17 @@ interface Props {
 
 const { title, kind, code, back, facts, entries = [], page = 1, total = 0, hasNext = false } = Astro.props;
 ---
-<AppShell title="Detalle del registro" mainClass="detail-main">
+<AppShell title="Detalle del registro" mainClass="detail-main" highlightNav={false}>
   <a class="button button-secondary record-back" href={back}>Volver a la lista</a>
   <h1 class="workspace-title">{title}</h1>
-  <div class="detail-kicker"><span>{kind}</span><span>{code}</span></div>
+  <div class="detail-kicker"><p>{kind}</p><p>{code}</p></div>
   <section class="detail-panel">
     <div class="detail-facts">
       {facts.map(({ label, value, wide }) => (
         <div class:list={['detail-fact', { 'detail-fact-wide': wide }]}><span>{label}</span><strong>{value}</strong></div>
       ))}
     </div>
-    <slot name="related" />
+    <div><slot name="related" /></div>
   </section>
   <section class="detail-related">
     <slot name="lines">
@@ -39,8 +40,8 @@ const { title, kind, code, back, facts, entries = [], page = 1, total = 0, hasNe
         {entries.map(({ label, detail }) => <li class="record-entry"><strong>{label}</strong><span>{detail}</span></li>)}
       </ul>
       <slot name="edit" />
-      <CatalogPager page={page} hasNext={hasNext} />
+      <CatalogPager {page} {hasNext} boundaryLinks />
     </slot>
   </section>
-  <FlashMessage />
+  <FlashMessage message={pastLastPage(Astro.url, page) ? 'No hay más entradas.' : undefined} />
 </AppShell>

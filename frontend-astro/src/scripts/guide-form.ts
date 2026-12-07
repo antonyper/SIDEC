@@ -1,27 +1,35 @@
-import { money } from '../lib/format';
-import { guideTotals } from '../lib/resources/guias';
+import { editLineAmounts, guideTotals } from '../lib/resources/guias';
 
 const form = document.querySelector<HTMLFormElement>('[data-guide-form]');
 if (form) {
-  const lines = [...form.querySelectorAll<HTMLElement>('.guide-line-card')].map((card) => ({
+  const editing = form.dataset.lockedTotal !== undefined;
+  const lockedTotal = Number(form.dataset.lockedTotal ?? 0);
+  const lines = [...form.querySelectorAll<HTMLElement>('.guide-lines .guide-line-card')].map((card) => ({
     product: card.querySelector<HTMLInputElement | HTMLSelectElement>('[name="producto"]')!,
     quantity: card.querySelector<HTMLInputElement>('.luxel-calc-qty')!,
     price: card.querySelector<HTMLInputElement>('.luxel-calc-price')!,
     rate: card.querySelector<HTMLInputElement>('.luxel-calc-rate')!,
     previousProduct: card.querySelector<HTMLInputElement>('[name="productoAnterior"]')!,
     subtotal: card.querySelector<HTMLElement>('.luxel-calc-subtotal')!,
-    unit: card.querySelector<HTMLElement>('.guide-line-unit')!,
+    unit: card.querySelector<HTMLElement>('.guide-line-unit'),
     agency: card.querySelector<HTMLElement>('.luxel-calc-agency')!,
   }));
   const total = form.querySelector<HTMLElement>('.luxel-calc-total')!;
 
   function recalculate() {
-    let sum = 0;
+    let sum = lockedTotal;
     for (const line of lines) {
+      if (editing) {
+        const amount = editLineAmounts(line.quantity.value, line.price.value, line.rate.value);
+        line.subtotal.textContent = amount.subtotal;
+        line.agency.textContent = amount.agency;
+        if (line.unit) line.unit.textContent = amount.unit;
+        sum += amount.amount;
+        continue;
+      }
       const amount = guideTotals(line.product.value, line.quantity.value, line.price.value, line.rate.value);
-      line.subtotal.textContent = amount ? money(amount.subtotal) : '—';
-      line.agency.textContent = amount ? money(amount.agency) : '—';
-      line.unit.textContent = amount ? money(amount.agency / Number(line.quantity.value)) : '—';
+      line.subtotal.textContent = amount?.subtotal.toFixed(2) ?? '—';
+      line.agency.textContent = amount?.agency.toFixed(2) ?? '—';
       sum += amount?.agency ?? 0;
     }
     total.textContent = sum.toFixed(2);

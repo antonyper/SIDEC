@@ -1,5 +1,7 @@
 ---
 import FlashMessage from '../FlashMessage.astro';
+import CatalogPager from '../a3/CatalogPager.astro';
+import { pastLastPage } from '../../lib/a3';
 
 interface Cell {
   value: string | null;
@@ -16,15 +18,10 @@ interface Props {
   total: number;
   hasNext: boolean;
   error?: string;
+  endMessage?: string;
 }
 
-const { title, columns, rows, class: tableClass, page, total, hasNext, error } = Astro.props;
-
-function pageUrl(number: number) {
-  const params = new URLSearchParams(Astro.url.searchParams);
-  params.set('page', String(number));
-  return '?' + params.toString();
-}
+const { title, columns, rows, class: tableClass, page, total, hasNext, error, endMessage } = Astro.props;
 ---
 <div class="agency-register-meta">
   <div><p>{title}</p><p>{total}</p></div>
@@ -48,15 +45,8 @@ function pageUrl(number: number) {
     ))}
   </tbody>
 </table>
-<nav class="agency-pager" aria-label="Paginación">
-  {page > 1
-    ? <a class="button button-secondary" href={pageUrl(page - 1)} rel="prev">Página anterior</a>
-    : <button class="button button-secondary" type="button" disabled>Página anterior</button>}
-  {hasNext
-    ? <a class="button button-secondary" href={pageUrl(page + 1)} rel="next">Página siguiente</a>
-    : <button class="button button-secondary" type="button" disabled>Página siguiente</button>}
-</nav>
-<FlashMessage message={error} />
+<CatalogPager {page} {hasNext} boundaryLinks={Boolean(endMessage)} />
+<FlashMessage message={error ?? (pastLastPage(Astro.url, page) ? endMessage : undefined)} />
 
 <style>
   @container agency (inline-size < 57rem) {

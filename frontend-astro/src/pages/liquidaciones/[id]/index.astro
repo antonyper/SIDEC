@@ -1,12 +1,10 @@
 ---
-import RecordDetail from '../../../components/a3/RecordDetail.astro';
 import ResourceError from '../../../components/a3/ResourceError.astro';
 import { api, ApiError } from '../../../lib/api';
-import DetailTable from '../../../components/a4/DetailTable.astro';
-import Facts from '../../../components/a2/Facts.astro';
+import FlowRecord from '../../../components/a4/FlowRecord.astro';
 import { liquidationAmounts } from '../../../lib/resources/liquidaciones';
-import { productNames, readA3, recordId } from '../../../lib/a3';
-import { date, money, statusLabel } from '../../../lib/format';
+import { paginate, productNames, readA3, recordId } from '../../../lib/a3';
+import { money, statusLabel } from '../../../lib/format';
 import type { Agency, Guide } from '../../../lib/resources/guias';
 import type { Collection } from '../../../lib/resources/cobranzas';
 import type { Liquidation } from '../../../lib/resources/liquidaciones';
@@ -36,59 +34,52 @@ const { data, error } = await readA3(async () => {
 if (error) Astro.response.status = error.status;
 
 const collection = data?.collection;
+const pending = Number(collection?.monto_pendiente) > 0;
+const { items, page, total, hasNext } = paginate(data?.liquidation.detalles.toSorted((a, b) => a.id - b.id) ?? [], Astro.url.searchParams);
 ---
 {data ? (
-  <RecordDetail title={data.agency.nombre} kind="Liquidación" code={data.guide.numero_guia} back="/liquidaciones"
-    facts={[
-      { label: 'Fecha', value: date(data.liquidation.fecha) },
-      { label: 'Estado', value: statusLabel(data.liquidation.estado) },
-      ...(data.liquidation.observacion ? [{ label: 'Observación', value: data.liquidation.observacion, wide: true }] : []),
-    ]}>
+  <FlowRecord title={`Liquidación #${id}`} kind="Liquidación" code={data.guide.numero_guia} back="/liquidaciones"
+    date={data.liquidation.fecha} status={statusLabel(data.liquidation.estado)} notes={data.liquidation.observacion}
+    agency={data.agency.nombre} {page} {total} {hasNext}>
+    <Fragment slot="actions">
+      <div></div><div></div><div></div><div></div>
+      <div>{data.liquidation.estado === 'LIQUIDADO'
+        && <a class="button button-danger" href={`/liquidaciones/${id}/anular`}>Anular</a>}</div>
+      <div><a class="button button-secondary" href={`/liquidaciones/${id}/pdf`}>Descargar PDF</a></div>
+    </Fragment>
+    <Fragment slot="summary">
+      {collection && <div class="detail-panel" role="region" aria-label="Cobranza">
+        <div class="detail-kicker"><h2>Cobranza</h2><strong>{statusLabel(collection.estado)}</strong></div>
+        <div class="detail-facts">
+          <div class="detail-fact"><span>Monto total</span><strong>{money(collection.monto)}</strong></div>
+          <div class="detail-fact"><span>{pending ? 'A cuenta' : 'Pagado'}</span><strong>{money(collection.monto_pagado)}</strong></div>
+          <div class="detail-fact"><span>{pending ? 'Saldo pendiente' : 'Pendiente'}</span><strong>{money(collection.monto_pendiente)}</strong></div>
+        </div>
+      </div>}
+    </Fragment>
     <Fragment slot="related">
-      {collection && (
-        <section class="detail-related" aria-label="Cobranza">
-          <h2>Cobranza</h2>
-          <Facts facts={[
-            { label: 'Estado de cobranza', value: statusLabel(collection.estado) },
-            { label: 'Monto total', value: money(collection.monto) },
-            { label: Number(collection.monto_pendiente) > 0 ? 'A cuenta' : 'Pagado', value: money(collection.monto_pagado) },
-            { label: Number(collection.monto_pendiente) > 0 ? 'Saldo pendiente' : 'Pendiente', value: money(collection.monto_pendiente) },
-          ]} />
-          <div class="detail-actions">
-            <a class="button button-secondary" href="/cobranzas">Gestionar en Cobranzas</a>
-            <a class="button button-secondary" href={`/cobranzas/${collection.id}`}>Abrir cobranza</a>
-          </div>
-        </section>
-      )}
-      <div class="detail-actions" aria-label="Acciones de liquidación">
-        <a class="button button-secondary" href={`/guias/${data.guide.id}`}>Abrir guía</a>
-        {data.liquidation.estado === 'LIQUIDADO' && <a class="button button-danger" href={`/liquidaciones/${id}/anular`}>Anular</a>}
-        <a class="button button-secondary" href={`/liquidaciones/${id}/pdf`}>Descargar PDF</a>
-      </div>
+      <a class="button button-secondary" href={`/guias/${data.guide.id}`}>Ver guía {data.guide.numero_guia}</a>
+      {collection && <a class="button button-secondary" href={`/cobranzas/${collection.id}`}>Gestionar en Cobranzas</a>}
     </Fragment>
-    <Fragment slot="lines">
-      <h2>Detalle</h2>
-      <DetailTable label="Detalle de liquidación"
-        columns={['Producto', 'Precio público', 'Precio agencia', 'Cantidad entregada', 'Vendido', 'Devoluciones', '% Venta', 'Total']}>
-        {data.liquidation.detalles.toSorted((a, b) => a.id - b.id).map((line) => {
-          const original = line.detalle_guia_id == null ? undefined : data.guideLines.get(line.detalle_guia_id);
-          const price = original?.precio;
-          const rate = original?.porcentaje_cobro;
-          const delivered = line.cantidad_vendida + line.cantidad_devuelta;
-          return <tr>
-            <td>{original ? data.names.get(original.producto_id) ?? '—' : '—'}</td>
-            <td>{price == null ? '—' : money(price)}</td>
-            <td>{price == null || rate == null ? '—' : money(Number(price) * Number(rate) / 100)}</td>
-            <td>{delivered}</td>
-            <td>{line.cantidad_vendida}</td>
-            <td>{line.cantidad_devuelta}</td>
-            <td>{liquidationAmounts(delivered, line.cantidad_devuelta, 0).percent}</td>
-            <td>{money(line.total)}</td>
-          </tr>;
-        })}
-      </DetailTable>
+    <Fragment slot="table">
+      {items.map((line) => {
+        const original = line.detalle_guia_id == null ? undefined : data.guideLines.get(line.detalle_guia_id);
+        const price = original?.precio;
+        const rate = original?.porcentaje_cobro;
+        const delivered = line.cantidad_vendida + line.cantidad_devuelta;
+        return <tr>
+          <td>{(original && data.names.get(original.producto_id)) ?? 'Producto eliminado'}</td>
+          <td>{price == null ? '—' : money(price)}</td>
+          <td>{price == null || rate == null ? '—' : money((Number(price) * Number(rate) / 100).toFixed(2))}</td>
+          <td>{delivered}</td>
+          <td>{line.cantidad_vendida}</td>
+          <td>{line.cantidad_devuelta}</td>
+          <td>{liquidationAmounts(delivered, line.cantidad_devuelta, 0).percent}</td>
+          <td>{money(line.total)}</td>
+        </tr>;
+      })}
     </Fragment>
-  </RecordDetail>
+  </FlowRecord>
 ) : (
   <ResourceError title="Detalle del registro" back="/liquidaciones" message={error.message} />
 )}

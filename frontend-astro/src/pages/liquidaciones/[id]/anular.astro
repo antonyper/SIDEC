@@ -19,8 +19,8 @@ const message = result?.error?.message ?? error?.message;
 {liquidation?.estado === 'LIQUIDADO' ? (
   <RecordConfirm title={`¿Anular la liquidación #${id}?`}
     description="También se anulará la cobranza asociada. Esta acción no se puede deshacer."
-    label="Anular liquidación" reference={`#${id}`} kind="Liquidación" state={liquidation.estado}
-    action={actions.anularLiquidacion} back={back} danger message={message} />
+    label="Anular liquidación" intent="liquidation-annul" state={liquidation.estado}
+    action={actions.anularLiquidacion} back={back} message={message} />
 ) : (
   <ResourceError title="Anular liquidación" back={back} message={message ?? 'La liquidación ya está anulada.'} />
 )}

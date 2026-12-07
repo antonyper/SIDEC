@@ -7,9 +7,10 @@ import Document from './Document.astro';
 interface Props {
   title: string;
   mainClass?: string;
+  highlightNav?: boolean;
 }
 
-const { title, mainClass } = Astro.props;
+const { title, mainClass, highlightNav = true } = Astro.props;
 const { user } = Astro.locals;
 if (!user) throw new Error('AppShell requires an authenticated user');
 
@@ -35,8 +36,9 @@ const items = navItems.filter(({ href }) => user.rol === 'ADMIN' || !isAdminPath
       <div class="workspace-menu">
         <nav class="workspace-links" aria-label="Navegación principal">
           {items.map(({ href, label }) => {
-            const active = matchesPath(Astro.originPathname, href);
-            return <a href={href} class:list={['nav-action', { 'nav-active': active }]} aria-current={active ? 'page' : undefined}>{label}</a>;
+            const active = highlightNav && matchesPath(Astro.originPathname, href);
+            const link = <a href={href} class:list={['nav-action', { 'nav-active': active }]} aria-current={active ? 'page' : undefined}>{label}</a>;
+            return href === '/reportes' ? <div class="nav-report-links">{link}</div> : link;
           })}
           <div class="workspace-account">
             <strong>{user.nombre}</strong>

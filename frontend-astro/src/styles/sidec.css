@@ -554,8 +554,8 @@ html[lang="es-PE"] .language-es, html[lang="en-US"] .language-en { display: none
   .guide-total { align-items: start; flex-direction: column; }
 }
 
-.nav-report-links:not(:has(button)),
-.detail-actions > div:not(:has(button)),
+.nav-report-links:not(:has(button, a)),
+.detail-actions > div:not(:has(button, a)),
 .line-pager:not(:has(button)),
 .liquidation-detail-table:not(:has(tbody tr)) { display: none; }
 .flow-line-card { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
@@ -587,4 +587,5 @@ html[lang="es-PE"] .language-es, html[lang="en-US"] .language-en { display: none
 /* Apply the Luxel action styles to their native navigation links. */
 :where(a).nav-action, :where(a).button, :where(a).agency-open { text-decoration: none; }
 :where(a.nav-action, a.button, a.agency-open):focus-visible { outline: 3px solid var(--sidec-green); outline-offset: 3px; }
+a.nav-action, .nav-logout { display: block; }
 a.agency-open { display: inline-flex; align-items: center; }

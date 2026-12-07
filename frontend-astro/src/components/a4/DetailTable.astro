@@ -1,13 +1,8 @@
 ---
-interface Props {
-  label: string;
-  columns: string[];
-}
-
-const { label, columns } = Astro.props;
+const columns = ['Producto', 'Precio público', 'Precio agencia', 'Cantidad entregada', 'Vendido', 'Devoluciones', '% Venta', 'Total'];
 ---
-<div class="table-wrap">
-  <table class="agency-table" aria-label={label}>
+<div class="flow-table-wrap liquidation-detail-table">
+  <table class="agency-table flow-table" aria-label="Detalle de liquidación">
     <thead>
       <tr>{columns.map((column) => <th scope="col">{column}</th>)}</tr>
     </thead>

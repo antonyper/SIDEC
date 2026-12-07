@@ -19,7 +19,7 @@ const registros = [
 ---
 <AppShell title="Resumen" mainClass="dashboard-main">
   <div class="dashboard-intro">
-    <h1 class="workspace-title" aria-label="Resumen · Centro de distribución">Centro de distribución</h1>
+    <h1 class="workspace-title">Centro de distribución</h1>
     <p class="workspace-intro">Tus despachos, liquidaciones y cobranzas en un solo lugar.</p>
   </div>
   <section class="dashboard-board">
@@ -27,15 +27,15 @@ const registros = [
       <h2>Saldo por cobrar</h2>
       <output class="dashboard-balance-value">{resumen ? money(resumen.saldo) : '—'}</output>
       <div class="dashboard-pending">
-        <span>Cobranzas pendientes de pago</span><strong>{resumen?.pendientes ?? '—'}</strong>
+        <span>Cobranzas pendientes de pago</span><strong>{resumen?.pendientes.toLocaleString('es-PE') ?? '—'}</strong>
       </div>
       <a class="dashboard-primary-action" href="/cobranzas">Revisar cobranzas</a>
     </div>
     <div class="dashboard-snapshot">
       <h2>En toda tu red</h2>
-      <div class="dashboard-snapshot-row"><p>Agencias</p><strong>{resumen?.agencias ?? '—'}</strong></div>
-      <div class="dashboard-snapshot-row"><p>Guías</p><strong>{resumen?.guias ?? '—'}</strong></div>
-      <div class="dashboard-snapshot-row"><p>Cobranzas</p><strong>{resumen?.cobranzas ?? '—'}</strong></div>
+      <div class="dashboard-snapshot-row"><p>Agencias</p><strong>{resumen?.agencias.toLocaleString('es-PE') ?? '—'}</strong></div>
+      <div class="dashboard-snapshot-row"><p>Guías</p><strong>{resumen?.guias.toLocaleString('es-PE') ?? '—'}</strong></div>
+      <div class="dashboard-snapshot-row"><p>Cobranzas</p><strong>{resumen?.cobranzas.toLocaleString('es-PE') ?? '—'}</strong></div>
     </div>
   </section>
   <section class="dashboard-section">
@@ -64,13 +64,13 @@ const registros = [
           <a class="dashboard-link" href={href}>{link}</a>
         </div>
       ))}
-      {Astro.locals.user?.rol === 'ADMIN' && <a class="dashboard-link" href="/usuarios">Gestionar usuarios</a>}
+      <div>{Astro.locals.user?.rol === 'ADMIN' && <a class="dashboard-link" href="/usuarios">Gestionar usuarios</a>}</div>
     </div>
   </section>
   <FlashMessage message={error} />
 </AppShell>
 
 <style>
-  .dashboard-link, .dashboard-primary-action { display: inline-block; text-decoration: none; }
+  .dashboard-link, .dashboard-primary-action { display: inline-flex; align-items: center; text-decoration: none; }
   .dashboard-link:hover { text-decoration: underline; }
 </style>

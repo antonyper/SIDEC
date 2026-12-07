@@ -13,11 +13,11 @@ interface Props {
 const { label, q, estado, class: filterClass } = Astro.props;
 ---
 <FilterCard class={filterClass}>
-  <div class="agency-filter-query">
+  <div>
     <label for="list-query">{label}</label>
-    <input id="list-query" name="q" value={q} maxlength="80" autocomplete="off" />
+    <input id="list-query" name="q" type="text" value={q} maxlength="80" autocomplete="off" />
   </div>
-  <div class="agency-filter-status">
+  <div>
     <label for="list-status">Estado</label>
     <select id="list-status" name="estado">
       <option value="">Todos los estados</option>

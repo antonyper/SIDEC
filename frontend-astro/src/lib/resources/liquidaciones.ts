@@ -27,6 +27,7 @@ export interface LiquidableLine {
 
 export interface LiquidableGuide {
   guia_id: number;
+  numero_guia: string;
   agencia: string;
   detalles: LiquidableLine[];
 }
@@ -75,5 +76,5 @@ export function withLiquidationPrice(draft: LiquidationDraftLine, line: Liquidab
 
 export function liquidationAmounts(delivered: number, returned: number, price: number) {
   const sold = Math.max(delivered - returned, 0);
-  return { sold, percent: delivered > 0 ? `${(100 * sold / delivered).toFixed(0)}%` : '—', subtotal: sold * price };
+  return { sold, percent: delivered > 0 ? `${(sold / delivered * 100).toFixed(0)}%` : '—', subtotal: sold * price };
 }
