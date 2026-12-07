@@ -1,0 +1,18 @@
+---
+import { actions } from 'astro:actions';
+import AppShell from '../../../layouts/AppShell.astro';
+import FlashMessage from '../../../components/FlashMessage.astro';
+import UserForm from '../../../components/a2/UserForm.astro';
+import { loadRecord } from '../../../lib/a2';
+import { obtenerUsuario } from '../../../lib/resources/usuarios';
+
+const result = Astro.getActionResult(actions.editarUsuario);
+if (result && !result.error) return Astro.redirect(`/usuarios/${Astro.params.id}`, 303);
+
+const { data: usuario, error } = await loadRecord(Astro.response, Astro.params.id, (id) =>
+  obtenerUsuario(Astro.locals, id));
+---
+<AppShell title="Detalle de usuario" mainClass="agency-main">
+  {usuario ? <UserForm action={actions.editarUsuario} {usuario} error={result?.error} />
+    : <FlashMessage message={error} />}
+</AppShell>

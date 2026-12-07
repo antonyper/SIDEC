@@ -1,0 +1,13 @@
+---
+interface Props {
+  action?: string;
+  class?: string;
+  submitLabel?: string;
+}
+
+const { action = Astro.url.pathname, class: extraClass, submitLabel = 'Aplicar filtros' } = Astro.props;
+---
+<form class:list={['agency-filters', extraClass]} method="GET" action={action}>
+  <slot />
+  <button class="button agency-filter-action" type="submit">{submitLabel}</button>
+</form>

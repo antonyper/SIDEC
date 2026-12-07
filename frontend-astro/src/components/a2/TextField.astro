@@ -1,0 +1,28 @@
+---
+import FieldError from '../FieldError.astro';
+
+interface Props {
+  name: string;
+  label: string;
+  value?: string;
+  error?: string;
+  maxlength: number;
+  autocomplete?: string;
+  inputmode?: 'decimal';
+  type?: 'text' | 'password';
+  required?: boolean;
+  readonly?: boolean;
+  wide?: boolean;
+}
+
+const { name, label, value, error, maxlength, autocomplete = 'off', inputmode,
+  type = 'text', required, readonly, wide } = Astro.props;
+const id = `campo-${name}`;
+const errorId = `${id}-error`;
+---
+<div class:list={['agency-field', { 'agency-field-wide': wide }]}>
+  <label for={id}>{label}</label>
+  <input {id} {name} {type} {maxlength} {value} {autocomplete} {inputmode} {required} {readonly}
+    aria-invalid={error ? 'true' : undefined} aria-describedby={error ? errorId : undefined} />
+  <FieldError id={errorId} message={error} />
+</div>

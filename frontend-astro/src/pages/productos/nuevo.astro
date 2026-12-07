@@ -1,0 +1,11 @@
+---
+import { actions } from 'astro:actions';
+import AppShell from '../../layouts/AppShell.astro';
+import ProductForm from '../../components/a2/ProductForm.astro';
+
+const result = Astro.getActionResult(actions.crearProducto);
+if (result && !result.error) return Astro.redirect(`/productos/${result.data.id}`, 303);
+---
+<AppShell title="Formulario de producto" mainClass="agency-main">
+  <ProductForm action={actions.crearProducto} error={result?.error} />
+</AppShell>

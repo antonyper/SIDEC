@@ -1,0 +1,17 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+import Document from '../layouts/Document.astro';
+import PageHeader from '../components/PageHeader.astro';
+
+Astro.response.status = 404;
+const title = 'Página no encontrada';
+---
+{Astro.locals.user ? (
+  <AppShell title={title}>
+    <PageHeader title={title} />
+  </AppShell>
+) : (
+  <Document title={title}>
+    <main><PageHeader title={title} /></main>
+  </Document>
+)}

@@ -1,0 +1,59 @@
+---
+import { actions } from 'astro:actions';
+import { statusLabel } from '../lib/format';
+import { isAdminPath, matchesPath, navItems } from '../lib/navigation';
+import Document from './Document.astro';
+
+interface Props {
+  title: string;
+  mainClass?: string;
+}
+
+const { title, mainClass } = Astro.props;
+const { user } = Astro.locals;
+if (!user) throw new Error('AppShell requires an authenticated user');
+
+// Same topbar context as the matching Luxel view: most views say "Área de trabajo"; the guide form,
+// the manual movement form and the user views name their area.
+const path = Astro.url.pathname;
+const topbarContext = path === '/guias/nueva' ? 'Guías'
+  : /^\/inventario\/\d+\/movimientos\//.test(path) ? 'Inventario'
+  : path === '/usuarios' || path.startsWith('/usuarios/') ? 'Administración'
+  : 'Área de trabajo';
+const items = navItems.filter(({ href }) => user.rol === 'ADMIN' || !isAdminPath(href));
+---
+<Document title={title}>
+  <div class="workspace">
+    <header class="workspace-header">
+      <div class="workspace-brand">
+        <span class="workspace-mark">SD</span>
+        <div class="workspace-brand-copy">
+          <strong>SIDEC</strong>
+          <span>Distribución y consignación</span>
+        </div>
+      </div>
+      <div class="workspace-menu">
+        <nav class="workspace-links" aria-label="Navegación principal">
+          {items.map(({ href, label }) => {
+            const active = matchesPath(Astro.originPathname, href);
+            return <a href={href} class:list={['nav-action', { 'nav-active': active }]} aria-current={active ? 'page' : undefined}>{label}</a>;
+          })}
+          <div class="workspace-account">
+            <strong>{user.nombre}</strong>
+            <span>{statusLabel(user.rol)}</span>
+          </div>
+          <form method="POST" action={`/logout${actions.logout}`}>
+            <button class="nav-action nav-logout" type="submit">Cerrar sesión</button>
+          </form>
+        </nav>
+      </div>
+    </header>
+    <div class="workspace-topbar">
+      <span>SIDEC / {topbarContext}</span>
+      <strong>{title}</strong>
+    </div>
+    <main class:list={['workspace-main', mainClass]}>
+      <slot />
+    </main>
+  </div>
+</Document>

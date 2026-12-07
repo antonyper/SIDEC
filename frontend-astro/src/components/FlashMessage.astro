@@ -1,0 +1,16 @@
+---
+interface Props {
+  message?: string;
+  kind?: 'error' | 'success';
+  variant?: 'login' | 'default';
+}
+
+const { message, kind = 'error', variant = 'default' } = Astro.props;
+const login = variant === 'login';
+---
+<div class={login ? 'login-status' : 'status'} aria-live="polite">
+  {message && (
+    <p class={login ? `login-status-${kind}` : kind === 'error' ? 'guide-error' : undefined}
+      role={kind === 'error' ? 'alert' : 'status'}>{message}</p>
+  )}
+</div>

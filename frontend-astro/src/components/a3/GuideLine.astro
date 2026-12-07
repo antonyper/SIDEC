@@ -1,0 +1,82 @@
+---
+import FieldError from '../FieldError.astro';
+import { money } from '../../lib/format';
+import { guideTotals, type DraftLine, type Product } from '../../lib/resources/guias';
+
+interface Props {
+  line: DraftLine;
+  index: number;
+  products: Product[];
+  locked?: boolean;
+  missingName?: string;
+  errors: Partial<Record<'producto' | 'cantidad' | 'precio' | 'tasa', string>>;
+}
+
+const { line, index, products, errors, locked, missingName } = Astro.props;
+const totals = guideTotals(line.producto, line.cantidad, line.precio, line.tasa);
+const selected = products.find(({ id }) => String(id) === line.producto);
+const fieldId = (name: string) => `line-${index + 1}-${name}`;
+---
+<div class="guide-line-card">
+  <input type="hidden" name="detalle_guia_id" value={line.detalleGuiaId} />
+  <div class="guide-line-product">
+    <span><label for={fieldId('product')}>Producto</label></span>
+    {locked ? <>
+      <input type="hidden" name="producto" value={line.producto} />
+      <input id={fieldId('product')} value={selected?.nombre ?? missingName ?? `Producto #${line.producto}`} readonly />
+      <span class="guide-hint">Liquidación activa</span>
+    </> : <select id={fieldId('product')} name="producto" class="luxel-required-choice" required
+      aria-invalid={errors.producto ? 'true' : undefined}
+      aria-describedby={errors.producto ? fieldId('product-error') : undefined}>
+      <option value="" selected={!line.producto}>Elige un producto</option>
+      {line.producto && !products.some(({ id }) => String(id) === line.producto) && (
+        <option value={line.producto} selected>{missingName ?? 'Producto no disponible'}</option>
+      )}
+      {products.map((product) => (
+        <option value={product.id} selected={String(product.id) === line.producto}
+          data-price={product.precio == null ? undefined : Number(product.precio).toFixed(2)}>{product.nombre}</option>
+      ))}
+    </select>}
+    <input type="hidden" name="productoAnterior" value={line.producto} />
+    <input type="hidden" name="precioAnterior" value={line.precio} />
+    <FieldError id={fieldId('product-error')} message={errors.producto} />
+  </div>
+  <div class="guide-line-field">
+    <span><label for={fieldId('quantity')}>Cantidad</label></span>
+    <input id={fieldId('quantity')} class="luxel-calc-qty" name="cantidad" inputmode="numeric" maxlength="6"
+      value={line.cantidad} readonly={locked} required aria-invalid={errors.cantidad ? 'true' : undefined}
+      aria-describedby={errors.cantidad ? fieldId('quantity-error') : undefined} />
+    <FieldError id={fieldId('quantity-error')} message={errors.cantidad} />
+  </div>
+  <div class="guide-line-field">
+    <span><label for={fieldId('price')}>Precio al público (PEN)</label></span>
+    <input id={fieldId('price')} class="luxel-calc-price" name="precio" inputmode="decimal" maxlength="11"
+      aria-label="Precio al público en PEN" value={line.precio} readonly={locked} required
+      aria-invalid={errors.precio ? 'true' : undefined} aria-describedby={errors.precio ? fieldId('price-error') : undefined} />
+    <FieldError id={fieldId('price-error')} message={errors.precio} />
+  </div>
+  <div class="guide-line-field">
+    <span><label for={fieldId('rate')}>Tasa de agencia (%)</label></span>
+    <input id={fieldId('rate')} class="luxel-calc-rate" name="tasa" inputmode="decimal" maxlength="6"
+      aria-label="Porcentaje de cobranza de la agencia" value={line.tasa} readonly={locked} required
+      aria-invalid={errors.tasa ? 'true' : undefined} aria-describedby={errors.tasa ? fieldId('rate-error') : undefined} />
+    <FieldError id={fieldId('rate-error')} message={errors.tasa} />
+  </div>
+  <div class="guide-line-result">
+    <span>Subtotal al público (PEN)</span>
+    <span class="luxel-calc-subtotal">{totals ? money(totals.subtotal) : '—'}</span>
+  </div>
+  <div class="guide-line-result">
+    <span>Total de agencia (PEN)</span>
+    <span class="luxel-calc-agency">{totals ? money(totals.agency) : '—'}</span>
+  </div>
+  <div class="guide-line-result">
+    <span>Precio agencia (PEN)</span>
+    <span class="guide-line-unit">{totals ? money(totals.agency / Number(line.cantidad)) : '—'}</span>
+  </div>
+  {!locked && <button class="guide-remove" type="submit" name="intent" value={`quitar:${index}`}>Quitar línea</button>}
+</div>
+
+<style>
+  .guide-line-card label { font: inherit; }
+</style>

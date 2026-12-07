@@ -1,0 +1,24 @@
+---
+import AppShell from '../../../layouts/AppShell.astro';
+import CatalogDetail from '../../../components/a2/CatalogDetail.astro';
+import FlashMessage from '../../../components/FlashMessage.astro';
+import { loadRecord } from '../../../lib/a2';
+import { statusLabel } from '../../../lib/format';
+import { obtenerAgencia } from '../../../lib/resources/agencias';
+
+const { data: agencia, error } = await loadRecord(Astro.response, Astro.params.id, (id) =>
+  obtenerAgencia(Astro.locals, id));
+---
+<AppShell title="Agencia" mainClass="detail-main">
+  {agencia ? (
+    <CatalogDetail title={agencia.nombre} label="Agencia" code={agencia.codigo} href={`/agencias/${agencia.id}`}
+      facts={[
+        { label: 'Estado', value: statusLabel(agencia.estado) },
+        { label: 'Propietario', value: agencia.propietario },
+        { label: 'Agente', value: agencia.agente },
+        { label: 'Teléfono', value: agencia.telefono },
+        { label: 'Dirección', value: agencia.direccion ?? '', wide: true },
+      ]} />
+  ) : <FlashMessage message={error} />}
+  <!-- TODO (D11): Incorporar las cobranzas de la agencia cuando se resuelva la paridad. -->
+</AppShell>

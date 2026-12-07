@@ -1,0 +1,53 @@
+---
+import RecordDetail from '../../../components/a3/RecordDetail.astro';
+import ResourceError from '../../../components/a3/ResourceError.astro';
+import { api } from '../../../lib/api';
+import { paginate, readA3, recordId } from '../../../lib/a3';
+import { date, statusLabel } from '../../../lib/format';
+import type { Product } from '../../../lib/resources/guias';
+import { isManualMovement, movementLabels, type Movement } from '../../../lib/resources/inventario';
+
+const id = recordId(Astro.params.id);
+if (!id) return Astro.rewrite('/404');
+const { data, error } = await readA3(() => Promise.all([
+  api<Product[]>(Astro.locals, '/productos'),
+  api<Movement[]>(Astro.locals, `/inventario/${id}/movimientos`),
+]));
+if (error) Astro.response.status = error.status;
+const product = data?.[0].find((item) => item.id === id);
+if (data && !product) Astro.response.status = 404;
+
+const admin = Astro.locals.user?.rol === 'ADMIN';
+const movements = data?.[1] ?? [];
+const { items, page, total, hasNext } = paginate(movements, Astro.url.searchParams);
+const editable = admin ? items.filter(isManualMovement) : [];
+const entries = items.map((movement) => ({
+  label: movementLabels[movement.tipo],
+  detail: [date(movement.fecha), `${Number(movement.cantidad).toFixed(2)} unidades`, movement.observacion]
+    .filter(Boolean).join(' · '),
+}));
+const movementPath = `/inventario/${id}/movimientos`;
+---
+{product ? (
+  <RecordDetail title={product.nombre} kind="Inventario" code={product.codigo} back="/inventario"
+    facts={[
+      { label: 'Último movimiento', value: date(movements[0]?.fecha) },
+      { label: 'Estado', value: statusLabel(product.estado) },
+      { label: 'Categoría', value: product.categoria || '—', wide: true },
+      { label: 'Resumen financiero', value: '', wide: true },
+    ]} entries={entries} page={page} total={total} hasNext={hasNext}>
+    <div slot="actions">
+      {admin && <a class="button" href={`${movementPath}/nuevo`}>Registrar movimiento manual</a>}
+    </div>
+    <ul slot="edit" class="record-entries" aria-label="Movimientos de inventario editables">
+      {editable.map((movement) => (
+        <li class="record-entry">
+          <span>{movement.tipo} · {date(movement.fecha)} · {Number(movement.cantidad).toFixed(2)}</span>
+          <a class="agency-open" href={`${movementPath}/${movement.id}/editar`}>Editar</a>
+        </li>
+      ))}
+    </ul>
+  </RecordDetail>
+) : (
+  <ResourceError title="Detalle del registro" back="/inventario" message={error?.message ?? 'Producto no disponible.'} />
+)}

@@ -1,0 +1,11 @@
+---
+import { actions } from 'astro:actions';
+import AppShell from '../../layouts/AppShell.astro';
+import UserForm from '../../components/a2/UserForm.astro';
+
+const result = Astro.getActionResult(actions.crearUsuario);
+if (result && !result.error) return Astro.redirect(`/usuarios/${result.data.id}`, 303);
+---
+<AppShell title="Detalle de usuario" mainClass="agency-main">
+  <UserForm action={actions.crearUsuario} error={result?.error} />
+</AppShell>

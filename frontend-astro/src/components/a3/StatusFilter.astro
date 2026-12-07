@@ -1,0 +1,19 @@
+---
+import { statusLabel } from '../../lib/format';
+
+interface Props {
+  options: readonly string[];
+  value: string;
+}
+
+const { options, value } = Astro.props;
+---
+<div>
+  <label for="catalog-status">Estado</label>
+  <select id="catalog-status" name="estado">
+    <option value="" selected={!options.includes(value)}>Todos los estados</option>
+    {options.map((status) => (
+      <option value={status} selected={status === value}>{status === 'ANULADA' ? 'Anulado' : statusLabel(status)}</option>
+    ))}
+  </select>
+</div>

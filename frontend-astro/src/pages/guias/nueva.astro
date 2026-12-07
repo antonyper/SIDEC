@@ -1,0 +1,8 @@
+---
+import { actions } from 'astro:actions';
+import GuideForm from '../../components/a3/GuideForm.astro';
+
+const result = Astro.getActionResult(actions.crearGuia);
+if (result?.data?.href) return Astro.redirect(result.data.href, 303);
+---
+<GuideForm action={actions.crearGuia} result={result} />

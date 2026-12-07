@@ -1,0 +1,16 @@
+---
+import { actions } from 'astro:actions';
+import GuideConfirm from '../../../components/a4/GuideConfirm.astro';
+import { readA3, recordId } from '../../../lib/a3';
+import { api } from '../../../lib/api';
+import type { Guide } from '../../../lib/resources/guias';
+
+const id = recordId(Astro.params.id);
+if (!id) return Astro.rewrite('/404');
+const result = Astro.getActionResult(actions.cambiarEstadoGuia);
+if (result?.data?.href) return Astro.redirect(result.data.href, 303);
+const back = `/guias/${id}`;
+const { data: guide, error } = await readA3(() => api<Guide>(Astro.locals, back));
+if (error) Astro.response.status = error.status;
+---
+<GuideConfirm reactivating guide={guide} back={back} action={actions.cambiarEstadoGuia} message={result?.error?.message ?? error?.message} />

@@ -1,0 +1,65 @@
+---
+import { actions, isInputError } from 'astro:actions';
+import Document from '../layouts/Document.astro';
+import FlashMessage from '../components/FlashMessage.astro';
+import { safeNext } from '../lib/session';
+
+const result = Astro.getActionResult(actions.login);
+if (result && !result.error) return Astro.redirect(result.data.next, 303);
+
+let username = '';
+let destination = safeNext(Astro.url.searchParams.get('next'));
+let error: string | undefined;
+if (result?.error) {
+  const inputError = isInputError(result.error);
+  error = inputError ? 'Introduce usuario y contraseña.' : result.error.message;
+  // Astro parses a clone for the action. Only re-read forms it already accepted.
+  if (inputError || ['UNAUTHORIZED', 'FORBIDDEN', 'SERVICE_UNAVAILABLE'].includes(result.error.code)) {
+    const form = await Astro.request.formData();
+    const submittedUsername = form.get('username');
+    if (typeof submittedUsername === 'string') username = submittedUsername;
+    destination = safeNext(form.get('next'));
+  }
+}
+---
+<Document title="Iniciar sesión">
+  <main class="login-page">
+    <section class="login-shell">
+      <div class="login-story">
+        <div class="login-brand">
+          <span class="login-brand-mark">SD</span>
+          <div class="login-brand-copy">
+            <span>SIDEC</span>
+            <span>Distribución y consignación</span>
+          </div>
+        </div>
+        <div class="login-story-body">
+          <h2>Cada entrega, bajo control.</h2>
+          <p>Lleva las publicaciones del almacén a cada agencia y completa el ciclo con devoluciones y cobranzas.</p>
+          <div class="login-flow">
+            <p class="login-flow-step">Despacho · Guías y stock</p>
+            <p class="login-flow-step">Liquidación · Ventas y devoluciones</p>
+            <p class="login-flow-step">Cobranza · Pagos y saldos</p>
+          </div>
+        </div>
+        <p class="login-story-footer">Un registro claro para cada agencia.</p>
+      </div>
+      <section class="login-form-panel">
+        <div class="login-form-inner">
+          <h1 class="login-title">Bienvenido de nuevo</h1>
+          <p class="login-intro">Inicia sesión en tu espacio de SIDEC.</p>
+          <form class="login-form" method="POST" action={actions.login} novalidate>
+            {destination && <input type="hidden" name="next" value={destination} />}
+            <label for="login-username">Usuario</label>
+            <input id="login-username" name="username" type="text" autocomplete="username" maxlength="50" value={username} required />
+            <label for="login-password">Contraseña</label>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="128" required />
+            <button class="login-submit" type="submit">Iniciar sesión</button>
+          </form>
+          <FlashMessage message={error} variant="login" />
+          <p class="login-access-note">Solo para personal autorizado de SIDEC.</p>
+        </div>
+      </section>
+    </section>
+  </main>
+</Document>

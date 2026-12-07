@@ -1,0 +1,36 @@
+---
+interface Props {
+  label: string;
+  class: string;
+  columns: string[];
+  rows: { values: (string | number)[]; href: string }[];
+  numericColumns?: number[];
+}
+
+const { label, class: tableClass, columns, rows, numericColumns = [] } = Astro.props;
+---
+<table class:list={['agency-table', tableClass]} aria-label={label}>
+  <thead>
+    <tr>{columns.map((column) => <th scope="col">{column}</th>)}<th scope="col">Detalles</th></tr>
+  </thead>
+  <tbody>
+    {rows.map(({ values, href }) => (
+      <tr>
+        {values.map((value, index) => (
+          <td class:list={[
+            { 'agency-code': index === 0, 'agency-name': index === 1, 'product-price': numericColumns.includes(index) },
+          ]} data-label={index >= 2 ? columns[index] : undefined}>{value}</td>
+        ))}
+        <td><a class="agency-open" href={href}>Abrir</a></td>
+      </tr>
+    ))}
+  </tbody>
+</table>
+
+<style>
+  /* The shared CSS card labels are written in English. */
+  @container agency (inline-size < 57rem) {
+    table.agency-table td[data-label]::before { content: attr(data-label); }
+    table.agency-table td:last-child::before { content: none; }
+  }
+</style>

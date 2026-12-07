@@ -1,0 +1,32 @@
+---
+import FlashMessage from '../FlashMessage.astro';
+
+interface Props {
+  title: string;
+  intro: string;
+  heading: string;
+  action: string;
+  saveLabel: string;
+  cancelHref: string;
+  message?: string;
+}
+
+const { title, intro, heading, action, saveLabel, cancelHref, message } = Astro.props;
+---
+<h1 class="workspace-title">{title}</h1>
+<p class="workspace-intro">{intro}</p>
+<form class="workspace-panel agency-form" method="POST" action={action} novalidate>
+  <h2 class="agency-form-heading">{heading}</h2>
+  <slot />
+  <div class="controls agency-form-actions">
+    <button type="submit" class="button">{saveLabel}</button>
+    <a class="button button-secondary" href={cancelHref}>Cancelar</a>
+  </div>
+  <div class="agency-form-status">
+    <FlashMessage message={message} />
+  </div>
+</form>
+
+<style>
+  .agency-form-status > :global(.status) { margin: 0; }
+</style>

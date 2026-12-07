@@ -1,0 +1,16 @@
+---
+interface Props {
+  label: string;
+  columns: string[];
+}
+
+const { label, columns } = Astro.props;
+---
+<div class="table-wrap">
+  <table class="agency-table" aria-label={label}>
+    <thead>
+      <tr>{columns.map((column) => <th scope="col">{column}</th>)}</tr>
+    </thead>
+    <tbody><slot /></tbody>
+  </table>
+</div>

@@ -1,0 +1,11 @@
+---
+import { statusLabel } from '../lib/format';
+
+interface Props {
+  status: string;
+  as?: 'span' | 'td';
+}
+
+const { status, as: Tag = 'span' } = Astro.props;
+---
+<Tag class="agency-status">{statusLabel(status)}</Tag>

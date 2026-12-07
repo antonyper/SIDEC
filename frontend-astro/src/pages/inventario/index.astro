@@ -1,0 +1,41 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import FilterCard from '../../components/FilterCard.astro';
+import FlashMessage from '../../components/FlashMessage.astro';
+import CatalogTable from '../../components/a3/CatalogTable.astro';
+import CatalogPager from '../../components/a3/CatalogPager.astro';
+import ListMeta from '../../components/a3/ListMeta.astro';
+import SearchField from '../../components/a3/SearchField.astro';
+import { matchesQuery, paginate, readA3, searchQuery } from '../../lib/a3';
+import { api } from '../../lib/api';
+import { statusLabel } from '../../lib/format';
+import type { Product } from '../../lib/resources/guias';
+import type { InventoryRow } from '../../lib/resources/inventario';
+
+const params = Astro.url.searchParams;
+const q = searchQuery(params);
+const { data, error } = await readA3(() => Promise.all([
+  api<InventoryRow[]>(Astro.locals, '/inventario'),
+  api<Product[]>(Astro.locals, '/productos'),
+]));
+if (error) Astro.response.status = error.status;
+const [inventory, products] = data ?? [[], []];
+const productsById = new Map(products.map((item) => [item.id, item]));
+const rows = inventory.filter((item) => productsById.has(item.producto_id) && matchesQuery(q, item.codigo, item.producto))
+  .map((item) => ({ ...item, product: productsById.get(item.producto_id) }));
+const { items, total, page, hasNext } = paginate(rows, params);
+---
+<AppShell title="Inventario" mainClass="agency-main">
+  <h1 class="workspace-title">Inventario</h1>
+  <p class="workspace-intro">Consulta el stock disponible por producto.</p>
+  <FilterCard class="catalog-filters" submitLabel="Buscar"><SearchField value={q} /></FilterCard>
+  <ListMeta label="Inventario" total={total} page={page} />
+  <CatalogTable label="Inventario" class="catalog-table inventory-table"
+    columns={['Código', 'Producto', 'Categoría', 'Estado', 'En stock']} numericColumns={[4]}
+    rows={items.map((item) => ({
+      href: `/inventario/${item.producto_id}`,
+      values: [item.codigo, item.producto, item.product?.categoria || '—', statusLabel(item.product?.estado ?? '—'), Number(item.stock)],
+    }))} />
+  <CatalogPager page={page} hasNext={hasNext} />
+  <FlashMessage message={error?.message} />
+</AppShell>

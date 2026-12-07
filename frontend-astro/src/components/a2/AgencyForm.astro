@@ -1,0 +1,31 @@
+---
+import type { ActionError } from 'astro:actions';
+import { formState } from '../../lib/a2';
+import type { Agencia } from '../../lib/resources/agencias';
+import FormPanel from './FormPanel.astro';
+import TextField from './TextField.astro';
+
+interface Props {
+  action: string;
+  agencia?: Agencia;
+  error?: ActionError;
+}
+
+const { action, agencia, error } = Astro.props;
+const { field, value, message } = await formState(Astro.request, error);
+---
+<FormPanel title={agencia ? 'Editar agencia' : 'Nueva agencia'}
+  intro={agencia ? 'Actualiza los datos de la agencia.' : 'Introduce los datos de la agencia.'}
+  heading="Detalle de agencia" {action} saveLabel="Guardar cambios"
+  cancelHref={agencia ? `/agencias/${agencia.id}` : '/agencias'} {message}>
+  <TextField name="nombre" label="Nombre de la agencia" maxlength={150} required wide
+    value={value('nombre', agencia?.nombre)} error={field('nombre')} />
+  <TextField name="propietario" label="Propietario" maxlength={150}
+    value={value('propietario', agencia?.propietario ?? '')} error={field('propietario')} />
+  <TextField name="agente" label="Agente" maxlength={150}
+    value={value('agente', agencia?.agente ?? '')} error={field('agente')} />
+  <TextField name="telefono" label="Teléfono" maxlength={20}
+    value={value('telefono', agencia?.telefono ?? '')} error={field('telefono')} />
+  <TextField name="direccion" label="Dirección" maxlength={250}
+    value={value('direccion', agencia?.direccion ?? '')} error={field('direccion')} />
+</FormPanel>

@@ -1,0 +1,94 @@
+---
+import RecordDetail from '../../../components/a3/RecordDetail.astro';
+import ResourceError from '../../../components/a3/ResourceError.astro';
+import { api, ApiError } from '../../../lib/api';
+import DetailTable from '../../../components/a4/DetailTable.astro';
+import Facts from '../../../components/a2/Facts.astro';
+import { liquidationAmounts } from '../../../lib/resources/liquidaciones';
+import { productNames, readA3, recordId } from '../../../lib/a3';
+import { date, money, statusLabel } from '../../../lib/format';
+import type { Agency, Guide } from '../../../lib/resources/guias';
+import type { Collection } from '../../../lib/resources/cobranzas';
+import type { Liquidation } from '../../../lib/resources/liquidaciones';
+
+const id = recordId(Astro.params.id);
+if (!id) return Astro.rewrite('/404');
+const { data, error } = await readA3(async () => {
+  const liquidation = await api<Liquidation>(Astro.locals, `/liquidaciones/${id}`);
+  const [guide, collection] = await Promise.all([
+    api<Guide>(Astro.locals, `/guias/${liquidation.guia_id}`),
+    api<Collection>(Astro.locals, `/cobranzas/liquidacion/${id}`).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 400 && error.message === 'La cobranza de la liquidación no existe.') return null;
+      throw error;
+    }),
+  ]);
+  const guideLines = new Map(guide.detalles.map((line) => [line.id, line]));
+  const productIds = liquidation.detalles.flatMap((line) => {
+    const original = line.detalle_guia_id == null ? undefined : guideLines.get(line.detalle_guia_id);
+    return original ? [original.producto_id] : [];
+  });
+  const [agency, names] = await Promise.all([
+    api<Agency>(Astro.locals, `/agencias/${guide.agencia_id}`),
+    productNames(Astro.locals, productIds),
+  ]);
+  return { liquidation, guide, collection, agency, guideLines, names };
+});
+if (error) Astro.response.status = error.status;
+
+const collection = data?.collection;
+---
+{data ? (
+  <RecordDetail title={data.agency.nombre} kind="Liquidación" code={data.guide.numero_guia} back="/liquidaciones"
+    facts={[
+      { label: 'Fecha', value: date(data.liquidation.fecha) },
+      { label: 'Estado', value: statusLabel(data.liquidation.estado) },
+      ...(data.liquidation.observacion ? [{ label: 'Observación', value: data.liquidation.observacion, wide: true }] : []),
+    ]}>
+    <Fragment slot="related">
+      {collection && (
+        <section class="detail-related" aria-label="Cobranza">
+          <h2>Cobranza</h2>
+          <Facts facts={[
+            { label: 'Estado de cobranza', value: statusLabel(collection.estado) },
+            { label: 'Monto total', value: money(collection.monto) },
+            { label: Number(collection.monto_pendiente) > 0 ? 'A cuenta' : 'Pagado', value: money(collection.monto_pagado) },
+            { label: Number(collection.monto_pendiente) > 0 ? 'Saldo pendiente' : 'Pendiente', value: money(collection.monto_pendiente) },
+          ]} />
+          <div class="detail-actions">
+            <a class="button button-secondary" href="/cobranzas">Gestionar en Cobranzas</a>
+            <a class="button button-secondary" href={`/cobranzas/${collection.id}`}>Abrir cobranza</a>
+          </div>
+        </section>
+      )}
+      <div class="detail-actions" aria-label="Acciones de liquidación">
+        <a class="button button-secondary" href={`/guias/${data.guide.id}`}>Abrir guía</a>
+        {data.liquidation.estado === 'LIQUIDADO' && <a class="button button-danger" href={`/liquidaciones/${id}/anular`}>Anular</a>}
+        <a class="button button-secondary" href={`/liquidaciones/${id}/pdf`}>Descargar PDF</a>
+      </div>
+    </Fragment>
+    <Fragment slot="lines">
+      <h2>Detalle</h2>
+      <DetailTable label="Detalle de liquidación"
+        columns={['Producto', 'Precio público', 'Precio agencia', 'Cantidad entregada', 'Vendido', 'Devoluciones', '% Venta', 'Total']}>
+        {data.liquidation.detalles.toSorted((a, b) => a.id - b.id).map((line) => {
+          const original = line.detalle_guia_id == null ? undefined : data.guideLines.get(line.detalle_guia_id);
+          const price = original?.precio;
+          const rate = original?.porcentaje_cobro;
+          const delivered = line.cantidad_vendida + line.cantidad_devuelta;
+          return <tr>
+            <td>{original ? data.names.get(original.producto_id) ?? '—' : '—'}</td>
+            <td>{price == null ? '—' : money(price)}</td>
+            <td>{price == null || rate == null ? '—' : money(Number(price) * Number(rate) / 100)}</td>
+            <td>{delivered}</td>
+            <td>{line.cantidad_vendida}</td>
+            <td>{line.cantidad_devuelta}</td>
+            <td>{liquidationAmounts(delivered, line.cantidad_devuelta, 0).percent}</td>
+            <td>{money(line.total)}</td>
+          </tr>;
+        })}
+      </DetailTable>
+    </Fragment>
+  </RecordDetail>
+) : (
+  <ResourceError title="Detalle del registro" back="/liquidaciones" message={error.message} />
+)}

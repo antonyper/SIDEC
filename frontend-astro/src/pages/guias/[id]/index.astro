@@ -1,0 +1,61 @@
+---
+import RecordDetail from '../../../components/a3/RecordDetail.astro';
+import ResourceError from '../../../components/a3/ResourceError.astro';
+import DetailTable from '../../../components/a4/DetailTable.astro';
+import { api } from '../../../lib/api';
+import { productNames, readA3, recordId } from '../../../lib/a3';
+import { date, money, statusLabel } from '../../../lib/format';
+import { canAnnulGuide, canLiquidateGuide, type Agency, type Guide } from '../../../lib/resources/guias';
+
+const id = recordId(Astro.params.id);
+if (!id) return Astro.rewrite('/404');
+const href = `/guias/${id}`;
+const { data, error } = await readA3(async () => {
+  const guide = await api<Guide>(Astro.locals, href);
+  const [agency, names] = await Promise.all([
+    api<Agency>(Astro.locals, `/agencias/${guide.agencia_id}`),
+    productNames(Astro.locals, guide.detalles.map((line) => line.producto_id)),
+  ]);
+  return { guide, agency, names };
+});
+if (error) Astro.response.status = error.status;
+const guide = data?.guide;
+---
+{data && guide ? (
+  <RecordDetail title={data.agency.nombre} kind="Guía" code={guide.numero_guia} back="/guias"
+    facts={[
+      { label: 'Fecha', value: date(guide.fecha) },
+      { label: 'Estado', value: statusLabel(guide.estado) },
+      ...(guide.observacion ? [{ label: 'Observación', value: guide.observacion, wide: true }] : []),
+    ]}>
+    <div slot="related" class="detail-actions">
+      {guide.estado !== 'ANULADA' && <a class="button button-secondary" href={`${href}/editar`}>Editar</a>}
+      {canLiquidateGuide(guide.estado) && <a class="button" href={`/liquidaciones/nueva?guia_id=${id}`}>Liquidar</a>}
+      {canAnnulGuide(guide.estado) && <a class="button button-danger" href={`${href}/anular`}>Anular</a>}
+      {guide.estado === 'ANULADA' && <a class="button button-secondary" href={`${href}/reactivar`}>Reactivar</a>}
+      <a class="button button-secondary" href={`${href}/pdf`}>Descargar PDF</a>
+    </div>
+    <Fragment slot="lines">
+      <h2>Productos entregados</h2>
+      <DetailTable label="Productos entregados"
+        columns={['Producto', 'Cantidad', 'Precio público', '% Cobro agencia', 'Precio agencia', 'Liquidado en']}>
+        {guide.detalles.toSorted((a, b) => a.id - b.id).map((line) => (
+          <tr>
+            <td>{data.names.get(line.producto_id) ?? `Producto #${line.producto_id}`}</td>
+            <td>{line.cantidad}</td>
+            <td>{line.precio == null ? '—' : money(line.precio)}</td>
+            <td>{line.porcentaje_cobro == null ? '—' : `${Number(line.porcentaje_cobro)}%`}</td>
+            <td>{line.precio == null || line.porcentaje_cobro == null
+              ? '—' : money(Number(line.precio) * Number(line.porcentaje_cobro) / 100)}</td>
+            <td>{line.liquidaciones_activas.length ? line.liquidaciones_activas.map((liquidation) => (
+              <div><a class="dashboard-link" href={`/liquidaciones/${liquidation.liquidacion_id}`}>Liquidación #{liquidation.liquidacion_id}</a>
+                {' '}({date(liquidation.fecha_liquidacion)})</div>
+            )) : '—'}</td>
+          </tr>
+        ))}
+      </DetailTable>
+    </Fragment>
+  </RecordDetail>
+) : (
+  <ResourceError title="Detalle del registro" back="/guias" message={error?.message ?? 'La guía no existe.'} />
+)}

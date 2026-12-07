@@ -1,0 +1,20 @@
+---
+import { actions } from 'astro:actions';
+import AppShell from '../../../layouts/AppShell.astro';
+import FlashMessage from '../../../components/FlashMessage.astro';
+import CatalogConfirm from '../../../components/a2/CatalogConfirm.astro';
+import { loadRecord } from '../../../lib/a2';
+import { obtenerAgencia } from '../../../lib/resources/agencias';
+
+const result = Astro.getActionResult(actions.cambiarEstadoAgencia);
+if (result && !result.error) return Astro.redirect(`/agencias/${Astro.params.id}`, 303);
+
+const { data: agencia, error } = await loadRecord(Astro.response, Astro.params.id, (id) =>
+  obtenerAgencia(Astro.locals, id));
+---
+<AppShell title="Confirmar cambio de agencia" mainClass="detail-main">
+  {agencia ? (
+    <CatalogConfirm label="Agencia" name={agencia.nombre} estado={agencia.estado} kind="estado"
+      href={`/agencias/${agencia.id}`} action={actions.cambiarEstadoAgencia} error={result?.error} />
+  ) : <FlashMessage message={error} />}
+</AppShell>

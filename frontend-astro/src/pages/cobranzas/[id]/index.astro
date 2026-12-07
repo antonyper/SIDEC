@@ -1,0 +1,34 @@
+---
+import AppShell from '../../../layouts/AppShell.astro';
+import FlashMessage from '../../../components/FlashMessage.astro';
+import ResourceError from '../../../components/a3/ResourceError.astro';
+import { readA3, recordId } from '../../../lib/a3';
+import { api } from '../../../lib/api';
+import { money, statusLabel } from '../../../lib/format';
+import type { Collection } from '../../../lib/resources/cobranzas';
+
+const id = recordId(Astro.params.id);
+if (!id) return Astro.rewrite('/404');
+const { data: collection, error } = await readA3(() => api<Collection>(Astro.locals, `/cobranzas/${id}`));
+if (error) Astro.response.status = error.message === 'La cobranza no existe.' ? 404 : error.status;
+---
+{collection ? (
+  <AppShell title="Cobranza" mainClass="detail-main">
+    <h1 class="workspace-title">{collection.agencia_nombre || 'Cobranza'}</h1>
+    <p class="workspace-intro">Saldo y estado de pago de la cobranza</p>
+    <section class="detail-panel">
+      <div class="detail-facts">
+        <div class="detail-fact"><span>Total de cobranza</span><span>{money(collection.monto)}</span></div>
+        <div class="detail-fact"><span>Pagado</span><span>{money(collection.monto_pagado)}</span></div>
+        <div class="detail-fact"><span>Pendiente</span><span>{money(collection.monto_pendiente)}</span></div>
+        <div class="detail-fact"><span>Estado</span><strong>{statusLabel(collection.estado)}</strong></div>
+      </div>
+      <div class="detail-actions">
+        <a class="button" href={`/cobranzas/${id}/pago`}>Registrar pago</a>
+      </div>
+      <FlashMessage />
+    </section>
+  </AppShell>
+) : (
+  <ResourceError title="Cobranza" back="/cobranzas" message={error.message} />
+)}

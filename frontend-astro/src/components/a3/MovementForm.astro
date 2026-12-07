@@ -1,0 +1,65 @@
+---
+import { actions, isInputError } from 'astro:actions';
+import AppShell from '../../layouts/AppShell.astro';
+import FieldError from '../FieldError.astro';
+import FlashMessage from '../FlashMessage.astro';
+import { formValue, submittedForm, todayInLima } from '../../lib/a3';
+import type { Movement } from '../../lib/resources/inventario';
+
+interface Props {
+  productId: number;
+  movement?: Movement;
+}
+
+const { productId, movement } = Astro.props;
+const title = movement ? 'Editar movimiento' : 'Registrar movimiento';
+const failure = Astro.getActionResult(actions.guardarMovimiento)?.error;
+const inputError = isInputError(failure);
+const fields = inputError ? failure.fields : {};
+const form = failure ? await submittedForm(Astro.request, failure) : null;
+const tipo = form ? formValue(form, 'tipo') : movement?.tipo ?? 'INGRESO';
+const cantidad = form ? formValue(form, 'cantidad') : movement?.cantidad ?? '';
+const fecha = form ? formValue(form, 'fecha') : movement?.fecha ?? todayInLima();
+const observacion = form ? formValue(form, 'observacion') : movement?.observacion ?? '';
+---
+<AppShell title="Movimiento manual" mainClass="agency-main">
+  <h1 class="workspace-title">{title}</h1>
+  <div class="detail-kicker"><span>ID del producto</span><span>{productId}</span></div>
+  <form class="workspace-panel agency-form" method="POST" action={actions.guardarMovimiento} novalidate>
+    <h2 class="agency-form-heading">Detalles del movimiento</h2>
+    <div class="agency-field">
+      <label for="movement-type">Tipo de movimiento</label>
+      <select id="movement-type" name="tipo" required
+        aria-invalid={fields.tipo ? 'true' : undefined} aria-describedby={fields.tipo ? 'movement-type-error' : undefined}>
+        <option value="INGRESO" selected={tipo === 'INGRESO'}>Stock recibido</option>
+        <option value="STOCK_INICIAL" selected={tipo === 'STOCK_INICIAL'}>Stock inicial</option>
+      </select>
+      <FieldError id="movement-type-error" message={fields.tipo?.[0]} />
+    </div>
+    <div class="agency-field">
+      <label for="movement-quantity">Cantidad</label>
+      <input id="movement-quantity" name="cantidad" inputmode="decimal" value={cantidad} maxlength="11" required
+        aria-invalid={fields.cantidad ? 'true' : undefined}
+        aria-describedby={fields.cantidad ? 'movement-quantity-error' : undefined} />
+      <FieldError id="movement-quantity-error" message={fields.cantidad?.[0]} />
+    </div>
+    <div class="agency-field">
+      <label for="movement-date">Fecha</label>
+      <input id="movement-date" name="fecha" type="date" value={fecha} required
+        aria-invalid={fields.fecha ? 'true' : undefined} aria-describedby={fields.fecha ? 'movement-date-error' : undefined} />
+      <FieldError id="movement-date-error" message={fields.fecha?.[0]} />
+    </div>
+    <div class="agency-field">
+      <label for="movement-notes">Notas</label>
+      <input id="movement-notes" name="observacion" value={observacion} maxlength="500"
+        aria-invalid={fields.observacion ? 'true' : undefined}
+        aria-describedby={fields.observacion ? 'movement-notes-error' : undefined} />
+      <FieldError id="movement-notes-error" message={fields.observacion?.[0]} />
+    </div>
+    <div class="controls agency-form-actions">
+      <button class="button" type="submit">Guardar movimiento</button>
+      <a class="button button-secondary" href={`/inventario/${productId}`}>Cancelar</a>
+    </div>
+    <div class="agency-form-status"><FlashMessage message={inputError ? undefined : failure?.message} /></div>
+  </form>
+</AppShell>

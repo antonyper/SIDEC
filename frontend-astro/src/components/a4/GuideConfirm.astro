@@ -1,0 +1,30 @@
+---
+import RecordConfirm from './RecordConfirm.astro';
+import ResourceError from '../a3/ResourceError.astro';
+import { canAnnulGuide, type Guide } from '../../lib/resources/guias';
+
+interface Props {
+  guide?: Guide;
+  back: string;
+  reactivating?: boolean;
+  action: string;
+  message?: string;
+}
+
+const { guide, back, reactivating, action, message } = Astro.props;
+const label = reactivating ? 'Reactivar guía' : 'Anular guía';
+const allowed = guide && (reactivating ? guide.estado === 'ANULADA' : canAnnulGuide(guide.estado));
+if (guide && !allowed) Astro.response.status = 400;
+---
+{guide && allowed ? (
+  <RecordConfirm title={`¿${reactivating ? 'Reactivar' : 'Anular'} la guía ${guide.numero_guia}?`}
+    description={reactivating
+      ? "Vuelve a estado 'En venta' y lo que había regresado al stock sale de nuevo."
+      : 'Lo entregado en esta guía regresa al stock del almacén. Puedes reactivarla después si fue un error.'}
+    label={label} reference={guide.numero_guia} kind="Guía" state={guide.estado}
+    action={action} back={back} danger={!reactivating} message={message} />
+) : (
+  <ResourceError title={label} back={back} message={message ?? (reactivating
+    ? 'Solo se puede reactivar una guía anulada.'
+    : guide?.estado === 'ANULADA' ? 'La guía ya está anulada.' : 'No se puede eliminar una guía que este liquidada.')} />
+)}

@@ -1,0 +1,21 @@
+---
+import { actions } from 'astro:actions';
+import GuideForm from '../../../components/a3/GuideForm.astro';
+import ResourceError from '../../../components/a3/ResourceError.astro';
+import { readA3, recordId } from '../../../lib/a3';
+import { api } from '../../../lib/api';
+import type { Guide } from '../../../lib/resources/guias';
+
+const id = recordId(Astro.params.id);
+if (!id) return Astro.rewrite('/404');
+const result = Astro.getActionResult(actions.editarGuia);
+if (result?.data?.href) return Astro.redirect(result.data.href, 303);
+
+const { data: guide, error } = await readA3(() => api<Guide>(Astro.locals, `/guias/${id}`));
+if (error) Astro.response.status = error.status;
+if (guide?.estado === 'ANULADA') Astro.response.status = 400;
+---
+{guide && guide.estado !== 'ANULADA' ? <GuideForm guide={guide} action={actions.editarGuia} result={result} /> : (
+  <ResourceError title="Editar guía" back={`/guias/${id}`}
+    message={error?.message ?? 'Solo se puede editar una guía que no esté anulada.'} />
+)}

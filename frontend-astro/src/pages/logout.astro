@@ -1,0 +1,7 @@
+---
+import { actions } from 'astro:actions';
+
+const result = Astro.getActionResult(actions.logout);
+if (result && !result.error) return Astro.redirect('/login', 303);
+return Astro.redirect('/');
+---

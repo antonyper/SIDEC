@@ -1,0 +1,20 @@
+---
+import { actions } from 'astro:actions';
+import AppShell from '../../../layouts/AppShell.astro';
+import FlashMessage from '../../../components/FlashMessage.astro';
+import CatalogConfirm from '../../../components/a2/CatalogConfirm.astro';
+import { loadRecord } from '../../../lib/a2';
+import { obtenerProducto } from '../../../lib/resources/productos';
+
+const result = Astro.getActionResult(actions.cambiarEstadoProducto);
+if (result && !result.error) return Astro.redirect(`/productos/${Astro.params.id}`, 303);
+
+const { data: producto, error } = await loadRecord(Astro.response, Astro.params.id, (id) =>
+  obtenerProducto(Astro.locals, id));
+---
+<AppShell title="Confirmar cambio de producto" mainClass="detail-main">
+  {producto ? (
+    <CatalogConfirm label="Producto" name={producto.nombre} estado={producto.estado} kind="estado"
+      href={`/productos/${producto.id}`} action={actions.cambiarEstadoProducto} error={result?.error} />
+  ) : <FlashMessage message={error} />}
+</AppShell>

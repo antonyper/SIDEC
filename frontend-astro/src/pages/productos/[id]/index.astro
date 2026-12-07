@@ -1,0 +1,21 @@
+---
+import AppShell from '../../../layouts/AppShell.astro';
+import CatalogDetail from '../../../components/a2/CatalogDetail.astro';
+import FlashMessage from '../../../components/FlashMessage.astro';
+import { loadRecord } from '../../../lib/a2';
+import { money, statusLabel } from '../../../lib/format';
+import { obtenerProducto } from '../../../lib/resources/productos';
+
+const { data: producto, error } = await loadRecord(Astro.response, Astro.params.id, (id) =>
+  obtenerProducto(Astro.locals, id));
+---
+<AppShell title="Producto" mainClass="detail-main">
+  {producto ? (
+    <CatalogDetail title={producto.nombre} label="Producto" code={producto.codigo} href={`/productos/${producto.id}`}
+      facts={[
+        { label: 'Categoría', value: producto.categoria },
+        { label: 'Precio', value: producto.precio === null ? null : money(producto.precio), plain: true },
+        { label: 'Estado', value: statusLabel(producto.estado) },
+      ]} />
+  ) : <FlashMessage message={error} />}
+</AppShell>

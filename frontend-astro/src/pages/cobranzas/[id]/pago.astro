@@ -1,0 +1,52 @@
+---
+import { actions, isInputError } from 'astro:actions';
+import AppShell from '../../../layouts/AppShell.astro';
+import FieldError from '../../../components/FieldError.astro';
+import FlashMessage from '../../../components/FlashMessage.astro';
+import ResourceError from '../../../components/a3/ResourceError.astro';
+import { formValue, readA3, recordId, submittedForm } from '../../../lib/a3';
+import { api } from '../../../lib/api';
+import { money, statusLabel } from '../../../lib/format';
+import type { Collection } from '../../../lib/resources/cobranzas';
+
+const id = recordId(Astro.params.id);
+if (!id) return Astro.rewrite('/404');
+const result = Astro.getActionResult(actions.registrarPago);
+if (result && !result.error) return Astro.redirect(result.data.href, 303);
+
+const { data: collection, error } = await readA3(() => api<Collection>(Astro.locals, `/cobranzas/${id}`));
+if (error) Astro.response.status = error.message === 'La cobranza no existe.' ? 404 : error.status;
+
+const failure = result?.error;
+const inputError = isInputError(failure);
+const fieldError = inputError ? failure.fields.monto_pagado?.[0] : undefined;
+const form = failure ? await submittedForm(Astro.request, failure) : null;
+---
+{collection ? (
+  <AppShell title="Registrar pago" mainClass="detail-main">
+    <h1 class="workspace-title">Registrar pago</h1>
+    <p class="workspace-intro">{collection.agencia_nombre || 'Cobranza'}</p>
+    <section class="detail-panel payment-summary">
+      <div class="detail-facts">
+        <div class="detail-fact"><span>Total de cobranza</span><span>{money(collection.monto)}</span></div>
+        <div class="detail-fact"><span>Pagado hasta ahora</span><span>{money(collection.monto_pagado)}</span></div>
+        <div class="detail-fact"><span>Estado</span><strong>{statusLabel(collection.estado)}</strong></div>
+      </div>
+    </section>
+    <form class="workspace-panel payment-form" method="POST" action={actions.registrarPago} novalidate>
+      <h2>Importe del pago</h2>
+      <label for="total-paid">Total pagado después de este pago</label>
+      <input id="total-paid" name="monto_pagado" type="text" inputmode="decimal" maxlength="11" required
+        value={formValue(form, 'monto_pagado')}
+        aria-invalid={fieldError ? 'true' : undefined} aria-describedby={fieldError ? 'payment-error' : undefined} />
+      <FieldError id="payment-error" message={fieldError} />
+      <div class="detail-actions">
+        <button class="button" type="submit">Guardar pago</button>
+        <a class="button button-secondary" href={`/cobranzas/${id}`}>Cancelar</a>
+      </div>
+      <FlashMessage message={inputError ? undefined : failure?.message} />
+    </form>
+  </AppShell>
+) : (
+  <ResourceError title="Registrar pago" back="/cobranzas" message={error.message} />
+)}

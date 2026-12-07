@@ -1,0 +1,33 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import Facts from '../a2/Facts.astro';
+import FlashMessage from '../FlashMessage.astro';
+import { statusLabel } from '../../lib/format';
+
+interface Props {
+  title: string;
+  description: string;
+  label: string;
+  reference: string;
+  kind: string;
+  state: string;
+  action: string;
+  back: string;
+  danger?: boolean;
+  message?: string;
+}
+
+const { title, description, label, reference, kind, state, action, back, danger, message } = Astro.props;
+---
+<AppShell title={label} mainClass="detail-main">
+  <h1 class="workspace-title">{title}</h1>
+  <p class="workspace-intro">{description}</p>
+  <section class="detail-panel">
+    <Facts facts={[{ label: kind, value: reference }, { label: 'Estado actual', value: statusLabel(state) }]} />
+    <form class="detail-actions" method="POST" action={action}>
+      <button type="submit" class:list={['button', { 'button-danger': danger }]}>{label}</button>
+      <a class="button button-secondary" href={back}>Cancelar</a>
+    </form>
+    <FlashMessage message={message} />
+  </section>
+</AppShell>

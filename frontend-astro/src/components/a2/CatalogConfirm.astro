@@ -1,0 +1,35 @@
+---
+import FlashMessage from '../FlashMessage.astro';
+import Facts from './Facts.astro';
+import { isInputError } from 'astro:actions';
+import type { ActionError } from 'astro:actions';
+import type { EstadoCatalogo } from '../../lib/a2';
+import { statusLabel } from '../../lib/format';
+
+interface Props {
+  label: 'Agencia' | 'Producto';
+  name: string;
+  estado: EstadoCatalogo;
+  kind: 'estado' | 'eliminar';
+  href: string;
+  action: string;
+  error?: ActionError;
+}
+
+const { label, name, estado, kind, href, action, error } = Astro.props;
+const target = estado === 'ACTIVO' ? 'INACTIVO' : 'ACTIVO';
+const deactivate = label === 'Agencia' ? 'Dar de baja' : 'Desactivar';
+const verb = kind === 'eliminar' ? 'Eliminar' : estado === 'ACTIVO' ? deactivate : 'Reactivar';
+const message = error && (isInputError(error) ? error.fields.estado?.[0] : error.message);
+---
+<h1 class="workspace-title">{verb} {label.toLowerCase()}</h1>
+<p class="workspace-intro">Revisa este cambio antes de continuar.</p>
+<section class="detail-panel">
+  <Facts facts={[{ label, value: name }, { label: 'Estado actual', value: statusLabel(estado) }]} />
+  <form class="detail-actions" method="POST" action={action}>
+    {kind === 'estado' && <input type="hidden" name="estado" value={target} />}
+    <button type="submit" class="button button-danger">Confirmar cambio</button>
+    <a class="button button-secondary" href={href}>Cancelar</a>
+  </form>
+  <FlashMessage message={message} />
+</section>

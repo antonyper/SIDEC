@@ -1,0 +1,32 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import Register from '../../components/a2/Register.astro';
+import { listFilters, loadA2, paginate } from '../../lib/a2';
+import { statusLabel } from '../../lib/format';
+import { listarUsuarios } from '../../lib/resources/usuarios';
+
+const { q } = listFilters(Astro.url);
+const { data, error } = await loadA2(Astro.response, () => listarUsuarios(Astro.locals, q));
+const { items, page, hasNext, total } = paginate(data ?? [], Astro.url);
+const rows = items.map((usuario) => ({
+  href: `/usuarios/${usuario.id}`,
+  cells: [
+    { value: usuario.nombre, class: 'agency-name' },
+    { value: usuario.username, mobileLabel: 'Usuario' },
+    { value: statusLabel(usuario.rol), mobileLabel: 'Rol' },
+    { value: statusLabel(usuario.activo ? 'ACTIVO' : 'INACTIVO'), mobileLabel: 'Estado' },
+  ],
+}));
+---
+<AppShell title="Usuarios" mainClass="agency-main">
+  <PageHeader title="Usuarios" subtitle="Gestiona accesos y asignaciones de operadores."
+    primaryAction={{ href: '/usuarios/nuevo', label: 'Nuevo usuario' }} />
+  <form class="agency-filters catalog-filters" method="GET" action="/usuarios">
+    <label for="user-query">Buscar usuarios</label>
+    <input id="user-query" name="q" value={q} maxlength="80" />
+    <button class="button" type="submit">Buscar</button>
+  </form>
+  <Register title="Usuarios" class="user-table" columns={['Nombre', 'Usuario', 'Rol', 'Estado']}
+    {rows} {page} {hasNext} {total} {error} />
+</AppShell>

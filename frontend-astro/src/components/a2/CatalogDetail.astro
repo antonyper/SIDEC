@@ -1,0 +1,26 @@
+---
+import FlashMessage from '../FlashMessage.astro';
+import Facts from './Facts.astro';
+import type { ComponentProps } from 'astro/types';
+
+interface Props {
+  title: string;
+  label: string;
+  code: string;
+  facts: ComponentProps<typeof Facts>['facts'];
+  href: string;
+}
+
+const { title, label, code, facts, href } = Astro.props;
+---
+<h1 class="workspace-title">{title}</h1>
+<div class="detail-kicker"><p>{label}</p><p>{code}</p></div>
+<section class="detail-panel">
+  <Facts facts={facts} />
+  <div class="detail-actions">
+    <a class="button" href={href + '/editar'}>Editar {label.toLowerCase()}</a>
+    <a class="button button-secondary" href={href + '/estado'}>Cambiar estado</a>
+    <a class="button button-danger" href={href + '/eliminar'}>Eliminar {label.toLowerCase()}</a>
+  </div>
+  <FlashMessage />
+</section>
