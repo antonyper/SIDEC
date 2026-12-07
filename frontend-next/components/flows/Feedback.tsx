@@ -2,8 +2,8 @@ import Link from "next/link";
 
 export function Status({ error }: { error?: string }) {
   return (
-    <div className={error ? "status status-error" : "status"} aria-live="polite" role={error ? "alert" : undefined}>
-      {error}
+    <div className="status" aria-live="polite">
+      {error && <p className="guide-error" role="alert">{error}</p>}
     </div>
   );
 }

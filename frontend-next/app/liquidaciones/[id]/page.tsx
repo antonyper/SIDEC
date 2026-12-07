@@ -12,7 +12,7 @@ import { ESTADO_COBRANZA_LABEL, obtenerCobranzaPorLiquidacion } from "@/lib/cobr
 import { errorMessage, isoDate, money, recordId } from "@/lib/flow-format";
 import { obtenerGuia } from "@/lib/guias";
 import { ApiError } from "@/lib/http";
-import { descargarLiquidacionPdf, ESTADO_LIQUIDACION_LABEL, imprimirLiquidacionPdf, obtenerLiquidacion } from "@/lib/liquidaciones";
+import { descargarLiquidacionPdf, ESTADO_LIQUIDACION_LABEL, obtenerLiquidacion } from "@/lib/liquidaciones";
 import { cargarNombresProductos } from "@/lib/productos";
 
 const columns = ["Producto", "Precio público", "Precio agencia", "Cantidad entregada", "Vendido", "Devoluciones", "% Venta", "Total"];
@@ -49,13 +49,12 @@ export default function LiquidacionDetallePage() {
   const { rows, total, page, hasNext } = paginate(liquidation.detalles.toSorted((a, b) => a.id - b.id), requestedPage);
   const pending = Number(collection?.monto_pendiente) > 0;
 
-  async function pdf(print: boolean) {
+  async function pdf() {
     if (pdfPending) return;
     setPdfPending(true);
     setPdfError("");
     try {
-      if (print) await imprimirLiquidacionPdf(id);
-      else await descargarLiquidacionPdf(id);
+      await descargarLiquidacionPdf(id);
     } catch (error) {
       setPdfError(errorMessage(error, "No se pudo generar el PDF."));
     } finally {
@@ -69,15 +68,14 @@ export default function LiquidacionDetallePage() {
     actions={<>
       <div></div><div></div><div></div><div></div>
       <div>{liquidation.estado === "LIQUIDADO" && <Link className="button button-danger" href={`/liquidaciones/${id}/anular`}>Anular</Link>}</div>
-      <div><button className="button button-secondary" type="button" disabled={pdfPending} onClick={() => pdf(false)}>Descargar PDF</button></div>
-      <div><button className="button button-secondary" type="button" disabled={pdfPending} onClick={() => pdf(true)}>Imprimir</button></div>
+      <div><button className="button button-secondary" type="button" disabled={pdfPending} onClick={pdf}>Descargar PDF</button></div>
     </>}
     summary={collection && <div className="detail-panel" role="region" aria-label="Cobranza">
-      <div className="detail-kicker"><h2>Cobranza</h2><strong>{money(collection.monto)}</strong></div>
+      <div className="detail-kicker"><h2>Cobranza</h2><strong>{ESTADO_COBRANZA_LABEL[collection.estado]}</strong></div>
       <div className="detail-facts">
-        <Fact label="Monto total">{pending ? "A cuenta" : "Pagado"}</Fact>
-        <Fact label={money(collection.monto_pagado)}>{pending ? "Saldo pendiente" : "Pendiente"}</Fact>
-        <Fact label={money(collection.monto_pendiente)}>{ESTADO_COBRANZA_LABEL[collection.estado]}</Fact>
+        <Fact label="Monto total">{money(collection.monto)}</Fact>
+        <Fact label={pending ? "A cuenta" : "Pagado"}>{money(collection.monto_pagado)}</Fact>
+        <Fact label={pending ? "Saldo pendiente" : "Pendiente"}>{money(collection.monto_pendiente)}</Fact>
       </div>
     </div>}
     related={<>

@@ -9,7 +9,7 @@ import { paginate, useRegisterQuery } from "@/components/flows/Register";
 import { useResource } from "@/components/flows/use-resource";
 import { obtenerAgencia } from "@/lib/agencias";
 import { errorMessage, isoDate, recordId } from "@/lib/flow-format";
-import { descargarGuiaPdf, ESTADO_GUIA_LABEL, imprimirGuiaPdf, obtenerGuia, puedeAnularGuia, puedeLiquidarGuia } from "@/lib/guias";
+import { descargarGuiaPdf, ESTADO_GUIA_LABEL, obtenerGuia, puedeAnularGuia, puedeLiquidarGuia } from "@/lib/guias";
 import { cargarNombresProductos } from "@/lib/productos";
 
 async function loadGuide(id: number) {
@@ -50,13 +50,12 @@ export default function GuiaDetallePage() {
   const back = `/guias/${id}`;
   const { rows, total, page, hasNext } = paginate(guide.detalles.toSorted((a, b) => a.id - b.id), requestedPage);
 
-  async function pdf(print: boolean) {
+  async function pdf() {
     if (pdfPending) return;
     setPdfPending(true);
     setPdfError("");
     try {
-      if (print) await imprimirGuiaPdf(id);
-      else await descargarGuiaPdf(id, guide.numero_guia);
+      await descargarGuiaPdf(id, guide.numero_guia);
     } catch (error) {
       setPdfError(errorMessage(error, "No se pudo generar el PDF."));
     } finally {
@@ -73,8 +72,7 @@ export default function GuiaDetallePage() {
       <div>{puedeAnularGuia(guide.estado) && <Link className="button button-danger" href={`${back}/anular`}>Anular</Link>}</div>
       <div>{guide.estado === "ANULADA" && <Link className="button button-secondary" href={`${back}/reactivar`}>Reactivar</Link>}</div>
       <div></div>
-      <div><button className="button button-secondary" type="button" disabled={pdfPending} onClick={() => pdf(false)}>Descargar PDF</button></div>
-      <div><button className="button button-secondary" type="button" disabled={pdfPending} onClick={() => pdf(true)}>Imprimir</button></div>
+      <div><button className="button button-secondary" type="button" disabled={pdfPending} onClick={pdf}>Descargar PDF</button></div>
     </>}
     entries={rows.map(({ id, producto_id, cantidad, precio, porcentaje_cobro, liquidaciones_activas }) => {
       const unit = precio == null || porcentaje_cobro == null ? "—" : lineMoney(hundredths(precio) * hundredths(porcentaje_cobro), BigInt(10_000));
