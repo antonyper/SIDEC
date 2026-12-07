@@ -72,13 +72,14 @@ test('S3 rejects invalid payments, records a partial payment and collects the ba
   const aboveTotal = (item.amount + 0.01).toFixed(2);
   await input.fill(aboveTotal);
   await submit.click();
-  await expect(page.getByRole('alert')).toContainText('El monto pagado no puede ser mayor al monto de la cobranza.');
+  await expect(page.getByRole('alert')).toContainText('El importe pagado debe estar entre cero y el total de la cobranza.');
   await expect(input).toHaveValue(aboveTotal);
 
-  for (const invalid of ['-1.00', '1.001']) {
+  // Luxel's messages, in the form status.
+  for (const [invalid, message] of [['-1.00', 'El importe pagado debe estar entre cero y el total de la cobranza.'], ['1.001', 'Usa como máximo dos decimales.']]) {
     await input.fill(invalid);
     await submit.click();
-    await expect(page.getByText('Introduce un importe válido con hasta dos decimales.')).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText(message);
     await expect(input).toHaveValue(invalid);
   }
 

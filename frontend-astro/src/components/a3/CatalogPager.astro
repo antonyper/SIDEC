@@ -3,9 +3,11 @@ interface Props {
   page: number;
   hasNext: boolean;
   boundaryLinks?: boolean;
+  /** Show the page number between the buttons, as Luxel's dashboard pager does. */
+  showPage?: boolean;
 }
 
-const { page, hasNext, boundaryLinks = false } = Astro.props;
+const { page, hasNext, boundaryLinks = false, showPage = false } = Astro.props;
 function pageUrl(number: number): string {
   const query = new URLSearchParams(Astro.url.searchParams);
   query.set('page', String(number));
@@ -16,6 +18,7 @@ function pageUrl(number: number): string {
   {page > 1 || boundaryLinks
     ? <a class="button button-secondary" href={pageUrl(Math.max(page - 1, 1))} rel="prev">Página anterior</a>
     : <button class="button button-secondary" type="button" disabled>Página anterior</button>}
+  {showPage && <span>{page}</span>}
   {hasNext || boundaryLinks
     ? <a class="button button-secondary" href={pageUrl(page + 1)} rel="next">Página siguiente</a>
     : <button class="button button-secondary" type="button" disabled>Página siguiente</button>}

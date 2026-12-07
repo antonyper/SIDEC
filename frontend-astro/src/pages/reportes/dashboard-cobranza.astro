@@ -2,6 +2,7 @@
 import AppShell from '../../layouts/AppShell.astro';
 import FlashMessage from '../../components/FlashMessage.astro';
 import ReportBars from '../../components/a4/ReportBars.astro';
+import CatalogPager from '../../components/a3/CatalogPager.astro';
 import { readA3 } from '../../lib/a3';
 import { api } from '../../lib/api';
 import { money } from '../../lib/format';
@@ -14,6 +15,13 @@ const { data, error } = await readA3(() => Promise.all([
 ]));
 if (error) Astro.response.status = error.status;
 const report = data && collectionDashboard(...data);
+// Luxel pages the months and the agency table, 20 rows per page; KPIs, states and debtors are not paged.
+const pageSize = 20;
+const page = Math.max(1, Math.trunc(Number(Astro.url.searchParams.get('page'))) || 1);
+const slice = <T,>(rows: T[]) => rows.slice((page - 1) * pageSize, page * pageSize);
+const months = report ? slice(report.months) : [];
+const agencies = report ? slice(report.agencies) : [];
+const hasNext = Boolean(report && (report.months.length > page * pageSize || report.agencies.length > page * pageSize));
 const emptyEstimate = 'No hay guías pendientes de liquidar.';
 ---
 <AppShell title={title} mainClass="guide-main">
@@ -34,7 +42,7 @@ const emptyEstimate = 'No hay guías pendientes de liquidar.';
       <div class="report-panels">
         <section class="workspace-panel guide-form" aria-labelledby="estimate-month">
           <h2 id="estimate-month">Estimado 50% por mes</h2>
-          {report.months.length ? <ReportBars rows={report.months} vertical /> : <p>{emptyEstimate}</p>}
+          {months.length ? <ReportBars rows={months} vertical /> : page > 1 ? null : <p>{emptyEstimate}</p>}
         </section>
         <section class="workspace-panel guide-form" aria-labelledby="estimate-state">
           <h2 id="estimate-state">Estimado por estado de guía</h2>
@@ -42,24 +50,25 @@ const emptyEstimate = 'No hay guías pendientes de liquidar.';
         </section>
         <section class="workspace-panel guide-form" aria-labelledby="estimate-agency">
           <h2 id="estimate-agency">Estimado por agencia</h2>
-          {report.agencies.length ? (
+          {agencies.length ? (
             <div class="flow-table-wrap">
               <table class="agency-table flow-table">
                 <thead><tr><th>Agencia</th><th>N° Guías</th><th>N° Productos</th><th>Monto estimado</th></tr></thead>
                 <tbody>
-                  {report.agencies.map(({ label, guides, products, value }) => (
+                  {agencies.map(({ label, guides, products, value }) => (
                     <tr><td>{label}</td><td>{guides}</td><td>{products}</td><td>{money(value)}</td></tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          ) : <p>{emptyEstimate}</p>}
+          ) : page > 1 ? null : <p>{emptyEstimate}</p>}
         </section>
         <section class="workspace-panel guide-form" aria-labelledby="top-debtors">
           <h2 id="top-debtors">Top 10 agencias con más deuda</h2>
           {report.debtors.length ? <ReportBars rows={report.debtors} /> : <p>No hay deuda pendiente.</p>}
         </section>
       </div>
+      <CatalogPager page={page} hasNext={hasNext} showPage />
     </>
   )}
   <FlashMessage message={error?.message} />
