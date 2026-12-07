@@ -81,17 +81,23 @@ def create_guia(
         raise HTTPException(status_code=400, detail=str(e))
 
 
+def get_guide_write_service(db: Session = Depends(get_db)):
+    # Preserve the REST request's expiry refresh before taking a single guide lock.
+    GuiaRepository(db).actualizar_guias_pendientes_vencidas()
+    return GuiaService(GuiaRepository(db, autocommit=False))
+
+
 @router.put("/{guia_id}", response_model=GuiaResponse)
 def update_guia(
     guia_id: int,
     guia: GuiaUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    service: GuiaService = Depends(get_guide_write_service),
 ):
-    repository = GuiaRepository(db)
-    service = GuiaService(repository)
-
     try:
-        return service.update(guia_id, guia)
+        result = service.update(guia_id, guia)
+        db.commit()
+        return result
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except IntegrityError:
@@ -105,13 +111,12 @@ def update_guia(
 @router.delete("/{guia_id}")
 def delete_guia(
     guia_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    service: GuiaService = Depends(get_guide_write_service),
 ):
-    repository = GuiaRepository(db)
-    service = GuiaService(repository)
-
     try:
         service.delete(guia_id)
+        db.commit()
         return {"message": "Guía anulada correctamente."}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -120,12 +125,12 @@ def delete_guia(
 @router.patch("/{guia_id}/reactivar", response_model=GuiaResponse)
 def reactivar_guia(
     guia_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    service: GuiaService = Depends(get_guide_write_service),
 ):
-    repository = GuiaRepository(db)
-    service = GuiaService(repository)
-
     try:
-        return service.reactivar(guia_id)
+        result = service.reactivar(guia_id)
+        db.commit()
+        return result
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

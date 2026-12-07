@@ -1,4 +1,4 @@
-import { Action, Field, Row, Select, Stack, Status, Text, View } from '@luxel-framework/ui';
+import { Action, Collection, Field, Row, Select, Stack, Status, Text, View } from '@luxel-framework/ui';
 
 export default function MovementForm() {
   return <View title="Inventory movement" dataClass="internal" as="div" className="workspace">
@@ -12,6 +12,9 @@ export default function MovementForm() {
         <Action id="nav-guides" event="nav.guides" status="result" className="nav-action">Guides</Action>
         <Action id="nav-liquidations" event="nav.liquidations" status="result" className="nav-action">Liquidations</Action>
         <Action id="nav-inventory" event="nav.inventory" status="result" className="nav-action nav-active">Inventory</Action>
+        <Collection id="report-links" bind="identity.reports" itemKey="id" maxItems={1} className="nav-report-links">
+            {(item) => <Action event="nav.reports" param={item.id} status="result" className="nav-action">{item.label}</Action>}
+          </Collection>
         <Stack className="workspace-account"><Text id="account-name" bind="identity.name" as="strong" /><Text id="account-role" bind="identity.role" as="span" /></Stack>
         <Action id="nav-logout" event="session.logout" status="result" className="nav-action nav-logout">Sign out</Action>
       </Row></Stack>

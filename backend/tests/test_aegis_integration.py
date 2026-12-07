@@ -1,8 +1,9 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -308,8 +309,260 @@ def test_scoped_guide_filter_and_liquidation_financial_context(records):
                         headers=headers(operator_id))
     assert detail.status_code == 200
     state = detail.json()["state"]
-    assert "Amount S/ 125.00" in state["record.financial"]
+    assert state["record.summary"] == {"amount": 12500, "paid": 2500, "pending": 10000, "status": "PENDIENTE"}
     assert {entry["label"] for entry in state["record.related"]} == {
-        "Open guide", "Open collection"}
+        f'View guide {state["record.code"]}', "Manage in Collections"}
     assert any(entry["id"] == f"collections-{collections[0]}"
                for entry in state["record.related"])
+
+
+@pytest.fixture
+def comparison(records):
+    admin_id, operator_id, first_agency, second_agency, _ = records
+    client = TestClient(app)
+    admin, operator = headers(admin_id), headers(operator_id)
+    today = datetime.now(ZoneInfo("America/Lima")).date()
+    with SessionLocal.begin() as db:
+        products = [Producto(codigo=uuid4().hex[:9], nombre=f"Comparison product {i}",
+                             precio=Decimal("10.00")) for i in range(3)]
+        db.add_all(products)
+        db.flush()
+        product_ids = [p.id for p in products]
+    guides = []
+    for agency, day in ((first_agency, today), (second_agency, today - timedelta(days=31))):
+        form = {"number": "C" + uuid4().hex[:9], "date": day.isoformat(),
+                "agency": str(agency), "notes": "Comparison",
+                "lines": [["line-1", str(product_ids[0]), "10", "10", "20"],
+                          ["line-2", str(product_ids[1]), "5", "10", "30"]]}
+        response = client.post("/aegis/v1/events/guide.save", headers=admin, json={
+            "eventId": uuid4().hex, "view": "guide-form", "stateVersion": "0", "inputs": form,
+        }).json()
+        assert "selectedId" in response, response
+        guides.append(response["selectedId"])
+    return client, admin, operator, first_agency, second_agency, guides, product_ids, today
+
+
+def comparison_view(client, view, auth, **params):
+    response = client.get(f"/aegis/v1/views/{view}", params=params, headers=auth)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def comparison_payload(view, target, version, inputs):
+    return {"eventId": uuid4().hex, "view": view, "param": target,
+            "stateVersion": version, "inputs": inputs}
+
+
+def comparison_event(client, event, auth, payload):
+    response = client.post(f"/aegis/v1/events/{event}", headers=auth, json=payload)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def assert_event_guards(client, event, admin, operator, payload, outside_id, first):
+    assert comparison_event(client, event, admin, payload) == first
+    fresh = {**payload, "eventId": uuid4().hex}
+    assert comparison_event(client, event, admin, fresh)["code"] == "STATE_CONFLICT"
+    assert comparison_event(client, event, operator, {**fresh, "param": outside_id})["code"] == "REFUSED"
+
+
+def test_comparison_guide_edit_annul_and_reactivate(comparison):
+    client, admin, operator, agency, outside_agency, (guide_id, other_id), products, _ = comparison
+    original = comparison_view(client, "guide-edit", admin, record_id=guide_id)
+    state = original["state"]
+    original_ids = [int(line["id"]) for line in state["lines"]]
+    assert client.get("/aegis/v1/views/guide-edit", headers=operator,
+                      params={"record_id": other_id}).status_code == 404
+    lines = [{"detalle_guia_id": original_ids[0], "producto_id": products[0], "cantidad": 8,
+              "precio": "10.00", "porcentaje_cobro": "20"},
+             {"detalle_guia_id": original_ids[1], "producto_id": products[1], "cantidad": 5,
+              "precio": "10.00", "porcentaje_cobro": "30"},
+             {"producto_id": products[2], "cantidad": 2, "precio": "10.00", "porcentaje_cobro": "25"}]
+    inputs = {key: state[key] for key in ("number", "date", "agency", "status", "notes")}
+    inputs["lines"] = lines
+    version = original["stateVersion"]
+    edit = comparison_payload("guide-edit", guide_id, version, inputs)
+    denied = comparison_payload("guide-edit", guide_id, version, {**inputs, "agency": str(outside_agency)})
+    assert comparison_event(client, "guide.update", operator, denied)["code"] == "VALIDATION"
+    other = comparison_view(client, "guide-edit", admin, record_id=other_id)["state"]
+    duplicate = comparison_payload("guide-edit", guide_id, version, {**inputs, "number": other["number"]})
+    assert "Ya existe otra guía" in comparison_event(client, "guide.update", admin, duplicate)["message"]
+    updated = comparison_event(client, "guide.update", admin, edit)
+    assert updated.get("selectedId") == guide_id, updated
+    assert_event_guards(client, "guide.update", admin, operator, edit, other_id, updated)
+
+    def snapshot():
+        with SessionLocal() as db:
+            guide = db.get(Guia, guide_id)
+            lines = sorted(guide.detalles, key=lambda d: d.id)
+            events = db.query(MovimientoInventario).filter(
+                MovimientoInventario.detalle_guia_id.in_([line.id for line in lines])
+            ).order_by(MovimientoInventario.id).all()
+            return (guide.estado.value, [line.id for line in lines],
+                    [(m.tipo.value, m.cantidad) for m in events])
+
+    status, ids, history = snapshot()
+    assert status == "EN_VENTA" and ids[:2] == original_ids and len(ids) == 3
+    assert history == [("SALIDA_GUIA", 10), ("SALIDA_GUIA", 5), ("DEVOLUCION", 10),
+                       ("SALIDA_GUIA", 8), ("SALIDA_GUIA", 2)]
+    annul = comparison_payload("record-confirm", guide_id, updated["stateVersion"], {})
+    annulled = comparison_event(client, "guide.annul", admin, annul)
+    assert annulled.get("selectedId") == guide_id, annulled
+    assert_event_guards(client, "guide.annul", admin, operator, annul, other_id, annulled)
+    state, annulled_ids, annulled_history = snapshot()
+    assert state == "ANULADA" and annulled_ids == ids
+    assert annulled_history[:len(history)] == history
+    assert sorted(annulled_history[len(history):]) == [("DEVOLUCION", q) for q in (2, 5, 8)]
+    reactivate = comparison_payload("record-confirm", guide_id, annulled["stateVersion"], {})
+    reactivated = comparison_event(client, "guide.reactivate", admin, reactivate)
+    assert reactivated.get("selectedId") == guide_id, reactivated
+    assert_event_guards(client, "guide.reactivate", admin, operator, reactivate, other_id, reactivated)
+    status, _, history = snapshot()
+    assert status == "EN_VENTA"
+    assert sorted(history[-3:]) == [("SALIDA_GUIA", q) for q in (2, 5, 8)]
+
+
+def test_comparison_liquidation_validation_creation_and_annulment(comparison):
+    client, admin, operator, _, _, (guide_id, other_id), _, today = comparison
+    form = comparison_view(client, "liquidation-form", operator, record_id=guide_id)
+    assert client.get("/aegis/v1/views/liquidation-form", headers=operator,
+                      params={"record_id": other_id}).status_code == 404
+    first, second = form["state"]["lines"]
+    version = form["stateVersion"]
+    line = {"detalle_guia_id": int(first["id"]), "cantidad_devuelta": 3,
+            "precio_a_liquidar": "2.50"}
+    data = {"date": today.isoformat(), "notes": "", "paid": "5.00", "lines": [line]}
+
+    def create(inputs, target=guide_id, state_version=version, actor=admin):
+        payload = comparison_payload("liquidation-form", target, state_version, inputs)
+        return payload, comparison_event(client, "liquidation.create", actor, payload)
+
+    for invalid, message in (
+        ({**data, "paid": "17.51"}, "El pago a cuenta no puede ser mayor al monto de la liquidación."),
+        ({**data, "lines": [{**line, "cantidad_devuelta": 11}]},
+         "La cantidad devuelta no puede ser mayor a la cantidad entregada."),
+    ):
+        assert create(invalid)[1] == {"code": "VALIDATION", "message": message}
+    with SessionLocal() as db:
+        assert not db.query(Liquidacion).filter_by(guia_id=guide_id).count()
+
+    payload, created = create(data)
+    assert "selectedId" in created, created
+    liquidation_id = created["selectedId"]
+    assert_event_guards(client, "liquidation.create", admin, operator, payload, other_id, created)
+    detail = comparison_view(client, "catalog-detail", operator, record_kind="liquidations",
+                             record_id=liquidation_id)["state"]
+    assert detail["record.summary"] == {"amount": 1750, "paid": 500, "pending": 1250, "status": "PENDIENTE"}
+    assert detail["record.items"][0]["sold"] == 7
+    assert detail["record.items"][0]["returned"] == 3
+    with SessionLocal() as db:
+        guia = db.get(Guia, guide_id)
+        liquidacion = db.get(Liquidacion, liquidation_id)
+        assert guia.estado.value == "PARCIALMENTE_LIQUIDADA"
+        assert liquidacion.estado.value == "LIQUIDADO"
+        assert liquidacion.cobranza.estado == EstadoCobranza.PENDIENTE
+        line_id = liquidacion.detalles[0].id
+        event = db.query(MovimientoInventario).filter_by(detalle_liquidacion_id=line_id).one()
+        assert (event.tipo.value, event.cantidad) == ("DEVOLUCION", 3)
+
+    remaining = comparison_view(client, "liquidation-form", admin, record_id=guide_id)
+    assert [line["id"] for line in remaining["state"]["lines"]] == [second["id"]]
+    assert "ya fue liquidado" in create(data, state_version=remaining["stateVersion"])[1]["message"]
+    edit = comparison_view(client, "guide-edit", admin, record_id=guide_id)
+    assert [line["locked"] for line in edit["state"]["lines"]] == [True, False]
+    inputs = {key: edit["state"][key] for key in ("number", "date", "agency", "status", "notes")}
+    inputs["lines"] = [{"detalle_guia_id": int(line["id"]), "producto_id": int(line["product"]),
+                        "cantidad": int(line["qty"]), "precio": line["price"],
+                        "porcentaje_cobro": line["rate"]} for line in edit["state"]["lines"]]
+    inputs["lines"][0]["cantidad"] = 9
+    bad_edit = comparison_payload("guide-edit", guide_id, edit["stateVersion"], inputs)
+    assert "tiene una liquidación activa" in comparison_event(client, "guide.update", admin, bad_edit)["message"]
+    removed = comparison_payload("guide-edit", guide_id, edit["stateVersion"],
+                                 {**inputs, "lines": inputs["lines"][1:]})
+    assert "No se puede eliminar" in comparison_event(client, "guide.update", admin, removed)["message"]
+    wrong_annul = comparison_payload("record-confirm", guide_id, edit["stateVersion"], {})
+    assert comparison_event(client, "guide.annul", admin, wrong_annul)["code"] == "VALIDATION"
+
+    outside = comparison_view(client, "liquidation-form", admin, record_id=other_id)
+    outside_line = {**line, "detalle_guia_id": int(outside["state"]["lines"][0]["id"])}
+    _, outside_created = create({**data, "lines": [outside_line], "paid": ""},
+                                other_id, outside["stateVersion"])
+    assert "selectedId" in outside_created, outside_created
+    annul = comparison_payload("record-confirm", liquidation_id, detail["record.target"]["version"], {})
+    annulled = comparison_event(client, "liquidation.annul", admin, annul)
+    assert annulled.get("selectedId") == liquidation_id, annulled
+    assert_event_guards(client, "liquidation.annul", admin, operator, annul,
+                        outside_created["selectedId"], annulled)
+    with SessionLocal() as db:
+        assert db.get(Guia, guide_id).estado.value == "PENDIENTE_LIQUIDACION"
+        liquidation = db.get(Liquidacion, liquidation_id)
+        assert liquidation.estado.value == "ANULADA"
+        assert liquidation.cobranza.estado == EstadoCobranza.ANULADA
+        events = db.query(MovimientoInventario).filter_by(detalle_liquidacion_id=line_id).all()
+        assert {(m.tipo.value, m.cantidad) for m in events} == {("DEVOLUCION", 3), ("INGRESO", 7)}
+        full = db.get(Liquidacion, outside_created["selectedId"]).cobranza
+        assert full.estado == EstadoCobranza.COBRADO and full.monto_pagado == full.monto
+
+    unlocked = comparison_view(client, "liquidation-form", admin, record_id=guide_id)
+    assert {line["id"] for line in unlocked["state"]["lines"]} == {first["id"], second["id"]}
+    _, full = create({**data, "paid": "0", "lines": [line, {**line, "detalle_guia_id": int(second["id"]),
+                      "cantidad_devuelta": 0}]}, state_version=unlocked["stateVersion"])
+    with SessionLocal() as db:
+        assert db.get(Guia, guide_id).estado.value == "LIQUIDADA"
+        assert db.get(Liquidacion, full["selectedId"]).cobranza.estado == EstadoCobranza.COBRADO
+
+
+def test_comparison_report_and_pdf_access(comparison):
+    client, admin, operator, _, _, (guide_id, other_id), _, today = comparison
+    view = "collection-dashboard"
+    assert client.get(f"/aegis/v1/views/{view}", headers=operator).status_code == 403
+    state = comparison_view(client, view, admin)["state"]
+    estimates = client.get("/reportes/detalle-por-agencia", headers=admin).json()
+    debts = client.get("/reportes/deuda-pendiente", headers=admin).json()
+    assert state["estimate"] == int(Decimal(str(estimates["total_general"])) * 100)
+    assert state["debt"] == int(Decimal(str(debts["total_pendiente"])) * 100)
+    late = [d for g in estimates["grupos"] for d in g["detalles"]
+            if (today - date.fromisoformat(d["fecha"])).days > 30]
+    assert state["late"] == len({d["guia_id"] for d in late})
+    assert state["lateEstimate"] == sum(int(Decimal(str(d["x_estimado"])) * 100) for d in late)
+    assert {"months", "states", "agencies", "debtors"} <= state.keys()
+
+    for target, auth in ((guide_id, operator), (other_id, admin)):
+        guide = comparison_view(client, "liquidation-form", auth, record_id=target)
+        first = guide["state"]["lines"][0]
+        liquidation_data = comparison_payload("liquidation-form", target, guide["stateVersion"], {
+            "date": today.isoformat(), "notes": "", "paid": "0",
+            "lines": [{"detalle_guia_id": int(first["id"]), "cantidad_devuelta": 0}],
+        })
+        created = comparison_event(client, "liquidation.create", auth, liquidation_data)
+        liquidation_id = created["selectedId"]
+        for kind, id_, name in (
+            ("guides", target, f'guia-{guide["state"]["number"]}.pdf'),
+            ("liquidations", liquidation_id, f"liquidacion-{liquidation_id}.pdf"),
+        ):
+            path = f"/aegis/v1/pdf/{kind}/{id_}"
+            assert client.get(path).status_code == 401
+            if target == other_id:
+                assert client.get(path, headers=operator).status_code == 404
+            response = client.get(path, headers=auth)
+            assert response.status_code == 200, response.text
+            assert response.content.startswith(b"%PDF-")
+            assert name in response.headers["content-disposition"]
+            assert response.headers["cache-control"] == "private, no-store"
+
+
+def test_comparison_concurrent_liquidations_serialize_on_guide(comparison):
+    client, admin, _, _, _, (guide_id, _), _, today = comparison
+    form = comparison_view(client, "liquidation-form", admin, record_id=guide_id)
+    line_id = int(form["state"]["lines"][0]["id"])
+    data = {"date": today.isoformat(), "notes": "", "paid": "0",
+            "lines": [{"detalle_guia_id": line_id, "cantidad_devuelta": 3}]}
+    payloads = [comparison_payload("liquidation-form", guide_id, form["stateVersion"], data)
+                for _ in range(2)]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda payload: comparison_event(client, "liquidation.create", admin, payload),
+                                payloads))
+    assert sum("selectedId" in result for result in results) == 1
+    assert [result["code"] for result in results if "code" in result] == ["STATE_CONFLICT"]
+    with SessionLocal() as db:
+        assert db.query(Liquidacion).filter_by(guia_id=guide_id).count() == 1

@@ -1,8 +1,9 @@
 import secrets
 from typing import Any, Literal
+from urllib.parse import quote
 
 import jwt
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
@@ -12,6 +13,7 @@ from app.models.usuario import Usuario
 from app.repositories.aegis_repository import AegisRepository
 from app.repositories.usuario_repository import UsuarioRepository
 from app.schemas.usuario_schema import LoginRequest
+from app.services.aegis_flows_service import AegisFlowsService
 from app.services.aegis_service import AegisService
 from app.services.usuario_service import UsuarioService
 
@@ -95,8 +97,27 @@ def get_view(view: str, agency_id: int | None = None, collection_id: int | None 
             record_kind, record_id, movement_id
         )
         if "code" in result:
-            raise HTTPException(status_code=404, detail=result)
+            raise HTTPException(status_code=403 if result["code"] == "REFUSED" else 404, detail=result)
         return result
+
+
+@router.get("/pdf/{kind}/{record_id}")
+def get_pdf(kind: Literal["guides", "liquidations"], record_id: int,
+            authorization: str | None = Header(default=None)):
+    if not 0 < record_id <= 2147483647:
+        raise HTTPException(status_code=404, detail="Unavailable")
+    with SessionLocal() as db:
+        repository = AegisRepository(db)
+        repository.snapshot()
+        user = current_user(db, authorization)
+        document = AegisFlowsService(repository).pdf(kind, record_id, user)
+        if document is None:
+            raise HTTPException(status_code=404, detail="Unavailable")
+        content, filename = document
+        return Response(content, media_type="application/pdf", headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}",
+            "Cache-Control": "private, no-store",
+        })
 
 
 @router.post("/events/{event}")

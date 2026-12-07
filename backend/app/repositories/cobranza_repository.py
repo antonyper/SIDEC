@@ -7,8 +7,9 @@ from app.models.cobranza import Cobranza
 
 class CobranzaRepository:
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, *, autocommit: bool = True):
         self.db = db
+        self.persist = db.commit if autocommit else db.flush
 
     def get_all(self):
         orden_estado = case(
@@ -22,19 +23,13 @@ class CobranzaRepository:
             .order_by(orden_estado, Cobranza.id.desc())
         ).all()
 
-    def get_by_id(self, cobranza_id: int):
-        return self.db.scalar(
-            select(Cobranza).where(
-                Cobranza.id == cobranza_id
-            )
-        )
+    def get_by_id(self, cobranza_id: int, *, lock: bool = False):
+        stmt = select(Cobranza).where(Cobranza.id == cobranza_id)
+        return self.db.scalar(stmt.with_for_update() if lock else stmt)
 
-    def get_by_liquidacion_id(self, liquidacion_id: int):
-        return self.db.scalar(
-            select(Cobranza).where(
-                Cobranza.liquidacion_id == liquidacion_id
-            )
-        )
+    def get_by_liquidacion_id(self, liquidacion_id: int, *, lock: bool = False):
+        stmt = select(Cobranza).where(Cobranza.liquidacion_id == liquidacion_id)
+        return self.db.scalar(stmt.with_for_update() if lock else stmt)
 
     def create(
         self,
@@ -53,19 +48,19 @@ class CobranzaRepository:
         )
 
         self.db.add(cobranza)
-        self.db.commit()
+        self.persist()
         self.db.refresh(cobranza)
 
         return cobranza
 
     def update(self, cobranza: Cobranza):
-        self.db.commit()
+        self.persist()
         self.db.refresh(cobranza)
 
         return cobranza
 
     def save(self, cobranza: Cobranza):
-        self.db.commit()
+        self.persist()
         self.db.refresh(cobranza)
 
         return cobranza

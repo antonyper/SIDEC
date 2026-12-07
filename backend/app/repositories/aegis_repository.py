@@ -367,7 +367,9 @@ class AegisRepository:
                 WHERE NOT a.eliminado
                   AND (:is_admin OR EXISTS (SELECT 1 FROM aegis_agency_access s
                       WHERE s.user_id = :user_id AND s.agency_id = a.id))
-                  AND (:status = 'ALL' OR g.estado::text = :status)
+                  AND (:status = 'ALL' OR g.estado::text = :status OR
+                       (:status = 'LIQUIDATABLE' AND g.estado::text IN
+                        ('EN_VENTA', 'PENDIENTE_LIQUIDACION', 'PARCIALMENTE_LIQUIDADA')))
                   AND (:query = '' OR g.numero_guia ILIKE :pattern OR a.nombre ILIKE :pattern)
                 ORDER BY g.fecha DESC, g.id DESC LIMIT :size OFFSET :offset
             """,
@@ -403,6 +405,63 @@ class AegisRepository:
             "status": status,
         }).mappings().all()
 
+    def scoped_record(self, kind: str, record_id: int, user_id: int, is_admin: bool,
+                      *, lock: bool = False):
+        params = {"record_id": record_id, "user_id": user_id, "is_admin": is_admin}
+        liquidations = kind == "liquidations"
+        join = "JOIN liquidaciones l ON l.guia_id = g.id" if liquidations else ""
+        record = "l" if liquidations else "g"
+        where = f"""
+            FROM guia g JOIN agencias a ON a.id = g.agencia_id {join}
+            WHERE {record}.id = :record_id AND NOT a.eliminado
+              AND (:is_admin OR EXISTS (SELECT 1 FROM aegis_agency_access s
+                   WHERE s.user_id = :user_id AND s.agency_id = a.id))
+        """
+        fields = (f"{record}.id, {record}.estado::text AS status, {record}.row_version, "
+                  "g.numero_guia, g.id AS guide_id, g.agencia_id")
+        if lock:
+            # Serialize guide, line and liquidation changes in the same order as the REST services.
+            guide = self.db.execute(text(f"SELECT g.agencia_id {where} FOR UPDATE OF g"), params).scalar()
+            if guide is None or not self.scoped_edit_agency(guide, user_id, is_admin, lock=True):
+                return None
+        suffix = "FOR UPDATE OF l" if lock and liquidations else ""
+        return self.db.execute(text(f"SELECT {fields} {where} {suffix}"), params).mappings().first()
+
+    def scoped_edit_agency(self, agency_id: int, user_id: int, is_admin: bool, *, lock: bool = False):
+        params = {"agency_id": agency_id, "user_id": user_id}
+        if not is_admin and not self.db.execute(text("""
+            SELECT 1 FROM aegis_agency_access WHERE user_id = :user_id AND agency_id = :agency_id
+        """ + (" FOR SHARE" if lock else "")), params).first():
+            return None
+        return self.db.execute(text("""
+            SELECT id FROM agencias WHERE id = :agency_id AND NOT eliminado
+        """ + (" FOR SHARE" if lock else "")), params).first()
+
+    def guide_edit_choices(self, user_id: int, is_admin: bool, query: str):
+        params = {"user_id": user_id, "is_admin": is_admin,
+                  "query": query, "pattern": f"%{query}%"}
+        agencies = self.db.execute(text("""
+            SELECT id, nombre FROM agencias a WHERE NOT eliminado
+              AND (:is_admin OR EXISTS (SELECT 1 FROM aegis_agency_access s
+                   WHERE s.user_id = :user_id AND s.agency_id = a.id))
+            ORDER BY nombre, id LIMIT 513
+        """), params).mappings().all()
+        products = self.db.execute(text("""
+            SELECT p.id, p.nombre, p.precio FROM producto p
+            WHERE NOT p.eliminado AND (:query = '' OR p.nombre ILIKE :pattern OR p.codigo ILIKE :pattern)
+            ORDER BY p.nombre, p.id
+            LIMIT 120
+        """), params).mappings().all()
+        return agencies, products
+
+    def editable_products(self, ids: list[int], guide_id: int):
+        return self.db.execute(text("""
+            SELECT p.id FROM producto p
+            WHERE p.id = ANY(:ids) AND (NOT p.eliminado OR EXISTS (
+                SELECT 1 FROM detalle_guia d WHERE d.guia_id = :guide_id AND d.producto_id = p.id))
+            FOR SHARE OF p
+        """), {"ids": ids, "guide_id": guide_id}).scalars().all()
+
     def catalog_detail(self, kind: str, record_id: int, page: int, size: int,
                        user_id: int, is_admin: bool):
         scope = """(:is_admin OR EXISTS (SELECT 1 FROM aegis_agency_access s
@@ -413,7 +472,7 @@ class AegisRepository:
                        g.estado::text AS status, coalesce(g.observacion, '') AS notes,
                        NULL::integer AS guide_id, NULL::integer AS collection_id,
                        NULL::numeric AS amount, NULL::numeric AS paid,
-                       NULL::numeric AS pending
+                       NULL::numeric AS pending, g.row_version
                 FROM guia g JOIN agencias a ON a.id = g.agencia_id
                 WHERE g.id = :record_id AND NOT a.eliminado AND {scope}
             """,
@@ -422,7 +481,7 @@ class AegisRepository:
                        l.estado::text AS status, coalesce(l.observacion, '') AS notes,
                        g.id AS guide_id, c.id AS collection_id,
                        c.monto AS amount, c.monto_pagado AS paid,
-                       c.monto_pendiente AS pending
+                       c.monto_pendiente AS pending, c.estado::text AS collection_status, l.row_version
                 FROM liquidaciones l JOIN guia g ON g.id = l.guia_id
                 JOIN agencias a ON a.id = g.agencia_id
                 LEFT JOIN cobranzas c ON c.liquidacion_id = l.id

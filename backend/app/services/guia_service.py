@@ -43,8 +43,14 @@ class GuiaService:
             numero_guia=numero_guia
         )
 
+    def _guide_for_write(self, guia_id: int):
+        guia = self.repository.get_by_id(guia_id, lock=True)
+        if not guia:
+            raise ValueError("La guía no existe.")
+        return guia
+
     def update(self, guia_id: int, guia_data: GuiaUpdate):
-        guia = self.get_by_id(guia_id)
+        guia = self._guide_for_write(guia_id)
 
         if guia_data.estado is not None and guia_data.estado != guia.estado:
             if guia_data.estado == EstadoGuia.ANULADA or guia.estado == EstadoGuia.ANULADA:
@@ -59,7 +65,7 @@ class GuiaService:
         )
 
     def delete(self, guia_id: int):
-        guia = self.get_by_id(guia_id)
+        guia = self._guide_for_write(guia_id)
 
         if guia.estado in (
             EstadoGuia.PARCIALMENTE_LIQUIDADA,
@@ -81,7 +87,7 @@ class GuiaService:
         return guia
 
     def reactivar(self, guia_id: int):
-        guia = self.get_by_id(guia_id)
+        guia = self._guide_for_write(guia_id)
 
         if guia.estado != EstadoGuia.ANULADA:
             raise ValueError("Solo se puede reactivar una guía anulada.")
