@@ -1,0 +1,17 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import FlashMessage from '../FlashMessage.astro';
+
+interface Props {
+  title: string;
+  message: string;
+  back: string;
+}
+
+const { title, message, back } = Astro.props;
+---
+<AppShell title={title} mainClass="detail-main">
+  <a class="button button-secondary record-back" href={back}>Volver a la lista</a>
+  <h1 class="workspace-title">{title}</h1>
+  <FlashMessage message={message} />
+</AppShell>

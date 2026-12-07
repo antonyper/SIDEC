@@ -5,6 +5,7 @@ import { clearSession, safeNext, startSession } from '../lib/session';
 import { agenciaActions } from './agencias';
 import { productoActions } from './productos';
 import { usuarioActions } from './usuarios';
+import { a3Actions } from './guias';
 
 const credentialsError = 'No se pudo iniciar sesión. Revisa tus credenciales.';
 
@@ -12,6 +13,7 @@ export const server = {
   ...agenciaActions,
   ...productoActions,
   ...usuarioActions,
+  ...a3Actions,
   login: defineAction({
     accept: 'form',
     input: z.object({

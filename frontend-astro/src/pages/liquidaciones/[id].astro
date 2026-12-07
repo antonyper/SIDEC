@@ -1,0 +1,64 @@
+---
+import RecordDetail from '../../components/a3/RecordDetail.astro';
+import ResourceError from '../../components/a3/ResourceError.astro';
+import { api, ApiError } from '../../lib/api';
+import { paginate, productNames, readA3, recordId } from '../../lib/a3';
+import { date, money, statusLabel } from '../../lib/format';
+import type { Agency, Guide } from '../../lib/resources/guias';
+import type { Collection } from '../../lib/resources/cobranzas';
+import type { Liquidation } from '../../lib/resources/liquidaciones';
+
+const id = recordId(Astro.params.id);
+if (!id) return Astro.rewrite('/404');
+const { data, error } = await readA3(async () => {
+  const liquidation = await api<Liquidation>(Astro.locals, `/liquidaciones/${id}`);
+  const [guide, collection] = await Promise.all([
+    api<Guide>(Astro.locals, `/guias/${liquidation.guia_id}`),
+    api<Collection>(Astro.locals, `/cobranzas/liquidacion/${id}`).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 400 && error.message === 'La cobranza de la liquidación no existe.') return null;
+      throw error;
+    }),
+  ]);
+  const pagination = paginate(liquidation.detalles.toSorted((a, b) => a.id - b.id), Astro.url.searchParams);
+  const guideLines = new Map(guide.detalles.map((line) => [line.id, line]));
+  const productIds = pagination.items.flatMap((line) => {
+    const original = line.detalle_guia_id == null ? undefined : guideLines.get(line.detalle_guia_id);
+    return original ? [original.producto_id] : [];
+  });
+  const [agency, names] = await Promise.all([
+    api<Agency>(Astro.locals, `/agencias/${guide.agencia_id}`),
+    productNames(Astro.locals, productIds),
+  ]);
+  return { liquidation, guide, collection, agency, pagination, guideLines, names };
+});
+if (error) Astro.response.status = error.status;
+
+const entries = (data?.pagination.items ?? []).map((line) => {
+  const original = line.detalle_guia_id == null ? undefined : data?.guideLines.get(line.detalle_guia_id);
+  const price = original?.precio == null ? 'S/ —' : money(original.precio);
+  return {
+    label: original ? data?.names.get(original.producto_id) ?? `Producto ${original.producto_id}` : 'Producto eliminado',
+    detail: `${line.cantidad_vendida} vendidos · ${line.cantidad_devuelta} devueltos · ${price} precio · ${original?.porcentaje_cobro ?? '—'}% cobranza · ${money(line.total)} total`,
+  };
+});
+const collection = data?.collection;
+const financial = collection
+  ? `Importe ${money(collection.monto)} · Pagado ${money(collection.monto_pagado)} · Pendiente ${money(collection.monto_pendiente)}`
+  : '—';
+---
+{data ? (
+  <RecordDetail title={data.agency.nombre} kind="Liquidación" code={data.guide.numero_guia} back="/liquidaciones"
+    facts={[
+      { label: 'Fecha', value: date(data.liquidation.fecha) },
+      { label: 'Estado', value: statusLabel(data.liquidation.estado) },
+      { label: 'Notas', value: data.liquidation.observacion || '—', wide: true },
+      { label: 'Resumen financiero', value: financial, wide: true },
+    ]} entries={entries} page={data.pagination.page} total={data.pagination.total} hasNext={data.pagination.hasNext}>
+    <div slot="related" aria-label="Registros relacionados">
+      <a class="button button-secondary" href={`/guias/${data.guide.id}`}>Abrir guía</a>
+      {collection && <a class="button button-secondary" href={`/cobranzas/${collection.id}`}>Abrir cobranza</a>}
+    </div>
+  </RecordDetail>
+) : (
+  <ResourceError title="Detalle del registro" back="/liquidaciones" message={error.message} />
+)}

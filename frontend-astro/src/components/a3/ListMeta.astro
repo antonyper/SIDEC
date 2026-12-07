@@ -1,0 +1,13 @@
+---
+interface Props {
+  label: string;
+  total: number;
+  page: number;
+}
+
+const { label, total, page } = Astro.props;
+---
+<div class="agency-register-meta">
+  <div><span>{label}</span><span>{total}</span></div>
+  <div><span>Página</span><span>{page}</span></div>
+</div>
