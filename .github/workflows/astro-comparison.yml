@@ -57,13 +57,14 @@ jobs:
       APP_NAME: SIDEC
       APP_VERSION: ci
       DATABASE_HOST: 127.0.0.1
-      DATABASE_PORT: ${{ job.services.postgres.ports[5432] }}
       DATABASE_NAME: sidec
       DATABASE_USER: sidec
       SIDEC_SEED_DEMO: "true"
       BACKEND_URL: http://127.0.0.1:8000
       COOKIE_SECURE: "false"
       SIDEC_ASTRO_URL: http://127.0.0.1:4321
+      # Lets the E2E suite provision an OPERADOR through REST (the operator refusal tests).
+      SIDEC_E2E_API_URL: http://127.0.0.1:8000
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,7 +83,10 @@ jobs:
       - name: Set ephemeral credentials
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          # The job context (service ports) is only available at step level, not in job-level env.
+          POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
         run: |
+          echo "DATABASE_PORT=$POSTGRES_PORT" >> "$GITHUB_ENV"
           db_password=$(openssl rand -hex 32)
           secret_key=$(openssl rand -hex 32)
           admin_password=$(openssl rand -hex 24)
