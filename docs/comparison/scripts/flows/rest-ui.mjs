@@ -105,9 +105,10 @@ export function restFlows(framework) {
     await setGuideLine(page, ctx, 0, 10, 20);
     await click(ctx, 'Add second product', lineAdd(page));
     await setGuideLine(page, ctx, 1, 5, 30);
-    for (const [index, amount] of ['0.70', '1.20'].entries()) {
+    // Next 9a4dfc1 shows the agency unit price; the Luxel-aligned form shows each line's agency total instead.
+    for (const [index, amount] of (next ? ['0.70', '1.20'] : ['7.00', '6.00']).entries()) {
       const card = line(page, index);
-      await visible(card.getByText(new RegExp(amount.replace('.', '\\.'))).first(), 'Agency unit price did not recalculate');
+      await visible(card.getByText(new RegExp(amount.replace('.', '\\.'))).first(), 'Agency line amount did not recalculate');
     }
     if (!next) await visible(page.locator('.luxel-calc-total').getByText('13.00', { exact: true }), 'Guide total did not recalculate');
     await fill(ctx, guideNotes(page, false), ctx.tag);

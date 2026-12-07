@@ -4,7 +4,7 @@ import {
   row, safeAssert, screen, seed, select, state, visible, visit,
 } from './ui.mjs';
 
-export const login = (page, ctx) => loginUI(page, 'luxel', ctx);
+export const login = (page, ctx) => loginUI(page, ctx.framework, ctx);
 
 async function createGuide(page, ctx) {
   await visit(page, ctx, 'Guías');
@@ -118,9 +118,11 @@ async function inventory(page, ctx, measured = false) {
   return stock;
 }
 
-// Luxel's record lists have no accessible name; they are told apart by their zone.
-const entries = page => page.locator('ul.record-entries[data-zone="items"] > li');
-const editable = page => page.locator('ul.record-entries[data-zone="editable-movements"] > li');
+// Luxel's record lists have no accessible name and are told apart by their zone; the Next.js and Astro views label them.
+const entries = page => page.locator('ul.record-entries[data-zone="items"] > li, ul[aria-label="Entradas del registro"] > li');
+const editable = page => page.locator('ul.record-entries[data-zone="editable-movements"] > li, ul[aria-label="Movimientos de inventario editables"] > li');
+// A row's identity: Luxel's data-key, or the edit link of the Next.js and Astro views.
+const rowIds = page => editable(page).evaluateAll(items => items.map(item => item.dataset.key ?? item.querySelector('a[href]')?.getAttribute('href') ?? ''));
 
 async function payments(page, ctx, item, secondary = false) {
   if (!item?.number) fixture('S3 requires a tagged pending collection created through S2');
@@ -246,6 +248,7 @@ export const flows = {
       (ctx.unverified ??= []).push('Automatic movements from tagged S1/S2, pending the selected-flows build');
     }
     const register = action(page, 'Registrar movimiento manual');
+    const previous = await rowIds(page);
     await click(ctx, 'Open manual movement form', register);
     const quantity = field(page, 'Cantidad');
     const submit = action(page, 'Guardar movimiento');
@@ -256,10 +259,10 @@ export const flows = {
     await click(ctx, 'Save 50-unit receipt', submit, true, () => screen(page, ctx, 'Product movements', register));
     const movement = entries(page).filter({ hasText: ctx.tag });
     await visible(movement.filter({ hasText: /50\.00/ }), 'New tagged receipt is missing');
-    const key = await movement.getAttribute('data-key');
-    safeAssert(/^\d+$/.test(key ?? ''), 'The tagged receipt has no row key');
+    const added = (await rowIds(page)).filter(id => id && !previous.includes(id));
+    safeAssert(added.length === 1, 'The tagged receipt could not be identified');
     safeAssert(await inventory(page, ctx) === initialStock + 50, 'Stock did not increase by 50');
-    const editRow = editable(page).and(page.locator('[data-key="' + key + '"]'));
+    const editRow = editable(page).and(page.locator('[data-key="' + added[0] + '"], :has(> a[href="' + added[0] + '"]), :has(a[href="' + added[0] + '"])'));
     await click(ctx, 'Edit tagged movement', action(editRow, 'Editar'));
     await screen(page, ctx, 'Edit manual movement', quantity);
     safeAssert(Number(await quantity.inputValue()) === 50, 'Incorrect receipt was opened');
@@ -280,7 +283,7 @@ export const flows = {
     // Check unauthenticated refusal and record the available print behavior.
     throw pending('luxel', 'S6');
   },
-  B1: (page, ctx) => loginUI(page, 'luxel', ctx),
+  B1: (page, ctx) => loginUI(page, ctx.framework, ctx),
   B2: (page, ctx) => list(page, ctx, 'Agencias', seed.agency),
   async B3(page, ctx) {
     await list(page, ctx, 'Agencias');

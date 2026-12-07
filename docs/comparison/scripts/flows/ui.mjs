@@ -10,7 +10,11 @@ export const entries = { S1: 'Guías', S2: 'Guías', S3: 'Cobranzas', S4: 'Inven
 export const field = (scope, name) => scope.getByLabel(name, { exact: typeof name === 'string' });
 export const heading = (page, name) => page.getByRole('heading', { name, exact: typeof name === 'string' });
 export const labelText = (page, name) => page.getByText(name, { exact: typeof name === 'string' });
-export const action = (scope, name, role = 'button') => scope.getByRole(role, { name, exact: typeof name === 'string' });
+// Luxel renders actions as buttons; the Next.js and Astro views render navigation as links. Without a role, accept either.
+export const action = (scope, name, role) => {
+  const options = { name, exact: typeof name === 'string' };
+  return role ? scope.getByRole(role, options) : scope.getByRole('button', options).or(scope.getByRole('link', options));
+};
 export const row = (page, text) => page.locator('tbody tr').filter({ hasText: text });
 // The pinned Next.js has no <main> landmark, so fall back to the body when a page has none.
 export const state = (page, text) => page.locator('main, body:not(:has(main))').first().getByText(text, { exact: true }).first();
@@ -57,8 +61,14 @@ export async function fill(ctx, locator, value) {
 }
 
 export async function select(ctx, locator, option) {
-  const choices = await locator.locator('option').evaluateAll(items => items.map(item => ({ label: item.label, value: item.value })));
   const want = String(option).toLowerCase();
+  // Options can arrive after the field renders (client-loaded lists), so wait briefly for the wanted one.
+  let choices = [];
+  for (let i = 0; i < 50; i++) {
+    choices = await locator.locator('option').evaluateAll(items => items.map(item => ({ label: item.label, value: item.value })));
+    if (choices.some(item => item.label.toLowerCase() === want || item.value.toLowerCase() === want)) break;
+    await locator.page().waitForTimeout(100);
+  }
   // Luxel item keys are lowercase, so compare labels and values without case.
   const match = choices.find(item => item.label.toLowerCase() === want || item.value.toLowerCase() === want);
   safeAssert(match, 'Expected seeded option was unavailable');
