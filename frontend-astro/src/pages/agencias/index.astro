@@ -1,0 +1,34 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import CatalogFilters from '../../components/a2/CatalogFilters.astro';
+import Register from '../../components/a2/Register.astro';
+import { listFilters, loadA2, paginate } from '../../lib/a2';
+import { statusLabel } from '../../lib/format';
+import { listarAgencias } from '../../lib/resources/agencias';
+
+const { q, estado } = listFilters(Astro.url);
+const { data, error } = await loadA2(Astro.response, () =>
+  listarAgencias(Astro.locals, { nombre: q, estado }));
+const sorted = (data ?? []).sort((first, second) =>
+  first.estado.localeCompare(second.estado) || first.nombre.localeCompare(second.nombre, 'es-PE') || first.id - second.id);
+const { items, page, hasNext, total } = paginate(sorted, Astro.url);
+const rows = items.map((agencia) => ({
+  href: `/agencias/${agencia.id}`,
+  cells: [
+    { value: agencia.codigo, class: 'agency-code' },
+    { value: agencia.nombre, class: 'agency-name' },
+    { value: agencia.propietario, mobileLabel: 'Propietario' },
+    { value: agencia.agente, mobileLabel: 'Agente' },
+    { value: agencia.telefono, mobileLabel: 'Teléfono' },
+    { value: statusLabel(agencia.estado), class: 'agency-status' },
+  ],
+}));
+---
+<AppShell title="Agencias" mainClass="agency-main">
+  <PageHeader title="Agencias" subtitle="Gestiona los contactos y las asignaciones de agencias."
+    primaryAction={{ href: '/agencias/nueva', label: 'Nueva agencia' }} />
+  <CatalogFilters label="Buscar agencias" {q} {estado} />
+  <Register title="Agencias" columns={['Código', 'Agencia', 'Propietario', 'Agente', 'Teléfono', 'Estado']}
+    {rows} {page} {hasNext} {total} {error} />
+</AppShell>

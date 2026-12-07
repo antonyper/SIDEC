@@ -1,8 +1,76 @@
 ---
 import AppShell from '../layouts/AppShell.astro';
-import PageHeader from '../components/PageHeader.astro';
+import FlashMessage from '../components/FlashMessage.astro';
+import { loadA2 } from '../lib/a2';
+import { money } from '../lib/format';
+import { obtenerResumen } from '../lib/resources/dashboard';
+
+const { data: resumen, error } = await loadA2(Astro.response, () => obtenerResumen(Astro.locals));
+const flujo = [
+  { title: 'Guías', description: 'Consulta las entregas y su estado.', link: 'Ver guías', href: '/guias' },
+  { title: 'Liquidaciones', description: 'Revisa las ventas y devoluciones.', link: 'Ver liquidaciones', href: '/liquidaciones' },
+  { title: 'Cobranzas', description: 'Registra pagos contra los saldos pendientes.', link: 'Gestionar cobranzas', href: '/cobranzas' },
+];
+const registros = [
+  { title: 'Agencias', description: 'Contactos y asignaciones', link: 'Gestionar agencias', href: '/agencias' },
+  { title: 'Productos', description: 'Catálogo y precios', link: 'Gestionar productos', href: '/productos' },
+  { title: 'Inventario', description: 'Stock disponible', link: 'Consultar inventario', href: '/inventario' },
+];
 ---
 <AppShell title="Resumen" mainClass="dashboard-main">
-  <PageHeader title="Resumen" />
-  <!-- TODO: Add dashboard content once the comparison parity matrix is settled. -->
+  <div class="dashboard-intro">
+    <h1 class="workspace-title" aria-label="Resumen · Centro de distribución">Centro de distribución</h1>
+    <p class="workspace-intro">Tus despachos, liquidaciones y cobranzas en un solo lugar.</p>
+  </div>
+  <section class="dashboard-board">
+    <div class="dashboard-balance">
+      <h2>Saldo por cobrar</h2>
+      <output class="dashboard-balance-value">{resumen ? money(resumen.saldo) : '—'}</output>
+      <div class="dashboard-pending">
+        <span>Cobranzas pendientes de pago</span><strong>{resumen?.pendientes ?? '—'}</strong>
+      </div>
+      <a class="dashboard-primary-action" href="/cobranzas">Revisar cobranzas</a>
+    </div>
+    <div class="dashboard-snapshot">
+      <h2>En toda tu red</h2>
+      <div class="dashboard-snapshot-row"><p>Agencias</p><strong>{resumen?.agencias ?? '—'}</strong></div>
+      <div class="dashboard-snapshot-row"><p>Guías</p><strong>{resumen?.guias ?? '—'}</strong></div>
+      <div class="dashboard-snapshot-row"><p>Cobranzas</p><strong>{resumen?.cobranzas ?? '—'}</strong></div>
+    </div>
+  </section>
+  <section class="dashboard-section">
+    <div class="dashboard-section-heading">
+      <h2>Sigue las operaciones</h2>
+      <p>De la entrega al pago</p>
+    </div>
+    <div class="dashboard-flow">
+      {flujo.map(({ title, description, link, href }, index) => (
+        <div class="dashboard-step">
+          <span class="dashboard-step-number">0{index + 1}</span>
+          <h2>{title}</h2>
+          <p>{description}</p>
+          <a class="dashboard-link" href={href}>{link}</a>
+        </div>
+      ))}
+    </div>
+  </section>
+  <section class="dashboard-section dashboard-records">
+    <h2>Mantén los registros al día</h2>
+    <div class="dashboard-record-grid">
+      {registros.map(({ title, description, link, href }) => (
+        <div class="dashboard-record">
+          <h2>{title}</h2>
+          <p>{description}</p>
+          <a class="dashboard-link" href={href}>{link}</a>
+        </div>
+      ))}
+      {Astro.locals.user?.rol === 'ADMIN' && <a class="dashboard-link" href="/usuarios">Gestionar usuarios</a>}
+    </div>
+  </section>
+  <FlashMessage message={error} />
 </AppShell>
+
+<style>
+  .dashboard-link, .dashboard-primary-action { display: inline-block; text-decoration: none; }
+  .dashboard-link:hover { text-decoration: underline; }
+</style>

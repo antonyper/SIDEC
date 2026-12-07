@@ -1,0 +1,40 @@
+---
+import { actions, isInputError } from 'astro:actions';
+import AppShell from '../../../layouts/AppShell.astro';
+import Facts from '../../../components/a2/Facts.astro';
+import FlashMessage from '../../../components/FlashMessage.astro';
+import { loadRecord } from '../../../lib/a2';
+import { statusLabel } from '../../../lib/format';
+import { obtenerUsuario } from '../../../lib/resources/usuarios';
+
+const result = Astro.getActionResult(actions.cambiarEstadoUsuario);
+if (result && !result.error) return Astro.redirect(`/usuarios/${Astro.params.id}?actualizado=estado`, 303);
+
+const { data: usuario, error } = await loadRecord(Astro.response, Astro.params.id, (id) =>
+  obtenerUsuario(Astro.locals, id));
+const actionError = result?.error;
+const message = actionError && (isInputError(actionError) ? actionError.fields.estado?.[0] : actionError.message);
+const updated = !result && Astro.url.searchParams.get('actualizado') === 'estado';
+---
+<AppShell title="Acceso de usuarios" mainClass="detail-main">
+  <a class="button button-secondary record-back" href="/usuarios">Volver a usuarios</a>
+  {usuario ? (
+    <>
+      <h1 class="workspace-title">{usuario.nombre}</h1>
+      <section class="detail-panel">
+        <Facts facts={[
+          { label: 'Usuario', value: usuario.username },
+          { label: 'Rol', value: statusLabel(usuario.rol) },
+          { label: 'Estado', value: statusLabel(usuario.activo ? 'ACTIVO' : 'INACTIVO') },
+        ]} />
+        <form class="detail-actions" method="POST" action={actions.cambiarEstadoUsuario}>
+          <input type="hidden" name="estado" value={usuario.activo ? 'INACTIVO' : 'ACTIVO'} />
+          <a class="button" href={`/usuarios/${usuario.id}/editar`}>Editar usuario</a>
+          <button class="button button-secondary" type="submit">Cambiar estado activo</button>
+        </form>
+      </section>
+      <FlashMessage message={message ?? (updated ? 'Estado del usuario actualizado.' : undefined)}
+        kind={message ? 'error' : 'success'} />
+    </>
+  ) : <FlashMessage message={error} />}
+</AppShell>

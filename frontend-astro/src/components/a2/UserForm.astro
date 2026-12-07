@@ -1,0 +1,41 @@
+---
+import type { ActionError } from 'astro:actions';
+import FieldError from '../FieldError.astro';
+import { formState } from '../../lib/a2';
+import { statusLabel } from '../../lib/format';
+import type { Usuario } from '../../lib/resources/usuarios';
+import FormPanel from './FormPanel.astro';
+import TextField from './TextField.astro';
+
+interface Props {
+  action: string;
+  usuario?: Usuario;
+  error?: ActionError;
+}
+
+const { action, usuario, error } = Astro.props;
+const { field, value, message } = await formState(Astro.request, error);
+const rol = value('rol', usuario?.rol ?? 'OPERADOR');
+const roleError = field('rol');
+---
+<FormPanel title={usuario ? 'Editar usuario' : 'Nuevo usuario'}
+  intro="El usuario no se puede cambiar después de crearlo. Deja la contraseña en blanco para conservar la actual."
+  heading="Cuenta" {action} saveLabel="Guardar usuario"
+  cancelHref={usuario ? `/usuarios/${usuario.id}` : '/usuarios'} {message}>
+  <TextField name="nombre" label="Nombre" maxlength={150} required
+    value={value('nombre', usuario?.nombre)} error={field('nombre')} />
+  <TextField name="username" label="Usuario" maxlength={50} required autocomplete="username"
+    readonly={!!usuario} value={usuario?.username ?? value('username')} error={field('username')} />
+  <TextField name="password" label="Contraseña" type="password" maxlength={128} autocomplete="new-password"
+    required={!usuario} error={field('password')} />
+  <div class="agency-field">
+    <label for="campo-rol">Rol</label>
+    <select id="campo-rol" name="rol" required aria-invalid={roleError ? 'true' : undefined}
+      aria-describedby={roleError ? 'campo-rol-error' : undefined}>
+      {(['ADMIN', 'OPERADOR'] as const).map((option) => (
+        <option value={option} selected={rol === option}>{statusLabel(option)}</option>
+      ))}
+    </select>
+    <FieldError id="campo-rol-error" message={roleError} />
+  </div>
+</FormPanel>

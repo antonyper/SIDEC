@@ -1,0 +1,22 @@
+---
+interface Fact {
+  label: string;
+  value: string | null;
+  wide?: boolean;
+  plain?: boolean;
+}
+
+interface Props {
+  facts: Fact[];
+}
+
+const { facts } = Astro.props;
+---
+<div class="detail-facts">
+  {facts.map(({ label, value, wide, plain }) => (
+    <div class:list={['detail-fact', { 'detail-fact-wide': wide }]}>
+      <span>{label}</span>
+      {plain ? <span>{value ?? '—'}</span> : <strong>{value ?? '—'}</strong>}
+    </div>
+  ))}
+</div>

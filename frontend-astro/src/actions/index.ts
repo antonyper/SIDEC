@@ -2,10 +2,16 @@ import { ActionError, defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { ApiError } from '../lib/api';
 import { clearSession, safeNext, startSession } from '../lib/session';
+import { agenciaActions } from './agencias';
+import { productoActions } from './productos';
+import { usuarioActions } from './usuarios';
 
 const credentialsError = 'No se pudo iniciar sesión. Revisa tus credenciales.';
 
 export const server = {
+  ...agenciaActions,
+  ...productoActions,
+  ...usuarioActions,
   login: defineAction({
     accept: 'form',
     input: z.object({

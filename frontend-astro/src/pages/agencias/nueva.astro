@@ -1,0 +1,11 @@
+---
+import { actions } from 'astro:actions';
+import AppShell from '../../layouts/AppShell.astro';
+import AgencyForm from '../../components/a2/AgencyForm.astro';
+
+const result = Astro.getActionResult(actions.crearAgencia);
+if (result && !result.error) return Astro.redirect(`/agencias/${result.data.id}`, 303);
+---
+<AppShell title="Formulario de agencia" mainClass="agency-main">
+  <AgencyForm action={actions.crearAgencia} error={result?.error} />
+</AppShell>

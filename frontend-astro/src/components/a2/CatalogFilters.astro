@@ -1,0 +1,29 @@
+---
+import FilterCard from '../FilterCard.astro';
+import { statusLabel } from '../../lib/format';
+import type { EstadoCatalogo } from '../../lib/a2';
+
+interface Props {
+  label: string;
+  q: string;
+  estado?: EstadoCatalogo;
+  class?: string;
+}
+
+const { label, q, estado, class: filterClass } = Astro.props;
+---
+<FilterCard class={filterClass}>
+  <div class="agency-filter-query">
+    <label for="list-query">{label}</label>
+    <input id="list-query" name="q" value={q} maxlength="80" autocomplete="off" />
+  </div>
+  <div class="agency-filter-status">
+    <label for="list-status">Estado</label>
+    <select id="list-status" name="estado">
+      <option value="">Todos los estados</option>
+      {(['ACTIVO', 'INACTIVO'] as const).map((value) => (
+        <option value={value} selected={estado === value}>{statusLabel(value)}</option>
+      ))}
+    </select>
+  </div>
+</FilterCard>

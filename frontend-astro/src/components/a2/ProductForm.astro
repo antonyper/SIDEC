@@ -1,0 +1,27 @@
+---
+import type { ActionError } from 'astro:actions';
+import { formState } from '../../lib/a2';
+import type { Producto } from '../../lib/resources/productos';
+import FormPanel from './FormPanel.astro';
+import TextField from './TextField.astro';
+
+interface Props {
+  action: string;
+  producto?: Producto;
+  error?: ActionError;
+}
+
+const { action, producto, error } = Astro.props;
+const { field, value, message } = await formState(Astro.request, error);
+---
+<FormPanel title={producto ? 'Editar producto' : 'Nuevo producto'}
+  intro={producto ? 'Actualiza los datos del producto.' : 'Introduce los datos del producto.'}
+  heading="Detalle de producto" {action} saveLabel="Guardar producto"
+  cancelHref={producto ? `/productos/${producto.id}` : '/productos'} {message}>
+  <TextField name="nombre" label="Nombre del producto" maxlength={100} required wide
+    value={value('nombre', producto?.nombre)} error={field('nombre')} />
+  <TextField name="categoria" label="Categoría" maxlength={50}
+    value={value('categoria', producto?.categoria ?? '')} error={field('categoria')} />
+  <TextField name="precio" label="Precio" maxlength={512} inputmode="decimal" required
+    value={value('precio', producto?.precio?.toFixed(2) ?? '')} error={field('precio')} />
+</FormPanel>
