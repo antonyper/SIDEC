@@ -2,20 +2,21 @@
 interface Props {
   page: number;
   hasNext: boolean;
+  boundaryLinks?: boolean;
 }
 
-const { page, hasNext } = Astro.props;
+const { page, hasNext, boundaryLinks = false } = Astro.props;
 function pageUrl(number: number): string {
   const query = new URLSearchParams(Astro.url.searchParams);
   query.set('page', String(number));
   return '?' + query.toString();
 }
 ---
-<nav class="agency-pager" aria-label="Paginación">
-  {page > 1
-    ? <a class="button button-secondary" href={pageUrl(page - 1)} rel="prev">Página anterior</a>
+<div class="agency-pager" role="navigation" aria-label="Paginación">
+  {page > 1 || boundaryLinks
+    ? <a class="button button-secondary" href={pageUrl(Math.max(page - 1, 1))} rel="prev">Página anterior</a>
     : <button class="button button-secondary" type="button" disabled>Página anterior</button>}
-  {hasNext
+  {hasNext || boundaryLinks
     ? <a class="button button-secondary" href={pageUrl(page + 1)} rel="next">Página siguiente</a>
     : <button class="button button-secondary" type="button" disabled>Página siguiente</button>}
-</nav>
+</div>

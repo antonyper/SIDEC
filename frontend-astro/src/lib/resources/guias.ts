@@ -112,7 +112,7 @@ export function readGuideDraft(form: FormData): GuideDraft {
 export function withProductPrice(line: DraftLine, products: Map<number, Product>): DraftLine {
   const productPrice = products.get(Number(line.producto))?.precio;
   const changed = line.producto !== line.productoAnterior && line.precio === line.precioAnterior;
-  if (!changed && line.precio !== '') return line;
+  if (!changed) return line;
   return { ...line, precio: productPrice == null ? '' : Number(productPrice).toFixed(2) };
 }
 

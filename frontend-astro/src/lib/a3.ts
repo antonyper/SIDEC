@@ -24,6 +24,11 @@ export function paginate<T>(rows: T[], params: URLSearchParams) {
   return { items: rows.slice((page - 1) * size, page * size), total: rows.length, page, hasNext: page < lastPage };
 }
 
+export function pastLastPage(url: URL, page: number): boolean {
+  const requested = recordId(url.searchParams.get('page') ?? undefined);
+  return requested !== undefined && requested > page;
+}
+
 export function newestFirst(a: { fecha: string; id: number }, b: { fecha: string; id: number }): number {
   return b.fecha.localeCompare(a.fecha) || b.id - a.id;
 }

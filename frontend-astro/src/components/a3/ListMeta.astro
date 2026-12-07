@@ -8,6 +8,6 @@ interface Props {
 const { label, total, page } = Astro.props;
 ---
 <div class="agency-register-meta">
-  <div><span>{label}</span><span>{total}</span></div>
-  <div><span>Página</span><span>{page}</span></div>
+  <div><p>{label}</p><p>{total.toLocaleString('es-PE')}</p></div>
+  <div><p>Página</p><p>{page}</p></div>
 </div>

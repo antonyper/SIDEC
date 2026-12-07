@@ -1,4 +1,3 @@
-import { money } from '../lib/format';
 import { editLineAmounts, guideTotals } from '../lib/resources/guias';
 
 const form = document.querySelector<HTMLFormElement>('[data-guide-form]');
@@ -12,7 +11,7 @@ if (form) {
     rate: card.querySelector<HTMLInputElement>('.luxel-calc-rate')!,
     previousProduct: card.querySelector<HTMLInputElement>('[name="productoAnterior"]')!,
     subtotal: card.querySelector<HTMLElement>('.luxel-calc-subtotal')!,
-    unit: card.querySelector<HTMLElement>('.guide-line-unit')!,
+    unit: card.querySelector<HTMLElement>('.guide-line-unit'),
     agency: card.querySelector<HTMLElement>('.luxel-calc-agency')!,
   }));
   const total = form.querySelector<HTMLElement>('.luxel-calc-total')!;
@@ -24,14 +23,13 @@ if (form) {
         const amount = editLineAmounts(line.quantity.value, line.price.value, line.rate.value);
         line.subtotal.textContent = amount.subtotal;
         line.agency.textContent = amount.agency;
-        line.unit.textContent = amount.unit;
+        if (line.unit) line.unit.textContent = amount.unit;
         sum += amount.amount;
         continue;
       }
       const amount = guideTotals(line.product.value, line.quantity.value, line.price.value, line.rate.value);
-      line.subtotal.textContent = amount ? money(amount.subtotal) : '—';
-      line.agency.textContent = amount ? money(amount.agency) : '—';
-      line.unit.textContent = amount ? money(amount.agency / Number(line.quantity.value)) : '—';
+      line.subtotal.textContent = amount?.subtotal.toFixed(2) ?? '—';
+      line.agency.textContent = amount?.agency.toFixed(2) ?? '—';
       sum += amount?.agency ?? 0;
     }
     total.textContent = sum.toFixed(2);

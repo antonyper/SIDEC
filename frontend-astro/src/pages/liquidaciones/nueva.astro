@@ -69,9 +69,9 @@ const lineError = (index: number, name: string) => inputError
   ? failure.issues.find(({ path }) => path[0] === 'lineas' && path[1] === index && path[2] === name)?.message
   : undefined;
 const message = (inputError ? fieldError('lineas') : failure?.message) ?? loadError?.message ??
-  (chosen && !eligible ? 'La guía no está disponible para liquidar.' : undefined);
+  (chosen && !eligible ? 'No se encontró la guía.' : undefined);
 ---
-<AppShell title="Nueva liquidación" mainClass="guide-main">
+<AppShell title="Nueva liquidación" mainClass="guide-main" highlightNav={false}>
   <h1 class="workspace-title">Nueva liquidación</h1>
   <div class="workspace-panel guide-form liquidation-picker">
     <h2 class="agency-form-heading">Guía a liquidar</h2>
@@ -104,7 +104,7 @@ const message = (inputError ? fieldError('lineas') : failure?.message) ?? loadEr
       <div class="agency-field">
         <label for="liquidation-form-date">Fecha</label>
         <input id="liquidation-form-date" name="fecha" type="date" autocomplete="off" maxlength="10"
-          value={draft?.fecha ?? todayInLima()} required disabled={!guide}
+          value={draft?.fecha ?? todayInLima()} required
           aria-invalid={fieldError('fecha') ? 'true' : undefined} aria-describedby={fieldError('fecha') ? 'liquidation-form-date-error' : undefined} />
         <FieldError id="liquidation-form-date-error" message={fieldError('fecha')} />
       </div>
@@ -123,9 +123,8 @@ const message = (inputError ? fieldError('lineas') : failure?.message) ?? loadEr
           errors={{ devuelta: lineError(index, 'devuelta'), tasa: lineError(index, 'tasa'), precio: lineError(index, 'precio') }} />
       ))}
     </div>
-    <p class="guide-hint" data-no-lines>{guide && !rows.length && (available.size
-      ? 'Quitaste todos los productos. Agrega al menos uno para continuar.'
-      : 'No hay productos pendientes de liquidar.')}</p>
+    <p class="guide-hint" data-no-lines>{guide && !rows.length
+      ? 'Quitaste todos los productos. Agrega al menos uno para continuar.' : undefined}</p>
     <div class="agency-pager line-pager"><div></div><p></p><div></div></div>
     <div class="guide-total">
       <strong>Total a cobrar</strong>

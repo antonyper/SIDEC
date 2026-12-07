@@ -35,14 +35,17 @@ const draft: GuideDraft = result?.data?.draft ?? (form ? readGuideDraft(form) : 
 });
 
 const query = editing ? undefined : { estado: 'ACTIVO' };
-const [agencyResult, productResult, guideResult, numberResult] = await Promise.all([
+const [agencyResult, productResult, guideResult] = await Promise.all([
   readA3(() => api<Agency[]>(Astro.locals, '/agencias', { query })),
   readA3(() => api<Product[]>(Astro.locals, '/productos', { query })),
-  !editing && draft.agencia ? readA3(() => api<Guide[]>(Astro.locals, '/guias')) : undefined,
-  editing || result ? undefined : readA3(() => api<{ numero_guia: string }>(Astro.locals, '/guias/siguiente-numero')),
+  !editing && (!result || draft.agencia) ? readA3(() => api<Guide[]>(Astro.locals, '/guias')) : undefined,
 ]);
-const loadError = agencyResult.error ?? productResult.error ?? guideResult?.error ?? numberResult?.error;
+const loadError = agencyResult.error ?? productResult.error ?? guideResult?.error;
 if (loadError && !result) Astro.response.status = loadError.status;
+const latestNumber = (guideResult?.data ?? []).reduce((maximum, { numero_guia }) =>
+  /^G\d{1,9}$/.test(numero_guia) ? Math.max(maximum, Number(numero_guia.slice(1))) : maximum, 0);
+const suggestedNumber = guideResult?.data && latestNumber < 999_999_999
+  ? `G${String(latestNumber + 1).padStart(6, '0')}` : '';
 
 const agencies = (agencyResult.data ?? []).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-PE') || a.id - b.id);
 const products = (productResult.data ?? []).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-PE') || a.id - b.id);
@@ -65,15 +68,20 @@ const selectedProducts = lines
   .filter((line) => !locked.has(line.detalleGuiaId))
   .map((line) => productsById.get(Number(line.producto)))
   .filter((item): item is Product => Boolean(item));
-const matchingProducts = products.filter((product) => matchesQuery(draft.filtro, product.nombre, product.codigo));
+const agencyHistory = (guideResult?.data ?? []).filter((item) => item.agencia_id === Number(draft.agencia));
+const agencyProducts = new Set(agencyHistory.flatMap(({ detalles }) => detalles.map(({ producto_id }) => producto_id)));
+const foldAccents = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '');
+const matchingProducts = products.filter(({ nombre, codigo }) => editing
+  ? matchesQuery(draft.filtro, nombre, codigo)
+  : matchesQuery(foldAccents(draft.filtro), foldAccents(nombre)) || matchesQuery(draft.filtro, codigo));
+if (!editing) matchingProducts.sort((a, b) => Number(agencyProducts.has(b.id)) - Number(agencyProducts.has(a.id)));
 const visibleProducts = [...new Map([...selectedProducts, ...matchingProducts].map((item) => [item.id, item])).values()]
   .slice(0, maxGuideProducts);
-if (!editing) visibleProducts.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-PE') || a.id - b.id);
 
-const history = (guideResult?.data ?? []).filter((guide) => guide.agencia_id === Number(draft.agencia))
+const history = agencyHistory
   .flatMap((guide) => guide.detalles.flatMap((line) => line.porcentaje_cobro == null ? [] : [Number(line.porcentaje_cobro)]))
   .filter((rate) => rate >= 0 && rate <= 100);
-const rates = [...new Set([...baseGuideRates, ...history])].sort((a, b) => a - b);
+const rates = [...new Set([...baseGuideRates, ...[...new Set(history)].sort((a, b) => a - b).slice(0, 12)])].sort((a, b) => a - b);
 const suggestedRate = rates.includes(Number(draft.tasaSugerida)) && draft.tasaSugerida !== '' ? Number(draft.tasaSugerida) : 20;
 const issues = inputError ? failure.issues : [];
 const fieldError = (name: string) => issues.find(({ path }) => path[0] === name && path.length === 1)?.message;
@@ -86,16 +94,16 @@ const total = lines.reduce((sum, line) => sum + (editing ? amount(line)
   : guideTotals(line.producto, line.cantidad, line.precio, line.tasa)?.agency ?? 0), 0);
 const lockedTotal = [...locked.values()].reduce((sum, line) => sum + amount(line), 0);
 const catalogNote = matchingProducts.length >= maxGuideProducts
-  ? 'Se muestran hasta 120 productos activos. Refina la búsqueda para encontrar otro producto.'
+  ? 'Se muestran los primeros 120 productos activos. Refina la búsqueda para encontrar otro producto.'
   : draft.filtro
     ? matchingProducts.length === 0
       ? 'No hay productos que coincidan. Usa Mostrar todos los productos para borrar el filtro.'
-      : `${matchingProducts.length} ${matchingProducts.length === 1 ? 'producto coincidente' : 'productos coincidentes'}.`
+      : `${matchingProducts.length} ${matchingProducts.length === 1 ? 'producto encontrado' : 'productos encontrados'}.`
     : matchingProducts.length === 0
       ? 'No hay productos activos disponibles.'
       : `${matchingProducts.length} ${matchingProducts.length === 1 ? 'producto activo disponible' : 'productos activos disponibles'}.`;
 ---
-<AppShell title={title} mainClass="guide-main">
+<AppShell title={editing ? 'Editar guía' : title} mainClass="guide-main" highlightNav={!editing}>
   {editing ? <h1 class="workspace-title">{title}</h1> : <div class="guide-page-heading">
     <div>
       <h1 class="workspace-title">Crear una guía</h1>
@@ -190,13 +198,13 @@ const catalogNote = matchingProducts.length >= maxGuideProducts
     <div class="guide-details-grid">
       <div class="agency-field">
         <label for="guide-number">Número de guía</label>
-        <input id="guide-number" name="numero" maxlength="10" value={numberResult?.data?.numero_guia ?? draft.numero} required
+        <input id="guide-number" name="numero" type="text" autocomplete="off" maxlength="10" value={result ? draft.numero : suggestedNumber} required
           aria-invalid={fieldError('numero') ? 'true' : undefined} aria-describedby={fieldError('numero') ? 'guide-number-error' : undefined} />
         <FieldError id="guide-number-error" message={fieldError('numero')} />
       </div>
       <div class="agency-field">
         <label for="guide-date">Fecha de entrega</label>
-        <input id="guide-date" name="fecha" type="date" value={draft.fecha} required
+        <input id="guide-date" name="fecha" type="date" autocomplete="off" maxlength="10" value={draft.fecha} required
           aria-invalid={fieldError('fecha') ? 'true' : undefined} aria-describedby={fieldError('fecha') ? 'guide-date-error' : undefined} />
         <FieldError id="guide-date-error" message={fieldError('fecha')} />
       </div>
@@ -228,7 +236,7 @@ const catalogNote = matchingProducts.length >= maxGuideProducts
     <div class="guide-product-filter">
       <div class="agency-field">
         <label for="guide-product-query">Buscar productos por nombre o código</label>
-        <input id="guide-product-query" name="busqueda" maxlength="80" value={draft.busqueda}
+        <input id="guide-product-query" name="busqueda" type="text" autocomplete="off" maxlength="80" value={draft.busqueda}
           aria-invalid={fieldError('busqueda') ? 'true' : undefined}
           aria-describedby={fieldError('busqueda') ? 'guide-product-query-error' : undefined} />
         <input type="hidden" name="filtro" value={draft.filtro} />
@@ -254,7 +262,7 @@ const catalogNote = matchingProducts.length >= maxGuideProducts
       disabled={lines.length >= maxGuideLines}>+ Añadir producto</button>
     <div class="agency-field guide-notes">
       <label for="guide-notes">Notas (opcional)</label>
-      <input id="guide-notes" name="notas" maxlength="500" value={draft.notas}
+      <input id="guide-notes" name="notas" type="text" autocomplete="off" maxlength="500" value={draft.notas}
         aria-invalid={fieldError('notas') ? 'true' : undefined} aria-describedby={fieldError('notas') ? 'guide-notes-error' : undefined} />
       <FieldError id="guide-notes-error" message={fieldError('notas')} />
     </div>

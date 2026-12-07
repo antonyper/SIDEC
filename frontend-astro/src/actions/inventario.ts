@@ -2,21 +2,25 @@ import { ActionError, defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { recordId, throwActionError } from '../lib/a3';
 import { api } from '../lib/api';
-import { decimal } from '../lib/resources/guias';
 import { isManualMovement, manualMovementTypes, type Movement } from '../lib/resources/inventario';
+
+const invalidMovement = 'Revisa los datos del movimiento.';
+const invalidQuantityOrDate = 'Introduce una cantidad y una fecha válidas.';
 
 export const inventarioActions = {
   guardarMovimiento: defineAction({
     accept: 'form',
     input: z.object({
-      tipo: z.enum(manualMovementTypes, { error: 'Elige un tipo de movimiento válido.' }),
-      cantidad: z.string({ error: 'Introduce una cantidad.' })
+      tipo: z.enum(manualMovementTypes, { error: invalidMovement }),
+      cantidad: z.string({ error: invalidQuantityOrDate })
         .trim()
-        .regex(/^\d{1,8}(?:[.,]\d{1,2})?$/, 'Introduce una cantidad válida con hasta dos decimales.')
-        .transform(decimal)
-        .pipe(z.number().positive('La cantidad debe ser mayor que cero.')),
-      fecha: z.iso.date({ error: 'Introduce una fecha válida.' }),
-      observacion: z.string().trim().max(500, 'Introduce como máximo 500 caracteres.').optional(),
+        .regex(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/, invalidQuantityOrDate)
+        .refine((value) => (value.split('.')[1]?.length ?? 0) <= 2 &&
+          Number(value) > 0 && Number(value) <= 99_999_999.99,
+          'Producto o cantidad no válidos.')
+        .transform(Number),
+      fecha: z.iso.date({ error: invalidQuantityOrDate }),
+      observacion: z.string().max(500, invalidMovement).trim().optional(),
     }),
     async handler(movement, { locals, params, routePattern }) {
       if (locals.user?.rol !== 'ADMIN') {

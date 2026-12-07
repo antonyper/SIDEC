@@ -6,7 +6,7 @@ import CatalogTable from '../../components/a3/CatalogTable.astro';
 import CatalogPager from '../../components/a3/CatalogPager.astro';
 import ListMeta from '../../components/a3/ListMeta.astro';
 import SearchField from '../../components/a3/SearchField.astro';
-import { matchesQuery, paginate, readA3, searchQuery } from '../../lib/a3';
+import { matchesQuery, paginate, pastLastPage, readA3, searchQuery } from '../../lib/a3';
 import { api } from '../../lib/api';
 import { statusLabel } from '../../lib/format';
 import type { Product } from '../../lib/resources/guias';
@@ -36,6 +36,6 @@ const { items, total, page, hasNext } = paginate(rows, params);
       href: `/inventario/${item.producto_id}`,
       values: [item.codigo, item.producto, item.product?.categoria || '—', statusLabel(item.product?.estado ?? '—'), Number(item.stock)],
     }))} />
-  <CatalogPager page={page} hasNext={hasNext} />
-  <FlashMessage message={error?.message} />
+  <CatalogPager {page} {hasNext} boundaryLinks />
+  <FlashMessage message={error?.message ?? (pastLastPage(Astro.url, page) ? 'No hay más registros.' : undefined)} />
 </AppShell>

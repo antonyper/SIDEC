@@ -35,6 +35,13 @@ async function fillLine(page: Page, index: number, product: Product, quantity: s
   await card.getByLabel(editing ? '% Cobro agencia' : 'Porcentaje de cobranza de la agencia', { exact: true }).fill(rate);
 }
 
+// The guide form lists the first 120 active products, as Luxel does: search for the fixture products by their suffix.
+async function searchProducts(page: Page, product: Product) {
+  await page.getByLabel('Buscar productos por nombre o código').fill(product.nombre.split(' ').at(-1)!);
+  await page.getByRole('button', { name: 'Buscar productos', exact: true }).click();
+  await expect(page.getByLabel('Buscar productos por nombre o código')).toHaveValue(product.nombre.split(' ').at(-1)!);
+}
+
 test('S1 creates, edits, annuls and reactivates a guide with reconciled stock', async ({ page, request }) => {
   const { headers, products: [p1, p2, p3], agency } = await fixture(request);
   const readGuide = async (path: string): Promise<Guide> => {
@@ -63,12 +70,13 @@ test('S1 creates, edits, annuls and reactivates a guide with reconciled stock', 
   expect(await publicPriceLabel.evaluate((label) => label.getClientRects().length)).toBe(1);
   await page.getByLabel('Número de guía').fill(number);
   await page.getByLabel('Agencia', { exact: true }).selectOption(String(agency.id));
+  await searchProducts(page, p1);
   await page.getByRole('button', { name: '+ Añadir producto' }).click();
   await fillLine(page, 0, p1, '10', '20');
   await fillLine(page, 1, p2, '5', '30');
   await expect(line(page, 0).getByLabel('Precio al público en PEN')).toHaveValue('3.50');
   await expect(line(page, 1).getByLabel('Precio al público en PEN')).toHaveValue('4.00');
-  await expect(line(page, 0).locator('.guide-line-unit')).toContainText('0.70');
+  // Luxel's new-guide line has no agency unit price; the subtotal and total carry the calculation.
   await expect(line(page, 0).locator('.luxel-calc-subtotal')).toContainText('35.00');
   await expect(page.locator('.luxel-calc-total')).toHaveText('13.00');
 
@@ -90,6 +98,7 @@ test('S1 creates, edits, annuls and reactivates a guide with reconciled stock', 
 
   await page.goto(path);
   await page.getByRole('link', { name: 'Editar', exact: true }).click();
+  await searchProducts(page, p3);
   await line(page, 0).getByLabel('Cantidad').fill('8');
   await page.getByRole('button', { name: '+ Añadir producto' }).click();
   await fillLine(page, 2, p3, '2', '25', true);

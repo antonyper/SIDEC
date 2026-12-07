@@ -17,7 +17,7 @@ interface Props {
 const { title, description, label, intent, state, action, back, message } = Astro.props;
 const intents = ['guide-annul', 'guide-reactivate', 'liquidation-annul'] as const;
 ---
-<AppShell title={label} mainClass="detail-main">
+<AppShell title="Confirmar cambio" mainClass="detail-main" highlightNav={false}>
   <h1 class="workspace-title">{title}</h1>
   <p class="workspace-intro">{description}</p>
   <section class="detail-panel">
@@ -26,7 +26,7 @@ const intents = ['guide-annul', 'guide-reactivate', 'liquidation-annul'] as cons
       {intents.map((item) => <div>{item === intent && (
         <button type="submit" class:list={['button', { 'button-danger': item !== 'guide-reactivate' }]}>{label}</button>
       )}</div>)}
-      <span><a class="button button-secondary" href={back}>Cancelar</a></span>
+      <div><a class="button button-secondary" href={back}>Cancelar</a></div>
     </form>
     <FlashMessage message={message} />
   </section>

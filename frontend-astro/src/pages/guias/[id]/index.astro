@@ -38,12 +38,12 @@ function lineMoney(numerator: bigint, divisor: bigint) {
     date={guide.fecha} status={statusLabel(guide.estado)} notes={guide.observacion} agency={data.agency.nombre}
     {page} {total} {hasNext}>
     <Fragment slot="actions">
-      {guide.estado !== 'ANULADA' ? <span><a class="button button-secondary" href={`${href}/editar`}>Editar</a></span> : <div></div>}
-      {canLiquidateGuide(guide.estado) ? <span><a class="button" href={`/liquidaciones/nueva?guia_id=${id}`}>Liquidar</a></span> : <div></div>}
-      {canAnnulGuide(guide.estado) ? <span><a class="button button-danger" href={`${href}/anular`}>Anular</a></span> : <div></div>}
-      {guide.estado === 'ANULADA' ? <span><a class="button button-secondary" href={`${href}/reactivar`}>Reactivar</a></span> : <div></div>}
+      <div>{guide.estado !== 'ANULADA' && <a class="button button-secondary" href={`${href}/editar`}>Editar</a>}</div>
+      <div>{canLiquidateGuide(guide.estado) && <a class="button" href={`/liquidaciones/nueva?guia_id=${id}`}>Liquidar</a>}</div>
+      <div>{canAnnulGuide(guide.estado) && <a class="button button-danger" href={`${href}/anular`}>Anular</a>}</div>
+      <div>{guide.estado === 'ANULADA' && <a class="button button-secondary" href={`${href}/reactivar`}>Reactivar</a>}</div>
       <div></div>
-      <span><a class="button button-secondary" href={`${href}/pdf`}>Descargar PDF</a></span>
+      <div><a class="button button-secondary" href={`${href}/pdf`}>Descargar PDF</a></div>
     </Fragment>
     <Fragment slot="entries">
       {items.map(({ producto_id, cantidad, precio, porcentaje_cobro }) => {

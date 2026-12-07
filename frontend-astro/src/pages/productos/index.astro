@@ -19,8 +19,8 @@ const rows = items.map((producto) => ({
   cells: [
     { value: producto.codigo, class: 'agency-code' },
     { value: producto.nombre, class: 'agency-name' },
-    { value: producto.categoria, mobileLabel: 'Categoría' },
-    { value: producto.precio === null ? null : money(producto.precio), class: 'product-price', mobileLabel: 'Precio' },
+    { value: producto.categoria || '—', mobileLabel: 'Categoría' },
+    { value: money(producto.precio ?? 0), class: 'product-price', mobileLabel: 'Precio' },
     { value: statusLabel(producto.estado), class: 'agency-status' },
   ],
 }));
@@ -30,5 +30,5 @@ const rows = items.map((producto) => ({
     primaryAction={{ href: '/productos/nuevo', label: 'Nuevo producto' }} />
   <CatalogFilters label="Buscar productos" class="product-filters" {q} {estado} />
   <Register title="Productos" class="product-table" columns={['Código', 'Producto', 'Categoría', 'Precio', 'Estado']}
-    {rows} {page} {hasNext} {total} {error} />
+    {rows} {page} {hasNext} {total} {error} endMessage="No hay más productos." />
 </AppShell>

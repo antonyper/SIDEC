@@ -43,9 +43,9 @@ const { items, page, total, hasNext } = paginate(data?.liquidation.detalles.toSo
     agency={data.agency.nombre} {page} {total} {hasNext}>
     <Fragment slot="actions">
       <div></div><div></div><div></div><div></div>
-      {data.liquidation.estado === 'LIQUIDADO'
-        ? <span><a class="button button-danger" href={`/liquidaciones/${id}/anular`}>Anular</a></span> : <div></div>}
-      <span><a class="button button-secondary" href={`/liquidaciones/${id}/pdf`}>Descargar PDF</a></span>
+      <div>{data.liquidation.estado === 'LIQUIDADO'
+        && <a class="button button-danger" href={`/liquidaciones/${id}/anular`}>Anular</a>}</div>
+      <div><a class="button button-secondary" href={`/liquidaciones/${id}/pdf`}>Descargar PDF</a></div>
     </Fragment>
     <Fragment slot="summary">
       {collection && <div class="detail-panel" role="region" aria-label="Cobranza">
@@ -68,7 +68,7 @@ const { items, page, total, hasNext } = paginate(data?.liquidation.detalles.toSo
         const rate = original?.porcentaje_cobro;
         const delivered = line.cantidad_vendida + line.cantidad_devuelta;
         return <tr>
-          <td>{original ? data.names.get(original.producto_id) ?? '—' : '—'}</td>
+          <td>{(original && data.names.get(original.producto_id)) ?? 'Producto eliminado'}</td>
           <td>{price == null ? '—' : money(price)}</td>
           <td>{price == null || rate == null ? '—' : money((Number(price) * Number(rate) / 100).toFixed(2))}</td>
           <td>{delivered}</td>
