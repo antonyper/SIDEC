@@ -18,9 +18,11 @@ async function createGuide(page, ctx) {
   const products = field(page, 'Producto');
   const setLine = async (index, quantity, rate, price) => {
     await select(ctx, products.nth(index), seed.products[index]);
-    await fill(ctx, field(page, 'Cantidad').nth(index), quantity);
-    await fill(ctx, field(page, 'Porcentaje de cobranza de la agencia').nth(index), rate);
-    safeAssert(Number(await field(page, 'Precio al público en PEN').nth(index).inputValue()) === price, 'Seed price was not prefilled');
+    // Choosing a product prefills its price on the server; typing before that lands is overwritten.
+    await settles(field(page, 'Precio al público en PEN').nth(index), price, 'Seed price was not prefilled');
+    await type(ctx, field(page, 'Cantidad').nth(index), quantity);
+    await type(ctx, field(page, 'Porcentaje de cobranza de la agencia').nth(index), rate);
+    await settles(field(page, 'Cantidad').nth(index), quantity, 'Typed quantity was not kept');
   };
   await setLine(0, 10, 20, 3.5);
   await click(ctx, 'Add second product', action(page, '+ Añadir producto'));
@@ -32,6 +34,73 @@ async function createGuide(page, ctx) {
     await visible(labelText(page, ctx.guideNumber), 'Tagged guide number is missing');
     await visible(state(page, 'En venta'), 'Tagged guide is not En venta');
   });
+}
+
+// Luxel recalculates on the server; wait for a field to show the expected value.
+async function settles(locator, expected, reason) {
+  for (let i = 0; i < 50; i++) {
+    if (Number(await locator.inputValue()) === expected) return;
+    await locator.page().waitForTimeout(100);
+  }
+  safeAssert(false, reason);
+}
+
+// Luxel commits typed values on change or blur, so leave each field before the next step.
+async function type(ctx, locator, value) {
+  await fill(ctx, locator, value);
+  await locator.blur();
+}
+
+async function movementEntry(page, ctx, product, kind, quantity, note) {
+  await list(page, ctx, 'Inventario', product);
+  await click(ctx, 'Open product movements', action(row(page, product), 'Abrir'));
+  await screen(page, ctx, 'Product movements', heading(page, product));
+  ctx.step = `Movement ${product} ${kind} ${quantity} ${note}`;
+  const item = entries(page).filter({ hasText: kind }).filter({ hasText: note })
+    .filter({ hasText: new RegExp('(?<![\\d.])' + quantity + '\\.00\\s+unidades') }).first();
+  await visible(item, 'Expected automatic stock movement was unavailable');
+}
+
+async function openTaggedGuide(page, ctx) {
+  await list(page, ctx, 'Guías');
+  await fill(ctx, field(page, 'Buscar por código o nombre'), ctx.guideNumber);
+  await click(ctx, 'Find tagged guide', action(page, 'Buscar'));
+  await click(ctx, 'Open tagged guide', action(row(page, ctx.guideNumber), 'Abrir'));
+  await screen(page, ctx, 'Guide detail', heading(page, 'Guía ' + ctx.guideNumber));
+}
+
+async function guideTransition(page, ctx, verb, after) {
+  await click(ctx, verb + ' guide', action(page, verb));
+  await screen(page, ctx, verb + ' confirmation', heading(page, '¿' + verb + ' la guía ' + ctx.guideNumber + '?'));
+  await click(ctx, 'Confirm ' + verb.toLowerCase(), action(page, verb + ' guía'));
+  await visible(state(page, after), 'Guide did not become ' + after);
+}
+
+async function createLiquidation(page, ctx, measured = false) {
+  // S2.1: open the tagged En venta guide and the liquidation form for it.
+  await openTaggedGuide(page, ctx);
+  await click(ctx, 'Open liquidation form', action(page, 'Liquidar'));
+  const returns = field(page, 'Devoluciones');
+  const rates = field(page, '% Cobro agencia');
+  await screen(page, ctx, 'New liquidation', returns.first());
+  safeAssert(Number(await rates.nth(0).inputValue()) === 20 && Number(await rates.nth(1).inputValue()) === 30, 'Unexpected guide rates');
+  // S2.2: 3 and 0 returns; raise the second rate to 35%, which yields S/ 1.40 per copy.
+  await type(ctx, returns.nth(0), 3);
+  await type(ctx, returns.nth(1), 0);
+  await type(ctx, rates.nth(1), 35);
+  await settles(field(page, 'Precio a liquidar').nth(1), 1.4, 'Liquidation price did not recalculate');
+  await visible(page.getByText(/S\/\s*11\.90/).first(), 'Liquidation total did not recalculate');
+  await fill(ctx, field(page, 'Observación'), ctx.tag);
+  // S2.3: pay S/ 1.00 so the matching collection can later accept a S/ 10.00 partial payment.
+  await type(ctx, field(page, 'Pago a cuenta (opcional)'), '1.00');
+  await click(ctx, 'Create liquidation', action(page, 'Crear liquidación'), measured, async () => {
+    await screen(page, ctx, 'Liquidation detail', heading(page, /^Liquidación #\d+$/));
+    await visible(state(page, 'Liquidado'), 'The liquidation was not posted');
+    await visible(state(page, 'Pendiente'), 'The liquidation has no pending collection');
+    // Luxel's collection block shifts its labels by one fact (recorded parity gap), so check the amount only.
+    await visible(page.getByText(/^S\/\s*1\.00$/).first(), 'Initial payment did not reach the collection');
+  });
+  ctx.liquidation = { number: ctx.guideNumber };
 }
 
 async function list(page, ctx, section, lookup) {
@@ -49,8 +118,9 @@ async function inventory(page, ctx, measured = false) {
   return stock;
 }
 
-const entries = page => page.getByRole('list', { name: 'Entradas del registro' }).getByRole('listitem');
-const editable = page => page.getByRole('list', { name: 'Movimientos de inventario editables' }).getByRole('listitem');
+// Luxel's record lists have no accessible name; they are told apart by their zone.
+const entries = page => page.locator('ul.record-entries[data-zone="items"] > li');
+const editable = page => page.locator('ul.record-entries[data-zone="editable-movements"] > li');
 
 async function payments(page, ctx, item, secondary = false) {
   if (!item?.number) fixture('S3 requires a tagged pending collection created through S2');
@@ -97,17 +167,60 @@ async function payments(page, ctx, item, secondary = false) {
 }
 
 export const flows = {
-  async S1() {
-    // Open Nueva guía, keep today's date, choose the seeded agency and add P1 (10, 20%) and P2 (5, 30%).
-    // Save, check En venta and both dispatches. Edit P1 to 8, add P3 (2, 25%) and retain the existing line IDs.
-    // Annul, confirm stock returns, reactivate and confirm dispatch. Check duplicate number and the annul guard.
-    throw pending('luxel', 'S1');
+  async S1(page, ctx) {
+    // S1.1-S1.3: create the tagged two-line guide (measured) and check both dispatches.
+    await createGuide(page, ctx);
+    await movementEntry(page, ctx, seed.products[0], /Salida gu[ií]a/i, 10, seed.agency);
+    await movementEntry(page, ctx, seed.products[1], /Salida gu[ií]a/i, 5, seed.agency);
+    // S1.4: edit P1 to 8 and add P3 (2, 25%).
+    await openTaggedGuide(page, ctx);
+    await click(ctx, 'Edit guide', action(page, 'Editar'));
+    await screen(page, ctx, 'Edit guide', heading(page, 'Editar guía ' + ctx.guideNumber));
+    await type(ctx, field(page, 'Cantidad').nth(0), 8);
+    await click(ctx, 'Add third product', action(page, '+ Añadir producto'));
+    await field(page, 'Producto').nth(2).waitFor();
+    await select(ctx, field(page, 'Producto').nth(2), seed.products[2]);
+    await page.waitForTimeout(500);
+    await type(ctx, field(page, 'Cantidad').nth(2), 2);
+    await type(ctx, field(page, '% Cobro agencia').nth(2), 25);
+    await click(ctx, 'Save guide changes', action(page, 'Guardar cambios'));
+    await screen(page, ctx, 'Guide detail', heading(page, 'Guía ' + ctx.guideNumber));
+    await visible(page.getByRole('listitem').filter({ hasText: seed.products[2] }).first(), 'The added line is missing');
+    await visible(page.getByRole('listitem').filter({ hasText: seed.products[0] }).filter({ hasText: /8\.00 entregados/ }).first(), 'The edited quantity is missing');
+    // S1.5: annul, check the stock return, reactivate and check the new dispatch.
+    await guideTransition(page, ctx, 'Anular', 'Anulada');
+    safeAssert(await action(page, 'Editar').count() === 0, 'Edit is offered on an annulled guide');
+    await movementEntry(page, ctx, seed.products[0], /Devoluci[oó]n|Ingreso/i, 8, 'Guía anulada');
+    await openTaggedGuide(page, ctx);
+    await guideTransition(page, ctx, 'Reactivar', 'En venta');
+    await movementEntry(page, ctx, seed.products[0], /Salida gu[ií]a/i, 8, 'Guía reactivada');
+    // S1.6: a duplicate number is refused with the backend message and the draft is kept.
+    await openTaggedGuide(page, ctx);
+    await click(ctx, 'Edit guide', action(page, 'Editar'));
+    const number = field(page, 'N° de guía');
+    await screen(page, ctx, 'Edit guide', number);
+    await type(ctx, number, 'G000011');
+    await click(ctx, 'Check duplicate guide number', action(page, 'Guardar cambios'));
+    await visible(page.getByRole('alert').or(page.locator('.status')).filter({ hasText: /ya existe.*G000011/i }).first(), 'Duplicate guide number was not refused');
+    safeAssert(await number.inputValue() === 'G000011', 'Unexpected form value');
+    await screen(page, ctx, 'Duplicate guide number validation');
+    return ctx.interaction;
   },
-  async S2() {
-    // Open liquidation from an En venta guide. Enter returns of 3 and 0, adjust the second rate, and check totals.
-    // Save with a partial payment and check liquidation, collection, guide and stock states.
-    // Annul and confirm that the collection is annulled and both lines unlock. Check overpayment and locked lines.
-    throw pending('luxel', 'S2');
+  async S2(page, ctx) {
+    await createLiquidation(page, ctx, true);
+    // S2.3: the return reaches the kardex.
+    await movementEntry(page, ctx, seed.products[0], /Devoluci[oó]n/i, 3, seed.agency);
+    // S2.4: annul the liquidation; its collection is annulled too.
+    await list(page, ctx, 'Liquidaciones');
+    await fill(ctx, field(page, 'Buscar por código o nombre'), ctx.guideNumber);
+    await click(ctx, 'Find tagged liquidation', action(page, 'Buscar'));
+    await click(ctx, 'Open tagged liquidation', action(row(page, ctx.guideNumber).first(), 'Abrir'));
+    await screen(page, ctx, 'Liquidation detail', heading(page, /^Liquidación #\d+$/));
+    await click(ctx, 'Annul liquidation', action(page, 'Anular'));
+    await screen(page, ctx, 'Annul confirmation', heading(page, /^¿Anular la liquidación #\d+\?$/));
+    await click(ctx, 'Confirm annulment', action(page, 'Anular liquidación'));
+    await visible(state(page, 'Anulada'), 'The liquidation was not annulled');
+    return ctx.interaction;
   },
   async S3(page, ctx) {
     await payments(page, ctx, ctx.liquidation);
@@ -221,4 +334,10 @@ export const flows = {
   },
 };
 
-export async function prepare() {}
+export async function prepare(page, ctx, id) {
+  // Same fixtures as the Next and Astro drivers: a tagged guide, and its liquidation except for S2.
+  if (ctx.role === 'operator' || !['S2', 'S3', 'S4', 'S6', 'B8'].includes(id)) return;
+  await createGuide(page, ctx);
+  ctx.guide = { number: ctx.guideNumber };
+  if (id !== 'S2') await createLiquidation(page, ctx);
+}

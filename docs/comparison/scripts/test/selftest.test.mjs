@@ -27,7 +27,7 @@ test('all Node entry points load without installing browser dependencies', async
 
 test('Luxel selected flows identify their pending UI build', async () => {
   const { flows } = await import('../flows/luxel.mjs');
-  for (const id of ['S1', 'S2', 'S5', 'S6']) {
+  for (const id of ['S5', 'S6']) {
     await assert.rejects(flows[id](), { message: 'luxel ' + id + ': pending the Luxel selected-flows build' });
   }
   await assert.rejects(flows.S3(null, {}), { name: 'MissingFixture' });

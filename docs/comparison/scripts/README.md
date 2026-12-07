@@ -91,7 +91,7 @@ Build timing uses Docker wall time with `--no-cache` on Linux/AMD64. Image sizes
 
 ## Current coverage and verification
 
-Luxel S1, S2, S5 and S6 report `not run` pending the selected-flow build. The S3 implementation requires the matching tagged S2 collection, so the default Luxel campaign reports the prerequisite as unavailable. Luxel S4 checks the tagged manual movement and stock deltas and records its S1/S2 dependency as unverified. The load runner does not start a framework while its S1/S2/S5 trace set is incomplete.
+Luxel S5 and S6 report `not run` until their drivers are written. Luxel S1, S2 and S4 run the same steps as the Next.js and Astro drivers, with the same fixtures (a tagged guide, and its liquidation except for S2). The load runner does not start a framework while its S1/S2/S5 trace set is incomplete.
 
 The ADMIN runs exercise the accessible UI and anonymous PDF refusal. Use a separate invocation with OPERADOR credentials in the same two variables to check the S4 and S5 restrictions. Run `npm run a11y -- --role operator --flows S4,S5` and use a separate output directory. PDF scope beyond anonymous access requires a tester with a known agency assignment and a shared test record. The two PDFs are verified for filename, PDF signature and digest. Identical output should be compared for the same record IDs on the same backend snapshot. A Next print action is checked through its PDF response.
 
