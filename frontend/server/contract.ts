@@ -16,16 +16,18 @@ const navigation = {
 };
 
 export default defineContract({
-  login: { load: publicLoad(), state: {}, events: { 'session.login': publicEvent(),
+  login: { load: publicLoad(), lockScope: 'user', state: {}, events: { 'session.login': publicEvent(),
     'nav.language-en': publicEvent(), 'nav.language-es': publicEvent() } },
   dashboard: {
     load: allow(staff),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, dashboard: { agencies: text(), guides: text(), collections: text(), pending: text(), outstanding: money(),
       adminLinks: collection({ key: 'id', fields: { label: text() } }) } },
     events: { ...navigation, 'nav.users': allow(['admin'], { effect: 'read', refs: { param: LOCAL } }) },
   },
   agencies: {
     load: allow(staff),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, agencies: { items: collection({ key: 'id', fields: {
       code: text(), name: text(), owner: text(), agent: text(), phone: text(), status: text(),
     } }), total: text(), page: text(), statuses: options({ max: 3 }) } },
@@ -40,6 +42,7 @@ export default defineContract({
   },
   products: {
     load: allow(staff),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, products: { items: collection({ key: 'id', fields: {
       code: text(), name: text(), category: text(), price: money(), status: text(),
     } }), total: text(), page: text(), statuses: options({ max: 3 }) } },
@@ -53,6 +56,7 @@ export default defineContract({
   },
   collections: {
     load: allow(staff),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, collectionList: {
       items: collection({ key: 'id', fields: { guide: text(), agency: text(), status: text(), amount: money(), paid: money(), pending: money() } }),
       total: text(), page: text(), pendingTotal: money(),
@@ -68,6 +72,7 @@ export default defineContract({
   },
   ...Object.fromEntries(['guides', 'liquidations', 'inventory'].map((view) => [view, {
     load: allow(staff),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, catalog: { items: collection({ key: 'id', fields: { code: text(), name: text(), detail: text(), status: text(), amount: text() } }), total: text(), page: text(), ...(view === 'guides' ? { statuses: options({ max: 6 }) } : {}) } },
     events: { ...navigation,
       [`${view}.search`]: allow(staff, { effect: 'read', ...(view === 'guides' ? { refs: { status: LOCAL } } : {}) }),
@@ -79,6 +84,7 @@ export default defineContract({
   }])),
   'guide-form': {
     load: allow(staff),
+    lockScope: 'user',
     state: { identity: { name: text(), role: text() }, guideForm: {
       number: text(), date: text(), agency: text(), notes: text(), productquery: text(), catalogNote: text(), total: text(),
       agencies: options({ max: 512 }), products: options({ max: 121 }), rates: options({ max: 20 }),
@@ -110,6 +116,7 @@ export default defineContract({
   },
   'catalog-detail': {
     load: allow(staff),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, record: {
       title: text(), kind: text(), code: text(), date: text(), dateLabel: text(),
       status: text(), notes: text(), notesLabel: text(), financial: text(),
@@ -128,6 +135,7 @@ export default defineContract({
   },
   'movement-form': {
     load: allow(['admin']),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, movement: {
       title: text(), product: text(), type: text(), quantity: text(), date: text(),
       notes: text(), types: options({ max: 2 }) } },
@@ -137,6 +145,7 @@ export default defineContract({
   },
   users: {
     load: allow(['admin']),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, users: {
       items: collection({ key: 'id', fields: { name: text(), username: text(), role: text(), status: text() } }),
       total: text(), page: text() } },
@@ -148,6 +157,7 @@ export default defineContract({
   },
   'user-form': {
     load: allow(['admin']),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, userForm: {
       title: text(), name: text(), username: text(), role: text(),
       roles: options({ max: 2 }) } },
@@ -156,6 +166,7 @@ export default defineContract({
   },
   'user-detail': {
     load: allow(['admin']),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, user: {
       name: text(), username: text(), role: text(), status: text(),
       accessRows: collection({ key: 'id', fields: { code: text(), name: text(), assigned: text(), action: text() } }),
@@ -168,6 +179,7 @@ export default defineContract({
   },
   'agency-detail': {
     load: allow(staff),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, agency: { name: text(), code: text(), address: text(), owner: text(),
       agent: text(), phone: text(), status: text(),
       collections: collection({ key: 'id', fields: { label: text() } }) } },
@@ -177,17 +189,20 @@ export default defineContract({
   },
   'agency-form': {
     load: allow(staff),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, agencyForm: { name: text(), owner: text(), agent: text(), phone: text(),
       address: text(), title: text(), summary: text() } },
     events: { ...navigation, 'agency.save': allow(staff), 'agency.cancel': allow(staff) },
   },
   'agency-confirm': {
     load: allow(staff),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, agencyConfirm: { name: text(), status: text(), action: text() } },
     events: { ...navigation, 'agency.confirm': allow(staff), 'agency.cancel': allow(staff) },
   },
   'product-detail': {
     load: allow(staff),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, product: { name: text(), code: text(), category: text(),
       price: money(), status: text() } },
     events: { ...navigation, 'product.edit': allow(staff),
@@ -195,16 +210,19 @@ export default defineContract({
   },
   'product-form': {
     load: allow(staff),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, productForm: { name: text(), category: text(), price: text(), title: text(), summary: text() } },
     events: { ...navigation, 'product.save': allow(staff), 'product.cancel': allow(staff) },
   },
   'product-confirm': {
     load: allow(staff),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, productConfirm: { name: text(), status: text(), action: text() } },
     events: { ...navigation, 'product.confirm': allow(staff), 'product.cancel': allow(staff) },
   },
   'collection-detail': {
     load: allow(staff),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, collection: { agency: text(), amount: money(), paid: money(), pending: money(), status: text() } },
     events: { ...navigation, 'collection.mark-collected': allow(staff),
       'collection.payment-request': allow(staff) },
@@ -212,6 +230,7 @@ export default defineContract({
   },
   'collection-payment': {
     load: allow(staff),
+    lockScope: 'view',
     state: { identity: { name: text(), role: text() }, payment: { agency: text(), amount: money(), current: money(), status: text() } },
     events: { ...navigation, 'collection.payment': allow(staff),
       'collection.cancel': allow(staff) },
