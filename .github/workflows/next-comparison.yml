@@ -1,22 +1,57 @@
-name: Pinned Next.js comparison image
+name: SIDEC Next.js comparison
+
+# Builds frontend-next/ (the Next.js frontend at Luxel parity) from main, like astro-comparison.yml:
+# lint and build on push and pull request, image and Helm update on manual dispatch from main.
 
 on:
+  push:
+    paths:
+      - "frontend-next/**"
+      - ".github/workflows/next-comparison.yml"
+  pull_request:
+    paths:
+      - "frontend-next/**"
+      - ".github/workflows/next-comparison.yml"
   workflow_dispatch:
 
 permissions:
-  id-token: write
   contents: read
 
 jobs:
-  image:
-    if: github.ref == 'refs/heads/main'
+  check:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend-next
     steps:
-      - name: Check out the last Next.js frontend
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          ref: 9a4dfc1a486f133e130ac3367e1a6df714464eaa
-          path: next-baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend-next/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  image:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: sidec-next-image-${{ github.sha }}
+    env:
+      ECR_REPOSITORY: sidec-frontend-next
+      HELM_VALUES: charts/bifrost-app-chart/values-sidecnext-frontend.yaml
+      HAY_TOKEN_HELM: ${{ vars.AIP_APP_ID != '' && secrets.AIP_APP_PRIVATE_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
           persist-credentials: false
 
       - name: Configure AWS credentials
@@ -29,28 +64,63 @@ jobs:
         id: ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Check immutable baseline tag
+      - name: Check immutable image tag
         id: image
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
-          if aws ecr describe-images --repository-name sidec-frontend-next --image-ids imageTag=9a4dfc1 >/dev/null 2>&1; then
+          tag=$(git rev-parse --short HEAD)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "name=$ECR_REGISTRY/$ECR_REPOSITORY:$tag" >> "$GITHUB_OUTPUT"
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$tag" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: docker/setup-buildx-action@v3
         if: steps.image.outputs.exists != 'true'
 
-      - name: Build and publish pinned image
+      - name: Build and publish image
         if: steps.image.outputs.exists != 'true'
         uses: docker/build-push-action@v6
         with:
-          context: next-baseline/frontend
+          context: frontend-next
           platforms: linux/amd64
           push: true
           provenance: false
+          # Next.js fixes the /api rewrite at build time; the pod reaches the backend Service in the namespace.
           build-args: BACKEND_URL=http://sidec-backend:8000
-          tags: ${{ steps.ecr.outputs.registry }}/sidec-frontend-next:9a4dfc1
+          tags: ${{ steps.image.outputs.name }}
+
+      - name: Create App token for helm_charts
+        id: app
+        if: env.HAY_TOKEN_HELM == 'true'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.AIP_APP_ID }}
+          private-key: ${{ secrets.AIP_APP_PRIVATE_KEY }}
+          owner: Bifrost3-0
+          repositories: helm_charts
+
+      - name: Dispatch Helm image update
+        if: env.HAY_TOKEN_HELM == 'true'
+        uses: peter-evans/repository-dispatch@v3
+        with:
+          token: ${{ steps.app.outputs.token }}
+          repository: Bifrost3-0/helm_charts
+          event-type: update_image
+          client-payload: >-
+            {"file_path": "${{ env.HELM_VALUES }}", "repository_name": "${{ env.ECR_REPOSITORY }}",
+             "image": "${{ steps.image.outputs.tag }}", "tag_field": "true"}
 
       - name: Record comparison source
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
         run: |
-          echo 'Next.js comparison source: IntiOps/SIDEC commit 9a4dfc1 (UI from d6aefda, patched dependencies)' >> "$GITHUB_STEP_SUMMARY"
-          echo 'The image uses the existing sidec-backend Service and database.' >> "$GITHUB_STEP_SUMMARY"
+          {
+            printf '### SIDEC Next.js\n\n- Image: `%s`\n- Source: IntiOps/SIDEC `%s` (frontend-next/)\n' "$IMAGE" "$GITHUB_SHA"
+            if [ "$HAY_TOKEN_HELM" = "true" ]; then
+              printf '%s\n' "- Helm update dispatched for $HELM_VALUES."
+            else
+              printf '%s\n' "- GitHub App credentials are missing. Set the tag in $HELM_VALUES to deploy."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

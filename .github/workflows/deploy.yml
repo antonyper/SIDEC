@@ -22,6 +22,9 @@ on:
       # The Astro comparison frontend has its own workflow (astro-comparison.yml).
       - "frontend-astro/**"
       - ".github/workflows/astro-comparison.yml"
+      # So does the Next.js comparison frontend (next-comparison.yml).
+      - "frontend-next/**"
+      - ".github/workflows/next-comparison.yml"
   pull_request:
   workflow_dispatch:
 
