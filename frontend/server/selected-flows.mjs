@@ -19,6 +19,23 @@ const detailActions = {
   pdf: ['record.download', 'Download PDF'],
 };
 const pageSize = 20;
+const reportTargets = {
+  'resumen-guias': ['report-resumen-guias', 'Guide summary'],
+  'resumen-periodo': ['report-resumen-periodo', 'Period summary'],
+  'cobranzas-por-periodo': ['report-cobranzas-por-periodo', 'Collections by period'],
+  'guias-pendientes': ['report-guias-pendientes', 'Pending guides'],
+  'guias-pendientes-liquidacion': ['report-guias-pendientes-liquidacion', 'Guides pending liquidation'],
+  'desempeno-agencias': ['report-desempeno-agencias', 'Agency performance'],
+  'deuda-pendiente': ['report-deuda-pendiente', 'Outstanding debt'],
+  'por-producto': ['report-por-producto', 'Report by product'],
+  agencias: ['report-agencias', 'Agency report'],
+  'kardex-inventario': ['report-kardex-inventario', 'Inventory kardex'],
+  'ranking-agencias-venta': ['report-ranking-agencias-venta', 'Agency sales ranking'],
+  'guias-por-vencer': ['report-guias-por-vencer', 'Guides nearing due date'],
+  distribucion: ['report-distribucion', 'Distribution'],
+  'detalle-por-agencia': ['report-detalle-por-agencia', 'Detail by agency'],
+  'top-agencias-productos': ['report-top-agencias-productos', 'Top agencies by product variety'],
+};
 const option = (key, text) => ({ key, text });
 const text = (value) => ({ text: value });
 const items = (values) => ({ items: values });
@@ -427,6 +444,133 @@ export function selectedFlowBindings({ api, storedSession, navigation, formatMon
     } };
   }
 
+  function readBatchRows(input, draft) {
+    const existing = new Map(pageLines(draft).map((line) => [line.key, line]));
+    if (!Array.isArray(input) || input.length !== existing.size) return null;
+    const rows = [];
+    for (const row of input) {
+      if (!Array.isArray(row) || row.length !== 2 || !row.every((field) => plain(field, 32)) || !existing.has(row[0]))
+        return null;
+      const original = existing.get(row[0]);
+      existing.delete(row[0]);
+      rows.push({ ...original, returned: row[1] });
+    }
+    return rows;
+  }
+
+  function renderBatch(draft, session, money) {
+    const soldQuantity = (line) => Math.max(line.qty - Number(line.returned || 0), 0);
+    const rows = (draft ? pageLines(draft) : []).map((line) => {
+      const sold = soldQuantity(line);
+      const subtotal = sold * amountInCents(line.unit);
+      return { key: line.key, values: [line.returned],
+        text: [line.guide, line.name, String(line.qty), money(amountInCents(line.unit)), money(subtotal || 0)] };
+    });
+    const total = (draft?.lines ?? []).reduce((sum, line) => sum + soldQuantity(line) * amountInCents(line.unit), 0);
+    const guideCount = new Set((draft?.lines ?? []).map((line) => line.guideId)).size;
+    return {
+      agencies: items(draft?.agencies ?? []),
+      lines: items(rows), total: text(money(total)), guides: text(String(guideCount)),
+      notice: text(draft?.searched && !draft.lines.length
+        ? translate(session, 'This agency has no guides pending liquidation.') : ''),
+      commands: items(draft && draft.lines.length
+        ? [{ key: draft.key, text: translate(session, 'Liquidate all') }] : []),
+      ...linePager(draft),
+    };
+  }
+
+  function newBatchDraft(session, response) {
+    const draft = { view: 'liquidation-batch', nextLine: 0, linePage: 0, searched: true,
+      agencies: response.state.agencies.map((entry) => option(entry.key, entry.label)) };
+    draft.key = remember(session, draft);
+    draft.lines = response.state.lines.map((line) => ({ ...line, returned: '0', key: draft.key + '-' + draft.nextLine++ }));
+    return draft;
+  }
+
+  const liquidationBatch = {
+    viewId: 'liquidation-batch',
+    async load(resolved) {
+      const session = storedSession(resolved.id);
+      const response = await read('liquidation-batch', session);
+      return { stateVersion: 0, zones: { ...accountZones(session),
+        ...renderBatch(null, session, (n) => formatMoney(n, session.lang)),
+        agencies: items(response.state.agencies.map((entry) => option(entry.key, entry.label))) } };
+    },
+    async handleEvent(resolved, event) {
+      const session = storedSession(resolved.id);
+      if (!session?.userId) return reject('UNAUTHENTICATED', 'Session expired.');
+      const route = await navigation(session, event);
+      if (route) return route;
+      const money = (n) => formatMoney(n, session.lang);
+      if (event.event === 'liquidation.batch-search') {
+        const agency = event.payload?.agency;
+        if (!plain(agency, 10) || !/^[1-9]\d*$/.test(agency)) return reject('VALIDATION', 'Choose an agency.');
+        try {
+          const response = await read('liquidation-batch', session, { agency_id: agency });
+          if (response.code) return reject('FORBIDDEN', 'Agency unavailable.');
+          const draft = newBatchDraft(session, response);
+          session.batchDraftKey = draft.key;
+          return result(event, renderBatch(draft, session, money));
+        } catch { return reject('VALIDATION', 'The agency guides could not be loaded.'); }
+      }
+      const draft = session.flowRefs?.get(session.batchDraftKey);
+      if (!draft || draft.view !== 'liquidation-batch') return reject('FORBIDDEN', 'Search an agency first.');
+      if (event.event === 'liquidation.batch-remove-guide') {
+        const line = draft.lines.find((entry) => entry.key === event.param);
+        if (!line) return reject('FORBIDDEN', 'Line unavailable.');
+        const rows = readBatchRows(event.payload.lines, draft);
+        if (!rows) return reject('VALIDATION', 'Check the returned quantities.');
+        const changed = new Map(rows.map((entry) => [entry.key, entry]));
+        draft.lines = draft.lines.map((entry) => changed.get(entry.key) ?? entry)
+          .filter((entry) => entry.guideId !== line.guideId);
+        const lastPage = Math.max(0, Math.ceil(draft.lines.length / linePageSize) - 1);
+        draft.linePage = Math.min(draft.linePage, lastPage);
+        return result(event, renderBatch(draft, session, money));
+      }
+      if (['liquidation.batch-line', 'liquidation.batch-next', 'liquidation.batch-previous',
+        'liquidation.batch-create'].includes(event.event)) {
+        const rows = readBatchRows(event.payload.lines, draft);
+        if (!rows) return reject('VALIDATION', 'Check the returned quantities.');
+        if (rows.some((line) => line.returned && (!/^\d{1,8}$/.test(line.returned) || Number(line.returned) > line.qty)))
+          return reject('VALIDATION', 'Returned quantity cannot exceed the delivered quantity.');
+        const changed = new Map(rows.map((line) => [line.key, line]));
+        draft.lines = draft.lines.map((line) => changed.get(line.key) ?? line);
+        const lastPage = Math.max(0, Math.ceil(draft.lines.length / linePageSize) - 1);
+        if (event.event === 'liquidation.batch-next') draft.linePage = Math.min(draft.linePage + 1, lastPage);
+        else if (event.event === 'liquidation.batch-previous') draft.linePage = Math.max(draft.linePage - 1, 0);
+        else draft.linePage = Math.min(draft.linePage, lastPage);
+        if (event.event !== 'liquidation.batch-create') return result(event, renderBatch(draft, session, money));
+        if (!draft.lines.length) return reject('VALIDATION', 'No guides to liquidate.');
+        if (!plain(event.payload.date, 10) || !plain(event.payload.notes, 500))
+          return reject('VALIDATION', 'Check the form fields.');
+        try {
+          const saved = await api('events/liquidation.batch-create', {
+            eventId: event.eventId, view: 'liquidation-batch', param: null, stateVersion: '0',
+            inputs: { date: event.payload.date, notes: event.payload.notes,
+              lines: draft.lines.map((line) => [line.id, line.returned || '0']) },
+          }, session.accessToken);
+          if (saved.code) return reject(saved.code === 'REFUSED' ? 'FORBIDDEN' : 'VALIDATION', saved.message);
+          const okGuides = new Set(saved.summary.ok.map((entry) => entry.guide));
+          draft.lines = draft.lines.filter((line) => !okGuides.has(line.guide));
+          draft.linePage = 0;
+          const zones = renderBatch(draft, session, money);
+          if (saved.summary.ok.length || saved.summary.errors.length) {
+            const parts = [];
+            if (saved.summary.ok.length) parts.push(translate(session, 'Liquidated') + ' ' + saved.summary.ok.length);
+            for (const failed of saved.summary.errors)
+              parts.push(failed.guide + ': ' + translate(session, failed.message));
+            zones.notice = text(parts.join(' · '));
+          }
+          return result(event, zones);
+        } catch (failure) {
+          return failure.status === 401 ? reject('UNAUTHENTICATED', 'Session expired.')
+            : reject('VALIDATION', 'The batch could not be processed.');
+        }
+      }
+      return reject('VALIDATION', 'Action unavailable.');
+    },
+  };
+
   const confirm = {
     viewId: 'record-confirm',
     async load(resolved) {
@@ -493,6 +637,8 @@ export function selectedFlowBindings({ api, storedSession, navigation, formatMon
       'agencies-empty': text(state.agencies.length || page > 1 ? '' : translate(session, estimated)),
       'debtors-empty': text(state.debtors.length ? '' : translate(session, 'There is no outstanding debt.')),
       page: text(String(page)), previous: { disabled: page <= 1 }, next: { disabled: !state.hasNext },
+      links: items(Object.entries(reportTargets).map(([key, [, label]]) =>
+        ({ key, text: translate(session, label) }))),
     };
   }
 
@@ -511,6 +657,11 @@ export function selectedFlowBindings({ api, storedSession, navigation, formatMon
       if (!isAdmin(session)) return reject('FORBIDDEN', 'Administrator access required.');
       const route = await navigation(session, event);
       if (route) return route;
+      if (event.event === 'report.open') {
+        const target = reportTargets[event.param]?.[0];
+        if (!target) return reject('VALIDATION', 'Action unavailable.');
+        return result(event, {}, target);
+      }
       if (!['report.next', 'report.previous'].includes(event.event))
         return reject('VALIDATION', 'Action unavailable.');
       const page = Math.max(1, (session.reportPage ?? 1) + (event.event === 'report.next' ? 1 : -1));
@@ -523,5 +674,217 @@ export function selectedFlowBindings({ api, storedSession, navigation, formatMon
       } catch { return reject('VALIDATION', 'The dashboard could not be loaded.'); }
     },
   };
-  return { fromDetail, views: [form('guide-edit', false), form('liquidation-form', true), confirm, dashboard] };
+
+  async function reportZones(viewId, session) {
+    const { state } = await read(viewId, session);
+    const money = (n) => formatMoney(n, session.lang);
+    if (viewId === 'report-resumen-guias') {
+      return {
+        'total-guias': text(String(state.totalGuias)),
+        'valor-total': text(money(state.valorTotal)),
+        estados: items(state.estados.map((row) => ({
+          key: row.id, text: [translate(session, row.id), String(row.value)],
+        }))),
+      };
+    }
+    return {
+      'guias-emitidas': text(String(state.guiasEmitidas)),
+      'valor-entregado': text(money(state.valorEntregado)),
+      'total-liquidado': text(money(state.totalLiquidado)),
+      'total-cobrado': text(money(state.totalCobrado)),
+      'total-pendiente': text(money(state.totalPendiente)),
+    };
+  }
+
+  function reportView(viewId) {
+    return {
+      viewId,
+      mayLoad: isAdmin,
+      async load(resolved) {
+        const session = storedSession(resolved.id);
+        if (!isAdmin(session)) throw new Error('Administrator access required.');
+        return { stateVersion: 0, zones: { ...accountZones(session), ...await reportZones(viewId, session) } };
+      },
+      async handleEvent(resolved, event) {
+        const session = storedSession(resolved.id);
+        if (!session?.userId) return reject('UNAUTHENTICATED', 'Session expired.');
+        if (!isAdmin(session)) return reject('FORBIDDEN', 'Administrator access required.');
+        const route = await navigation(session, event);
+        if (route) return route;
+        if (event.event === 'report.back') return result(event, {}, 'collection-dashboard');
+        return reject('VALIDATION', 'Action unavailable.');
+      },
+    };
+  }
+
+  function pagedReportView(viewId, buildZones, onEvent) {
+    return {
+      viewId,
+      mayLoad: isAdmin,
+      async load(resolved) {
+        const session = storedSession(resolved.id);
+        if (!isAdmin(session)) throw new Error('Administrator access required.');
+        session.reportPages ??= {};
+        const page = session.reportPages[viewId] ??= 1;
+        return { stateVersion: page, zones: { ...accountZones(session), ...await buildZones(session, page) } };
+      },
+      async handleEvent(resolved, event) {
+        const session = storedSession(resolved.id);
+        if (!session?.userId) return reject('UNAUTHENTICATED', 'Session expired.');
+        if (!isAdmin(session)) return reject('FORBIDDEN', 'Administrator access required.');
+        const route = await navigation(session, event);
+        if (route) return route;
+        if (event.event === 'report.back') return result(event, {}, 'collection-dashboard');
+        if (onEvent) {
+          const handled = await onEvent(session, event);
+          if (handled) return handled;
+        }
+        if (!['report.next', 'report.previous'].includes(event.event))
+          return reject('VALIDATION', 'Action unavailable.');
+        session.reportPages ??= {};
+        const page = Math.max(1, (session.reportPages[viewId] ?? 1) + (event.event === 'report.next' ? 1 : -1));
+        try {
+          const zones = await buildZones(session, page);
+          if (!zones.items.items.length && page > 1)
+            return reject('VALIDATION', 'No more records.');
+          session.reportPages[viewId] = page;
+          return result(event, zones);
+        } catch { return reject('VALIDATION', 'The report could not be loaded.'); }
+      },
+    };
+  }
+
+  const pager = (page, state) => ({ page: text(String(page)),
+    previous: { disabled: page <= 1 }, next: { disabled: !state.hasNext } });
+
+  async function cobranzasZones(session, page) {
+    const { state } = await read('report-cobranzas-por-periodo', session, { page, size: pageSize });
+    const money = (n) => formatMoney(n, session.lang);
+    return { total: text(String(state.total)), ...pager(page, state),
+      items: items(state.items.map((row) => ({ key: row.id,
+        text: [row.date, row.agency, translate(session, row.status), money(row.amount), money(row.paid), money(row.pending)] }))) };
+  }
+
+  function guideListZones(viewId) {
+    return async (session, page) => {
+      const { state } = await read(viewId, session, { page, size: pageSize });
+      return { total: text(String(state.total)), ...pager(page, state),
+        items: items(state.items.map((row) => ({ key: row.id,
+          text: [row.number, row.date, row.agency, translate(session, row.status), String(row.days)] }))) };
+    };
+  }
+
+  async function desempenoZones(session, page) {
+    const { state } = await read('report-desempeno-agencias', session, { page, size: pageSize });
+    const money = (n) => formatMoney(n, session.lang);
+    return { total: text(String(state.total)), ...pager(page, state),
+      items: items(state.items.map((row) => ({ key: row.id,
+        text: [row.code, row.agency, String(row.guides), money(row.sold), money(row.collected), money(row.pending)] }))) };
+  }
+
+  async function deudaZones(session, page) {
+    const { state } = await read('report-deuda-pendiente', session, { page, size: pageSize });
+    const money = (n) => formatMoney(n, session.lang);
+    const scale = Math.max(0, ...state.buckets.map(([, n]) => n));
+    return { total: text(money(state.total)), count: text(String(state.count)), ...pager(page, state),
+      buckets: items(state.buckets.map(([label, n], index) => ({
+        key: String(index), text: [label, money(n)], numbers: [Math.max(scale, 1), Math.max(n, 0)] }))),
+      items: items(state.items.map((row) => ({ key: row.id,
+        text: [row.guide, row.agency, row.date, String(row.days), money(row.pending)] }))) };
+  }
+
+  async function porProductoZones(session, page) {
+    const { state } = await read('report-por-producto', session, { page, size: pageSize });
+    const money = (n) => formatMoney(n, session.lang);
+    return { total: text(String(state.total)), ...pager(page, state),
+      items: items(state.items.map((row) => ({ key: row.id,
+        text: [row.code, row.product, String(row.delivered), String(row.sold), row.soldRate + '%', money(row.income), row.stock] }))) };
+  }
+
+  async function agenciasReportZones(session, page) {
+    const { state } = await read('report-agencias', session, { page, size: pageSize });
+    return { total: text(String(state.total)), ...pager(page, state),
+      items: items(state.items.map((row) => ({ key: row.id,
+        text: [row.code, row.agency, row.owner, row.agent, translate(session, row.status), String(row.guides), String(row.activeGuides)] }))) };
+  }
+
+  async function kardexZones(session, page) {
+    const product = session.kardexProduct ?? '0';
+    const { state } = await read('report-kardex-inventario', session,
+      { page, size: pageSize, ...(product !== '0' ? { product_id: product } : {}) });
+    return { total: text(String(state.total)), ...pager(page, state),
+      product: { items: [{ key: '0', text: translate(session, 'All products') },
+        ...state.products.map((row) => ({ key: row.key, text: row.label }))], value: product },
+      items: items(state.items.map((row) => ({ key: row.id,
+        text: [row.date, row.product, translate(session, row.type), row.quantity, row.notes] }))) };
+  }
+
+  async function rankingZones(session, page) {
+    const { state } = await read('report-ranking-agencias-venta', session, { page, size: pageSize });
+    const scale = 100;
+    return { total: text(String(state.total)), ...pager(page, state),
+      bars: items(state.items.slice(0, 10).map((row) => ({ key: row.id,
+        text: [row.agency, row.soldRate + '%'], numbers: [scale, Math.round(Number(row.soldRate))] }))),
+      items: items(state.items.map((row) => ({ key: row.id,
+        text: [row.agency, String(row.delivered), String(row.sold), String(row.returned), row.soldRate + '%'] }))) };
+  }
+
+  async function porVencerZones(session, page) {
+    const { state } = await read('report-guias-por-vencer', session, { page, size: pageSize });
+    return { total: text(String(state.total)), ...pager(page, state),
+      items: items(state.items.map((row) => ({ key: row.id,
+        text: [row.number, row.date, row.agency, String(row.elapsed), String(row.remaining)] }))) };
+  }
+
+  async function distribucionZones(session, page) {
+    const { state } = await read('report-distribucion', session, { page, size: pageSize });
+    return { total: text(String(state.total)), ...pager(page, state), columns: text(state.columns),
+      'grand-total': text(state.grandTotal),
+      items: items(state.items.map((row) => ({ key: row.id, text: [row.agency, row.total, row.values] }))) };
+  }
+
+  async function detalleZones(session, page) {
+    const { state } = await read('report-detalle-por-agencia', session, { page, size: pageSize });
+    const money = (n) => formatMoney(n, session.lang);
+    return { total: text(String(state.total)), ...pager(page, state),
+      'en-venta': text(String(state.enVenta)), 'near-due': text(String(state.nearDue)),
+      overdue: text(String(state.overdue)), partial: text(String(state.partial)),
+      'total-guides': text(String(state.totalGuides)), 'grand-total': text(money(state.grandTotal)),
+      items: items(state.items.map((row) => ({ key: row.id,
+        text: [row.agency, row.guide, row.product, String(row.quantity), money(row.estimate)] }))) };
+  }
+
+  async function topAgenciasZones(session) {
+    const { state } = await read('report-top-agencias-productos', session);
+    return { items: items(state.items.map((row) => ({ key: row.id,
+      text: [row.agency, String(row.products)], numbers: [row.scale, row.products] }))) };
+  }
+
+  const kardexFilter = async (session, event) => {
+    if (event.event !== 'report.filter') return null;
+    if (!plain(event.payload.product, 10)) return reject('VALIDATION', 'Invalid product.');
+    session.kardexProduct = event.payload.product || '0';
+    try {
+      const zones = await kardexZones(session, 1);
+      session.reportPages ??= {};
+      session.reportPages['report-kardex-inventario'] = 1;
+      return result(event, zones);
+    } catch { return reject('VALIDATION', 'The report could not be loaded.'); }
+  };
+
+  return { fromDetail, views: [form('guide-edit', false), form('liquidation-form', true), liquidationBatch, confirm, dashboard,
+    reportView('report-resumen-guias'), reportView('report-resumen-periodo'),
+    pagedReportView('report-cobranzas-por-periodo', cobranzasZones),
+    pagedReportView('report-guias-pendientes', guideListZones('report-guias-pendientes')),
+    pagedReportView('report-guias-pendientes-liquidacion', guideListZones('report-guias-pendientes-liquidacion')),
+    pagedReportView('report-desempeno-agencias', desempenoZones),
+    pagedReportView('report-deuda-pendiente', deudaZones),
+    pagedReportView('report-por-producto', porProductoZones),
+    pagedReportView('report-agencias', agenciasReportZones),
+    pagedReportView('report-kardex-inventario', kardexZones, kardexFilter),
+    pagedReportView('report-ranking-agencias-venta', rankingZones),
+    pagedReportView('report-guias-por-vencer', porVencerZones),
+    pagedReportView('report-distribucion', distribucionZones),
+    pagedReportView('report-detalle-por-agencia', detalleZones),
+    reportView('report-top-agencias-productos', topAgenciasZones)] };
 }

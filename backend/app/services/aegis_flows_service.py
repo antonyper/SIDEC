@@ -239,6 +239,192 @@ class AegisFlowsService:
         collection = self.collections.get_by_liquidacion_id(record_id)
         return generar_pdf_liquidacion(liquidation, collection), f"liquidacion-{record_id}.pdf"
 
+    def resumen_guias(self):
+        reports = ReporteRepository(self.repository.db)
+        data = reports.resumen_guias()
+        order = ("EN_VENTA", "PENDIENTE_LIQUIDACION", "PARCIALMENTE_LIQUIDADA", "LIQUIDADA", "ANULADA")
+        counts = {row["estado"]: row["cantidad"] for row in data["por_estado"]}
+        return {"stateVersion": "0", "state": {
+            "totalGuias": data["total_guias"],
+            "valorTotal": money_cents(data["valor_total_entregado"]),
+            "estados": [{"id": estado, "value": counts.get(estado, 0)} for estado in order],
+        }}
+
+    def resumen_periodo(self):
+        reports = ReporteRepository(self.repository.db)
+        data = reports.resumen_periodo(None, None)
+        return {"stateVersion": "0", "state": {
+            "guiasEmitidas": data["guias_emitidas"],
+            "valorEntregado": money_cents(data["valor_entregado"]),
+            "totalLiquidado": money_cents(data["total_liquidado"]),
+            "totalCobrado": money_cents(data["total_cobrado"]),
+            "totalPendiente": money_cents(data["total_pendiente"]),
+        }}
+
+    @staticmethod
+    def _page(rows, page, size):
+        offset = (page - 1) * size
+        return rows[offset:offset + size], offset + size < len(rows)
+
+    def cobranzas_por_periodo(self, page, size):
+        reports = ReporteRepository(self.repository.db)
+        rows = reports.cobranzas_por_periodo(None, None)
+        page_rows, has_next = self._page(rows, page, size)
+        items = [{"id": str(row["liquidacion_id"]), "date": row["fecha"].isoformat(),
+                  "agency": row["agencia"], "amount": money_cents(row["monto"]),
+                  "paid": money_cents(row["monto_pagado"]), "pending": money_cents(row["monto_pendiente"]),
+                  "status": row["estado"].value} for row in page_rows]
+        return {"stateVersion": "0", "state": {"items": items, "total": len(rows),
+                "page": page, "hasNext": has_next}}
+
+    def _guias_por_estados(self, estados, page, size):
+        reports = ReporteRepository(self.repository.db)
+        rows = reports.guias_por_estados(estados)
+        page_rows, has_next = self._page(rows, page, size)
+        items = [{"id": str(row["guia_id"]), "number": row["numero_guia"], "date": row["fecha"].isoformat(),
+                  "agency": row["agencia"], "status": row["estado"].value,
+                  "days": row["dias_transcurridos"]} for row in page_rows]
+        return {"stateVersion": "0", "state": {"items": items, "total": len(rows),
+                "page": page, "hasNext": has_next}}
+
+    def guias_pendientes(self, page, size):
+        return self._guias_por_estados([EstadoGuia.EN_VENTA], page, size)
+
+    def guias_pendientes_liquidacion(self, page, size):
+        return self._guias_por_estados(
+            [EstadoGuia.PENDIENTE_LIQUIDACION, EstadoGuia.PARCIALMENTE_LIQUIDADA], page, size)
+
+    def desempeno_agencias(self, page, size):
+        reports = ReporteRepository(self.repository.db)
+        rows = reports.desempeno_agencias(None, None)
+        page_rows, has_next = self._page(rows, page, size)
+        items = [{"id": str(row["agencia_id"]), "code": row["codigo"], "agency": row["agencia"],
+                  "guides": row["total_guias"], "sold": money_cents(row["total_vendido"]),
+                  "collected": money_cents(row["total_cobrado"]),
+                  "pending": money_cents(row["deuda_pendiente"])} for row in page_rows]
+        return {"stateVersion": "0", "state": {"items": items, "total": len(rows),
+                "page": page, "hasNext": has_next}}
+
+    def deuda_pendiente(self, page, size):
+        reports = ReporteRepository(self.repository.db)
+        data = reports.deuda_pendiente()
+        buckets = [("0-15", 0), ("16-30", 0), ("31-60", 0), ("60+", 0)]
+        bucket_sums = [0, 0, 0, 0]
+        for item in data["items"]:
+            days = item["dias_pendiente"]
+            index = 0 if days <= 15 else 1 if days <= 30 else 2 if days <= 60 else 3
+            bucket_sums[index] += money_cents(item["monto_pendiente"])
+        page_rows, has_next = self._page(data["items"], page, size)
+        items = [{"id": str(row["cobranza_id"]), "guide": row["numero_guia"], "agency": row["agencia"],
+                  "date": row["fecha"].isoformat(), "days": row["dias_pendiente"],
+                  "pending": money_cents(row["monto_pendiente"])} for row in page_rows]
+        return {"stateVersion": "0", "state": {
+            "total": money_cents(data["total_pendiente"]), "count": len(data["items"]),
+            "buckets": [(label, bucket_sums[i]) for i, (label, _) in enumerate(buckets)],
+            "items": items, "page": page, "hasNext": has_next}}
+
+    def por_producto(self, page, size):
+        reports = ReporteRepository(self.repository.db)
+        rows = reports.reporte_por_producto()
+        page_rows, has_next = self._page(rows, page, size)
+        items = [{"id": str(row["producto_id"]), "code": row["codigo"], "product": row["producto"],
+                  "delivered": row["cantidad_entregada"], "sold": row["cantidad_vendida"],
+                  "soldRate": str(row["porcentaje_venta"]), "income": money_cents(row["ingresos"]),
+                  "stock": str(row["stock_actual"])} for row in page_rows]
+        return {"stateVersion": "0", "state": {"items": items, "total": len(rows),
+                "page": page, "hasNext": has_next}}
+
+    def agencias_report(self, page, size):
+        reports = ReporteRepository(self.repository.db)
+        rows = reports.reporte_agencias()
+        page_rows, has_next = self._page(rows, page, size)
+        items = [{"id": str(row["agencia_id"]), "code": row["codigo"], "agency": row["agencia"],
+                  "owner": row["propietario"] or "—", "agent": row["agente"] or "—",
+                  "status": row["estado"], "guides": row["total_guias"],
+                  "activeGuides": row["guias_activas"]} for row in page_rows]
+        return {"stateVersion": "0", "state": {"items": items, "total": len(rows),
+                "page": page, "hasNext": has_next}}
+
+    def kardex_inventario(self, product_id, page, size):
+        reports = ReporteRepository(self.repository.db)
+        rows = reports.kardex_inventario(product_id, None, None)
+        page_rows, has_next = self._page(rows, page, size)
+        items = [{"id": f'{row["fecha"].isoformat()}-{index}', "date": row["fecha"].isoformat(),
+                  "product": row["producto"], "type": row["tipo"], "quantity": str(row["cantidad"]),
+                  "notes": row["observacion"] or "—"} for index, row in enumerate(page_rows)]
+        products = self.repository.products("", "ACTIVO", 1, 120)
+        return {"stateVersion": "0", "state": {"items": items, "total": len(rows), "page": page,
+                "hasNext": has_next, "product": str(product_id) if product_id else "",
+                "products": [{"key": str(row["id"]), "label": row["nombre"]} for row in products]}}
+
+    def ranking_agencias_venta(self, page, size):
+        reports = ReporteRepository(self.repository.db)
+        rows = reports.ranking_agencias_venta(None, None)
+        page_rows, has_next = self._page(rows, page, size)
+        items = [{"id": str(row["agencia_id"]), "agency": row["agencia"],
+                  "delivered": row["unidades_entregadas"], "sold": row["unidades_vendidas"],
+                  "returned": row["unidades_devueltas"],
+                  "soldRate": str(row["porcentaje_venta"])} for row in page_rows]
+        return {"stateVersion": "0", "state": {"items": items, "total": len(rows),
+                "page": page, "hasNext": has_next}}
+
+    def guias_por_vencer(self, page, size):
+        reports = ReporteRepository(self.repository.db)
+        rows = reports.guias_por_vencer()
+        page_rows, has_next = self._page(rows, page, size)
+        items = [{"id": str(row["guia_id"]), "number": row["numero_guia"], "date": row["fecha"].isoformat(),
+                  "agency": row["agencia"], "elapsed": row["dias_transcurridos"],
+                  "remaining": row["dias_restantes"]} for row in page_rows]
+        return {"stateVersion": "0", "state": {"items": items, "total": len(rows),
+                "page": page, "hasNext": has_next}}
+
+    def distribucion(self, page, size):
+        reports = ReporteRepository(self.repository.db)
+        data = reports.reporte_distribucion(None, None, None)
+        columns = data["columnas"][:30]
+        page_rows, has_next = self._page(data["filas"], page, size)
+        items = [{"id": str(row["agencia_id"]), "agency": row["agencia"], "total": row["total"],
+                  "values": ", ".join(str(v) for v in row["valores"][:30])} for row in page_rows]
+        return {"stateVersion": "0", "state": {
+            "columns": ", ".join(col["producto"] for col in columns),
+            "items": items, "total": len(data["filas"]), "page": page, "hasNext": has_next,
+            "grandTotal": str(data["total_general"])}}
+
+    def detalle_por_agencia_report(self, page, size):
+        reports = ReporteRepository(self.repository.db)
+        data = reports.detalle_por_agencia(None, None)
+        rows = []
+        guides_seen = {}
+        now = datetime.now(LIMA).timestamp()
+        for group in data["grupos"]:
+            for line in group["detalles"]:
+                guide_id = line["guia_id"]
+                if guide_id not in guides_seen:
+                    midnight = datetime.combine(line["fecha"], time.min, tzinfo=LIMA).timestamp()
+                    elapsed = (now - midnight) // 86400
+                    guides_seen[guide_id] = {"status": line["estado_guia"], "elapsed": elapsed}
+                rows.append({"id": f'{group["agencia_id"]}-{line["guia_id"]}-{line["producto_id"]}',
+                             "agency": group["agencia"], "guide": line["numero_guia"],
+                             "product": line["producto"], "quantity": line["cantidad"],
+                             "estimate": money_cents(line["x_estimado"])})
+        en_venta = sum(1 for g in guides_seen.values() if g["status"] == "EN_VENTA")
+        near_due = sum(1 for g in guides_seen.values() if g["status"] == "EN_VENTA" and 25 <= g["elapsed"] <= 30)
+        overdue = sum(1 for g in guides_seen.values() if g["elapsed"] > 30)
+        partial = sum(1 for g in guides_seen.values() if g["status"] == "PARCIALMENTE_LIQUIDADA")
+        page_rows, has_next = self._page(rows, page, size)
+        return {"stateVersion": "0", "state": {
+            "enVenta": en_venta, "nearDue": near_due, "overdue": overdue, "partial": partial,
+            "totalGuides": len(guides_seen), "grandTotal": money_cents(data["total_general"]),
+            "items": page_rows, "total": len(rows), "page": page, "hasNext": has_next}}
+
+    def top_agencias_productos(self):
+        reports = ReporteRepository(self.repository.db)
+        rows = list(reports.top_agencias_por_productos())[:10]
+        scale = max((row["cantidad_productos"] for row in rows), default=0)
+        return {"stateVersion": "0", "state": {"items": [
+            {"id": str(row["agencia_id"]), "agency": row["agencia"],
+             "products": row["cantidad_productos"], "scale": max(scale, 1)} for row in rows]}}
+
     def dashboard(self, page, size):
         reports = ReporteRepository(self.repository.db)
         debt = reports.deuda_pendiente()

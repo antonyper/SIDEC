@@ -197,9 +197,10 @@ html[lang="es-PE"] .language-es, html[lang="en-US"] .language-en { display: none
 .agency-table td { line-height: 1.4; overflow-wrap: anywhere; }
 .agency-table .agency-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .84rem; color: #60786a; white-space: nowrap; }
 .agency-table .agency-name { font-weight: 700; color: #163b2b; }
-.agency-table .agency-status { color: #176442; font-size: .83rem; font-weight: 700; white-space: nowrap; }
 .product-price { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.agency-status::before { content: ''; display: inline-block; inline-size: .48rem; block-size: .48rem; margin-inline-end: .4rem; border-radius: 50%; background: currentColor; vertical-align: .08rem; }
+.badge { display: inline-block; padding: .25rem .65rem; border-radius: 999px; font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.badge-ok { background: var(--sidec-green-light); color: var(--sidec-green-dark); }
+.badge-off { background: #fbe3e3; color: #932424; }
 .agency-open { min-block-size: 2.75rem; padding: .45rem .65rem; border: 0; border-radius: .35rem; background: transparent; color: #176442; font: inherit; font-weight: 750; cursor: pointer; }
 .agency-open:hover { background: #eaf4ed; text-decoration: underline; }
 .agency-pager { display: flex; flex-wrap: wrap; gap: .65rem; margin-block-start: 1rem; }
@@ -242,7 +243,6 @@ html[lang="es-PE"] .language-es, html[lang="en-US"] .language-en { display: none
   .agency-table td:nth-child(4)::before { content: 'Agent'; color: #60786a; }
   .agency-table td:nth-child(5)::before { content: 'Phone'; color: #60786a; }
   .agency-table td:nth-child(6)::before { content: 'Status'; color: #60786a; }
-  .agency-table .agency-status::before { display: none; }
   .product-table td:nth-child(3)::before { content: 'Category'; }
   .product-table td:nth-child(4)::before { content: 'Price'; }
   .product-table td:nth-child(5)::before { content: 'Status'; color: #60786a; }

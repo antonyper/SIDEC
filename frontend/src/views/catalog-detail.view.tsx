@@ -52,7 +52,7 @@ export default function CatalogDetail() {
             </Row>
           </Stack>
         }</Collection>
-        <Collection id="related" bind="record.related" itemKey="id" label="Related records" maxItems={2}>
+        <Collection id="related" bind="record.related" itemKey="id" label="Related records" maxItems={30}>
           {(item) => <Action event="record.open-related" param={item.id} status="result" className="button button-secondary">{item.label}</Action>}
         </Collection>
       </Stack>

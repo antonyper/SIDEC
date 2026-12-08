@@ -54,6 +54,8 @@ const spanish = {
   'Enter a product, quantity, price, and percentage for every line.': 'Introduce producto, cantidad, precio y porcentaje en cada línea.',
   'A product is unavailable.': 'Hay un producto no disponible.',
   'Guide number already exists.': 'El número de guía ya existe.',
+  'Guide summary': 'Resumen de guías', 'Period summary': 'Resumen del período',
+  'All products': 'Todos los productos',
 };
 
 const english = {
@@ -189,6 +191,14 @@ const flowLabels = {
   'The liquidation could not be annulled.': 'No se pudo anular la liquidación.',
   'The dashboard could not be loaded.': 'No se pudo cargar el dashboard.',
   'The PDF could not be generated.': 'No se pudo generar el PDF.',
+  'Check the returned quantities.': 'Revisa las cantidades devueltas.',
+  'Search an agency first.': 'Busca una agencia primero.',
+  'No guides to liquidate.': 'No hay guías para liquidar.',
+  'The batch could not be processed.': 'No se pudo procesar el lote.',
+  'This agency has no guides pending liquidation.': 'Esta agencia no tiene guías pendientes de liquidar.',
+  'Liquidate all': 'Liquidar todas',
+  Liquidated: 'Liquidadas',
+  'Check the batch fields.': 'Revisa los datos del lote.',
 };
 
 const restErrors = [
@@ -229,6 +239,7 @@ export function localizeFlowText(value, lang) {
     return names[Number(month) - 1] + ' ' + year;
   }
   return lang === 'es' ? value.replace(/^Edit guide /, 'Editar guía ').replace(/^View guide /, 'Ver guía ')
+    .replace(/^View liquidation #/, 'Ver liquidación #')
     .replace(/^Guide /, 'Guía ').replace(/^Liquidation #/, 'Liquidación #') : value;
 }
 

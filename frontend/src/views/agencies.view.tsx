@@ -57,7 +57,7 @@ export default function Agencies() {
             <Text as="td">{agency.owner}</Text>
             <Text as="td">{agency.agent}</Text>
             <Text as="td">{agency.phone}</Text>
-            <Text as="td" className="agency-status">{agency.status}</Text>
+            <Stack as="td"><Text as="span" state={agency.statusState} stateClasses={{ active: 'badge badge-ok', inactive: 'badge badge-off' }}>{agency.statusLabel}</Text></Stack>
             <Stack as="td"><Action event="agency.select" param={agency.id} status="result" className="agency-open">Open</Action></Stack>
           </Stack>}
         </Collection>

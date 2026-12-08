@@ -1,4 +1,6 @@
-import { allow, collection, defineContract, LOCAL, money, number, options, publicEvent, publicLoad, text, value } from '@luxel-framework/compiler/config';
+import { allow, collection, defineContract, LOCAL, money, number, options, publicEvent, publicLoad, status, text, value } from '@luxel-framework/compiler/config';
+
+const activeState = status(['active', 'inactive']);
 
 const staff = ['admin', 'operador'];
 const navigation = {
@@ -24,6 +26,10 @@ const editRefs = { ...ref, 'lines.product': LOCAL };
 const linePager = { linePage: text(), lineNext: command, linePrevious: command };
 const chartNumber = number({ min: 0, max: Number.MAX_SAFE_INTEGER });
 const chart = collection({ key: 'id', fields: { label: text(), display: text(), value: chartNumber, scale: chartNumber } });
+const pagedReportEvents = { ...navigation,
+  'report.next': allow(['admin'], { effect: 'read' }),
+  'report.previous': allow(['admin'], { effect: 'read' }),
+  'report.back': allow(['admin'], { effect: 'read' }) };
 
 export default defineContract({
   login: { load: publicLoad(), lockScope: 'user', state: {}, events: { 'session.login': publicEvent(),
@@ -39,7 +45,8 @@ export default defineContract({
     load: allow(staff),
     lockScope: 'view',
     state: { identity, agencies: { items: collection({ key: 'id', fields: {
-      code: text(), name: text(), owner: text(), agent: text(), phone: text(), status: text(),
+      code: text(), name: text(), owner: text(), agent: text(), phone: text(),
+      statusLabel: text(), statusState: activeState,
     } }), total: text(), page: text(), statuses: options({ max: 3 }) } },
     events: {
       ...navigation,
@@ -90,7 +97,8 @@ export default defineContract({
       [`${view}.previous`]: allow(staff, { effect: 'read' }),
       [`${view}.open`]: allow(staff, { effect: 'read', refs: { param: 'record' } }),
       ...(view === 'guides' ? { 'guide.new': allow(staff) } : {}),
-      ...(view === 'liquidations' ? { 'liquidation.new': allow(staff, { effect: 'read' }) } : {}),
+      ...(view === 'liquidations' ? { 'liquidation.new': allow(staff, { effect: 'read' }),
+        'liquidation.batch': allow(staff, { effect: 'read' }) } : {}),
     },
   }])),
   'guide-form': {
@@ -193,6 +201,23 @@ export default defineContract({
       'flow.cancel': readRef,
     },
   },
+  'liquidation-batch': {
+    load: allow(staff), lockScope: 'view',
+    state: { identity, batch: {
+      ...linePager, total: text(), guides: text(), notice: text(), commands: command,
+      agencies: options({ max: 512 }),
+      lines: collection({ key: 'id', fields: {
+        guide: text(), name: text(), qty: text(), unit: text(), subtotal: text(), returned: value(),
+      } }),
+    } },
+    events: { ...navigation,
+      'liquidation.batch-search': allow(staff, { effect: 'read', refs: { agency: LOCAL } }),
+      'liquidation.batch-line': readRef,
+      'liquidation.batch-remove-guide': readRef,
+      'liquidation.batch-next': readRef, 'liquidation.batch-previous': readRef,
+      'liquidation.batch-create': allow(staff, { refs: ref }),
+    },
+  },
   'record-confirm': {
     load: allow(staff), lockScope: 'view',
     state: { identity, confirmation: {
@@ -211,10 +236,112 @@ export default defineContract({
       months: chart, states: chart, debtors: chart,
       agencies: collection({ key: 'id', fields: { name: text(), guides: text(), products: text(), amount: text() } }),
       monthsEmpty: text(), statesEmpty: text(), agenciesEmpty: text(), debtorsEmpty: text(),
+      links: collection({ key: 'id', fields: { label: text() } }),
     } },
     events: { ...navigation, 'report.next': allow(['admin'], { effect: 'read' }),
       'report.previous': allow(['admin'], { effect: 'read' }),
+      'report.open': allow(['admin'], { effect: 'read', refs: { param: LOCAL } }),
     },
+  },
+  'report-resumen-guias': {
+    load: allow(['admin']), lockScope: 'view',
+    state: { identity, summary: {
+      totalGuias: text(), valorTotal: money(),
+      estados: collection({ key: 'id', fields: { label: text(), value: text() } }),
+    } },
+    events: { ...navigation, 'report.back': allow(['admin'], { effect: 'read' }) },
+  },
+  'report-resumen-periodo': {
+    load: allow(['admin']), lockScope: 'view',
+    state: { identity, summary: {
+      guiasEmitidas: text(), valorEntregado: money(), totalLiquidado: money(),
+      totalCobrado: money(), totalPendiente: money(),
+    } },
+    events: { ...navigation, 'report.back': allow(['admin'], { effect: 'read' }) },
+  },
+  'report-cobranzas-por-periodo': {
+    load: allow(['admin']), lockScope: 'view',
+    state: { identity, report: { total: text(), page: text(),
+      items: collection({ key: 'id', fields: { date: text(), agency: text(), status: text(),
+        amount: money(), paid: money(), pending: money() } }) } },
+    events: pagedReportEvents,
+  },
+  ...Object.fromEntries(['report-guias-pendientes', 'report-guias-pendientes-liquidacion'].map((view) => [view, {
+    load: allow(['admin']), lockScope: 'view',
+    state: { identity, report: { total: text(), page: text(),
+      items: collection({ key: 'id', fields: { number: text(), date: text(), agency: text(),
+        status: text(), days: text() } }) } },
+    events: pagedReportEvents,
+  }])),
+  'report-desempeno-agencias': {
+    load: allow(['admin']), lockScope: 'view',
+    state: { identity, report: { total: text(), page: text(),
+      items: collection({ key: 'id', fields: { code: text(), agency: text(), guides: text(),
+        sold: money(), collected: money(), pending: money() } }) } },
+    events: pagedReportEvents,
+  },
+  'report-deuda-pendiente': {
+    load: allow(['admin']), lockScope: 'view',
+    state: { identity, report: { total: money(), count: text(), page: text(), buckets: chart,
+      items: collection({ key: 'id', fields: { guide: text(), agency: text(), date: text(),
+        days: text(), pending: money() } }) } },
+    events: pagedReportEvents,
+  },
+  'report-por-producto': {
+    load: allow(['admin']), lockScope: 'view',
+    state: { identity, report: { total: text(), page: text(),
+      items: collection({ key: 'id', fields: { code: text(), product: text(), delivered: text(),
+        sold: text(), soldRate: text(), income: money(), stock: text() } }) } },
+    events: pagedReportEvents,
+  },
+  'report-agencias': {
+    load: allow(['admin']), lockScope: 'view',
+    state: { identity, report: { total: text(), page: text(),
+      items: collection({ key: 'id', fields: { code: text(), agency: text(), owner: text(),
+        agent: text(), status: text(), guides: text(), activeGuides: text() } }) } },
+    events: pagedReportEvents,
+  },
+  'report-kardex-inventario': {
+    load: allow(['admin']), lockScope: 'view',
+    state: { identity, report: { total: text(), page: text(), product: text(),
+      products: options({ max: 121 }),
+      items: collection({ key: 'id', fields: { date: text(), product: text(), type: text(),
+        quantity: text(), notes: text() } }) } },
+    events: { ...pagedReportEvents, 'report.filter': allow(['admin'], { effect: 'read', refs: { product: LOCAL } }) },
+  },
+  'report-ranking-agencias-venta': {
+    load: allow(['admin']), lockScope: 'view',
+    state: { identity, report: { total: text(), page: text(), bars: chart,
+      items: collection({ key: 'id', fields: { agency: text(), delivered: text(), sold: text(),
+        returned: text(), soldRate: text() } }) } },
+    events: pagedReportEvents,
+  },
+  'report-guias-por-vencer': {
+    load: allow(['admin']), lockScope: 'view',
+    state: { identity, report: { total: text(), page: text(),
+      items: collection({ key: 'id', fields: { number: text(), date: text(), agency: text(),
+        elapsed: text(), remaining: text() } }) } },
+    events: pagedReportEvents,
+  },
+  'report-distribucion': {
+    load: allow(['admin']), lockScope: 'view',
+    state: { identity, report: { total: text(), page: text(), columns: text(), grandTotal: text(),
+      items: collection({ key: 'id', fields: { agency: text(), total: text(), values: text() } }) } },
+    events: pagedReportEvents,
+  },
+  'report-detalle-por-agencia': {
+    load: allow(['admin']), lockScope: 'view',
+    state: { identity, report: { total: text(), page: text(),
+      enVenta: text(), nearDue: text(), overdue: text(), partial: text(), totalGuides: text(),
+      grandTotal: money(),
+      items: collection({ key: 'id', fields: { agency: text(), guide: text(), product: text(),
+        quantity: text(), estimate: money() } }) } },
+    events: pagedReportEvents,
+  },
+  'report-top-agencias-productos': {
+    load: allow(['admin']), lockScope: 'view',
+    state: { identity, report: { items: chart } },
+    events: { ...navigation, 'report.back': allow(['admin'], { effect: 'read' }) },
   },
   'movement-form': {
     load: allow(['admin']),
@@ -230,7 +357,7 @@ export default defineContract({
     load: allow(['admin']),
     lockScope: 'view',
     state: { identity, users: {
-      items: collection({ key: 'id', fields: { name: text(), username: text(), role: text(), status: text() } }),
+      items: collection({ key: 'id', fields: { name: text(), username: text(), role: text(), statusLabel: text(), statusState: activeState } }),
       total: text(), page: text() } },
     events: { ...navigation, 'users.search': allow(['admin'], { effect: 'read' }),
       'users.next': allow(['admin'], { effect: 'read' }),

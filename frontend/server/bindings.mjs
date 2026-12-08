@@ -228,8 +228,10 @@ function zones(viewId, state, session = null) {
     'admin-links': { items: state['dashboard.adminLinks'].map((item) => ({ key: item.id, text: item.label })) },
   };
   if (viewId === 'users') return {
-    items: { items: state['users.items'].map((item) => ({ key: item.id,
-      text: [item.name, item.username, item.role, item.status] })) },
+    items: { items: state['users.items'].map((item) => { const active = item.status === 'Active';
+      return { key: item.id, text: [item.name, item.username, item.role,
+        active ? (session.lang === 'es' ? 'Activo' : 'Active') : (session.lang === 'es' ? 'Inactivo' : 'Inactive'),
+        active ? 'active' : 'inactive'] }; }) },
     total: { text: number.format(state['users.total']) },
     page: { text: String(state['users.page']) },
   };
@@ -270,8 +272,10 @@ function zones(viewId, state, session = null) {
       value: session?.collectionSort ?? 'recent' },
   };
   if (viewId === 'agencies') return {
-    items: { items: state['agencies.items'].map((item) => ({ key: item.id,
-      text: [item.code, item.name, item.owner, item.agent, item.phone, item.status] })) },
+    items: { items: state['agencies.items'].map((item) => { const active = item.status === 'ACTIVO';
+      return { key: item.id, text: [item.code, item.name, item.owner, item.agent, item.phone,
+        active ? (session.lang === 'es' ? 'Activa' : 'Active') : (session.lang === 'es' ? 'Inactiva' : 'Inactive'),
+        active ? 'active' : 'inactive'] }; }) },
     total: { text: String(state['agencies.total']) },
     page: { text: String(state['agencies.page']) },
     status: { items: state['agencies.statuses'].map((item) => ({
@@ -941,6 +945,11 @@ function catalogView(viewId) {
         return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
           replayed: false, ops: [], navigate: 'liquidation-form' };
       }
+      if (viewId === 'liquidations' && event.event === 'liquidation.batch') {
+        current.batchDraftKey = null;
+        return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+          replayed: false, ops: [], navigate: 'liquidation-batch' };
+      }
       if (event.event === `${viewId}.open`) {
         const selectedId = Number(event.param);
         if (!Number.isSafeInteger(selectedId) || selectedId <= 0)
@@ -1000,17 +1009,17 @@ const catalogDetail = {
       fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
       replayed: false, ops: [], navigate: current.selectedRecordKind };
     if (event.event === 'record.open-related') {
-      const match = /^(guides|collections)-(\d+)$/.exec(String(event.param ?? ''));
+      const match = /^(guides|liquidations|collections)-(\d+)$/.exec(String(event.param ?? ''));
       if (!match || !Number.isSafeInteger(Number(match[2])) || Number(match[2]) <= 0)
         return error('VALIDATION', 'Invalid related record.');
       const previous = { kind: current.selectedRecordKind, id: current.selectedRecord,
         collection: current.selectedCollection, page: current.recordPage };
-      if (match[1] === 'guides') {
-        current.selectedRecordKind = 'guides';
+      if (match[1] === 'guides' || match[1] === 'liquidations') {
+        current.selectedRecordKind = match[1];
         current.selectedRecord = Number(match[2]);
         current.recordPage = 1;
       } else current.selectedCollection = Number(match[2]);
-      const target = match[1] === 'guides' ? 'catalog-detail' : 'collection-detail';
+      const target = match[1] === 'collections' ? 'collection-detail' : 'catalog-detail';
       try { await readView(target, current); }
       catch {
         current.selectedRecordKind = previous.kind;

@@ -63,6 +63,14 @@ class AegisRepository:
         """), {"agency_id": agency_id, "user_id": user_id,
                "is_admin": is_admin}).mappings().first()
 
+    def liquidatable_guides_for_agency(self, agency_id: int, limit: int = 30):
+        return self.db.execute(text("""
+            SELECT id FROM guia
+            WHERE agencia_id = :agency_id
+              AND estado::text IN ('EN_VENTA', 'PENDIENTE_LIQUIDACION', 'PARCIALMENTE_LIQUIDADA')
+            ORDER BY fecha, id LIMIT :limit
+        """), {"agency_id": agency_id, "limit": limit}).scalars().all()
+
     def guide_products(self, ids: list[int]):
         return self.db.execute(text("""
             SELECT id, nombre FROM producto
@@ -500,8 +508,11 @@ class AegisRepository:
         }
         lines = {
             "guides": """
-                SELECT d.id, p.nombre AS label, d.cantidad, d.precio,
-                       d.porcentaje_cobro, count(*) OVER () AS total
+                SELECT d.id, p.nombre AS label, d.cantidad, d.precio, d.porcentaje_cobro,
+                       (SELECT dl.liquidacion_id FROM detalle_liquidaciones dl
+                          JOIN liquidaciones l ON l.id = dl.liquidacion_id
+                          WHERE dl.detalle_guia_id = d.id AND l.estado::text = 'LIQUIDADO') AS liquidacion_id,
+                       count(*) OVER () AS total
                 FROM detalle_guia d JOIN producto p ON p.id = d.producto_id
                 WHERE d.guia_id = :record_id ORDER BY d.id
                 LIMIT :size OFFSET :offset

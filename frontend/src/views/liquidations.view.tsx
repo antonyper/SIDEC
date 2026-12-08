@@ -27,6 +27,7 @@ export default function Liquidations() {
       <Row className="guide-page-heading">
         <Text id="title" as="h1" className="workspace-title">Liquidations</Text>
         <Action id="new" event="liquidation.new" status="result" fields={[]} className="button">New liquidation</Action>
+        <Action id="batch" event="liquidation.batch" status="result" fields={[]} className="button button-secondary">Liquidate by agency</Action>
       </Row>
       <Text id="intro" as="p" className="workspace-intro">Review settlements and returns.</Text>
       <Stack as="form" className="agency-filters catalog-filters"><Stack><Field name="query" label="Search by code or name" maxLength={80} autoComplete="off" /></Stack><Action id="search" event="liquidations.search" status="result" className="button agency-filter-action">Search</Action></Stack>

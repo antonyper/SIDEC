@@ -7,7 +7,9 @@ from sqlalchemy import text
 from app.enums.rol_usuario import RolUsuario
 from app.core.security import hash_password
 from app.repositories.aegis_repository import AegisRepository
-from app.services.aegis_flows_service import AegisFlowsService, EVENT_VIEWS, LIMA
+from app.schemas.detalle_liquidacion_schema import DetalleLiquidacionCreate
+from app.schemas.liquidacion_schema import LiquidacionCreate
+from app.services.aegis_flows_service import AegisFlowsService, EVENT_VIEWS, LIMA, LIQUIDATABLE
 
 
 def cents(value) -> int:
@@ -34,6 +36,64 @@ class AegisService:
             if not is_admin:
                 return {"code": "REFUSED", "message": "Administrator access required."}
             return AegisFlowsService(self.repository).dashboard(page, size)
+        if view == "report-resumen-guias":
+            if not is_admin:
+                return {"code": "REFUSED", "message": "Administrator access required."}
+            return AegisFlowsService(self.repository).resumen_guias()
+        if view == "report-resumen-periodo":
+            if not is_admin:
+                return {"code": "REFUSED", "message": "Administrator access required."}
+            return AegisFlowsService(self.repository).resumen_periodo()
+        paginated_reports = {
+            "report-cobranzas-por-periodo": "cobranzas_por_periodo",
+            "report-guias-pendientes": "guias_pendientes",
+            "report-guias-pendientes-liquidacion": "guias_pendientes_liquidacion",
+            "report-desempeno-agencias": "desempeno_agencias",
+            "report-deuda-pendiente": "deuda_pendiente",
+            "report-por-producto": "por_producto",
+            "report-agencias": "agencias_report",
+            "report-ranking-agencias-venta": "ranking_agencias_venta",
+            "report-guias-por-vencer": "guias_por_vencer",
+            "report-distribucion": "distribucion",
+            "report-detalle-por-agencia": "detalle_por_agencia_report",
+        }
+        if view in paginated_reports:
+            if not is_admin:
+                return {"code": "REFUSED", "message": "Administrator access required."}
+            method = getattr(AegisFlowsService(self.repository), paginated_reports[view])
+            return method(page, size)
+        if view == "report-kardex-inventario":
+            if not is_admin:
+                return {"code": "REFUSED", "message": "Administrator access required."}
+            return AegisFlowsService(self.repository).kardex_inventario(product_id, page, size)
+        if view == "report-top-agencias-productos":
+            if not is_admin:
+                return {"code": "REFUSED", "message": "Administrator access required."}
+            return AegisFlowsService(self.repository).top_agencias_productos()
+        if view == "liquidation-batch":
+            agencies = self.repository.guide_choices(user.id, is_admin)["agencies"]
+            state = {
+                "date": datetime.now(LIMA).date().isoformat(),
+                "agencies": [{"key": str(a["id"]), "label": a["nombre"]} for a in agencies],
+                "agency": str(agency_id) if agency_id else "", "lines": [],
+            }
+            if agency_id:
+                agency = self.repository.guide_agency(agency_id, user.id, is_admin)
+                if not agency:
+                    return {"code": "NOT_FOUND", "message": "Agency unavailable."}
+                guide_ids = self.repository.liquidatable_guides_for_agency(agency_id)
+                lines = []
+                for guide_id in guide_ids:
+                    guide = AegisFlowsService(self.repository).liquidation_service.get_guia_para_liquidar(guide_id)
+                    for d in sorted(guide["detalles"], key=lambda d: d["detalle_guia_id"]):
+                        lines.append({
+                            "id": str(d["detalle_guia_id"]), "guideId": str(guide_id),
+                            "guide": guide["numero_guia"], "name": d["producto"],
+                            "qty": int(d["cantidad"]), "price": str(d["precio"]),
+                            "rate": str(d["porcentaje_cobro"]), "unit": str(d["precio_a_liquidar"]),
+                        })
+                state["lines"] = lines
+            return {"stateVersion": "0", "state": state}
         if view == "guide-form":
             if agency_id and not self.repository.guide_agency(agency_id, user.id, is_admin):
                 return {"code": "NOT_FOUND", "message": "Agency unavailable."}
@@ -286,7 +346,12 @@ class AegisService:
                                           "label": f'View guide {parent["code"]}'}] if parent["guide_id"] else [])
                                        + ([{"id": f'collections-{parent["collection_id"]}',
                                             "label": "Manage in Collections"}]
-                                          if parent["collection_id"] else []),
+                                          if parent["collection_id"] else [])
+                                       + ([{"id": f'liquidations-{liquidation_id}',
+                                            "label": f'View liquidation #{liquidation_id}'}
+                                           for liquidation_id in dict.fromkeys(
+                                               row["liquidacion_id"] for row in rows if row["liquidacion_id"]
+                                           )] if record_kind == "guides" else []),
                      "record.items": items,
                      "record.target": ({"id": record_id, "kind": record_kind, "version": str(parent["row_version"]),
                                         "status": parent["status"]} if record_kind != "inventory" else None),
@@ -377,6 +442,7 @@ class AegisService:
                          "user.toggle-status": "user-detail", "user.agency": "user-detail"})
         policies["inventory.movement-save"] = "movement-form"
         policies["guide.save"] = "guide-form"
+        policies["liquidation.batch-create"] = "liquidation-batch"
         policies.update(EVENT_VIEWS)
         if policies.get(event) != request.view:
             return {"code": "REFUSED", "message": "Action unavailable."}
@@ -421,6 +487,8 @@ class AegisService:
             result = self._save_movement(request)
         elif event == "guide.save":
             result = self._save_guide(request, user)
+        elif event == "liquidation.batch-create":
+            result = self._batch_liquidate(request, user)
         else:
             result = self._select(event, request, user)
         self.repository.store_result(user.id, request.view, request.eventId, result)
@@ -479,6 +547,57 @@ class AegisService:
         if guide_id is None:
             return {"code": "VALIDATION", "message": f"Ya existe una guía con el número '{number}'."}
         return {"selectedId": guide_id, "stateVersion": "1"}
+
+    def _batch_liquidate(self, request, user) -> dict:
+        fields = request.inputs
+        if request.param is not None or set(fields) != {"date", "notes", "lines"}:
+            return {"code": "VALIDATION", "message": "Check the batch fields."}
+        if not isinstance(fields["date"], str) or not isinstance(fields["notes"], str) or len(fields["notes"]) > 500:
+            return {"code": "VALIDATION", "message": "Check the batch fields."}
+        try:
+            batch_date = date.fromisoformat(fields["date"])
+        except (ValueError, TypeError):
+            return {"code": "VALIDATION", "message": "Enter a valid date."}
+        raw_lines = fields["lines"]
+        if not isinstance(raw_lines, list) or not raw_lines or len(raw_lines) > 300:
+            return {"code": "VALIDATION", "message": "Check the product lines."}
+        flows = AegisFlowsService(self.repository)
+        by_guide: dict[int, list] = {}
+        for raw in raw_lines:
+            if not isinstance(raw, list) or len(raw) != 2 or not all(isinstance(v, str) for v in raw):
+                return {"code": "VALIDATION", "message": "Check every product line."}
+            detail_id_str, returned_str = raw
+            try:
+                detail_id = int(detail_id_str)
+                returned = Decimal(returned_str)
+            except (ValueError, InvalidOperation):
+                return {"code": "VALIDATION", "message": "Check the returned quantity."}
+            if (detail_id <= 0 or not returned.is_finite() or returned < 0 or
+                    returned != returned.to_integral_value()):
+                return {"code": "VALIDATION", "message": "Check the returned quantity."}
+            detalle_guia = flows.liquidations.get_detalle_guia_by_id(detail_id)
+            if not detalle_guia:
+                return {"code": "REFUSED", "message": "Line unavailable."}
+            by_guide.setdefault(detalle_guia.guia_id, []).append(
+                DetalleLiquidacionCreate(detalle_guia_id=detail_id, cantidad_devuelta=int(returned)))
+        is_admin = user.rol == RolUsuario.ADMIN
+        notes = fields["notes"].strip() or None
+        ok, errors = [], []
+        for guide_id, details in by_guide.items():
+            row = self.repository.scoped_record("guides", guide_id, user.id, is_admin, lock=True)
+            if not row or row["status"] not in LIQUIDATABLE:
+                errors.append({"guide": row["numero_guia"] if row else str(guide_id), "message": "Guide unavailable."})
+                continue
+            try:
+                with self.repository.db.begin_nested():
+                    liquidation = flows.liquidation_service.create(LiquidacionCreate(
+                        guia_id=guide_id, fecha=batch_date, observacion=notes,
+                        detalles=details, pago_a_cuenta=Decimal("0.00"),
+                    ))
+                ok.append({"guide": row["numero_guia"], "id": liquidation.id})
+            except ValueError as error:
+                errors.append({"guide": row["numero_guia"], "message": str(error)})
+        return {"stateVersion": "1", "summary": {"ok": ok, "errors": errors}}
 
     def _save_movement(self, request) -> dict:
         fields = request.inputs

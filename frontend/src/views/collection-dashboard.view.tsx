@@ -29,6 +29,11 @@ export default function CollectionDashboard() {
         <Stack className="detail-fact"><Text id="label-overdue-guides-30-days" as="span">Overdue guides (30 days)</Text><Text bind="report.late" as="strong" /></Stack>
         <Stack className="detail-fact"><Text id="label-50-estimate-for-overdue-guides" as="span">50% estimate for overdue guides</Text><Text id="late-estimate" bind="report.lateEstimate" as="strong" /></Stack>
       </Row>
+      <Row className="detail-actions">
+        <Collection bind="report.links" itemKey="id" maxItems={30} label="Individual reports" className="report-link-list">
+          {(item) => <Action event="report.open" param={item.id} status="result" className="button button-secondary">{item.label}</Action>}
+        </Collection>
+      </Row>
       <Row className="report-panels">
         <Stack as="section" className="workspace-panel guide-form">
           <Text as="h2" id="month-heading">50% estimate by month</Text>
