@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { Writable } from 'node:stream';
 import test from 'node:test';
 import { newSessionId } from '@luxel-framework/gateway';
-import { pdfRoute, servePdf } from './downloads.mjs';
+import { exportRoute, pdfRoute, serveExport, servePdf } from './downloads.mjs';
 
 process.env.SIDEC_LUXEL_BACKEND_URL = 'http://sidec-test.invalid';
 process.env.LUXEL_SESSION_DELEGATE_SECRET = 'test-secret-with-at-least-thirty-two-characters';
-const { createSession, fetchRecordPdf, views } = await import('./bindings.mjs');
+const { createSession, fetchExport, fetchRecordPdf, views } = await import('./bindings.mjs');
 
 class ResponseSink extends Writable {
   chunks = [];
@@ -99,4 +99,38 @@ test('detail download is tied to its rendered action and consumed once by the ho
   const cookie = '__Host-luxel_session=' + id;
   assert.equal((await fetchRecordPdf(cookie)).status, 200);
   assert.equal((await fetchRecordPdf(cookie)).status, 404);
+});
+
+test('admin export is ADMIN-only, tied to its rendered action and consumed once by the host route', async (t) => {
+  const id = newSessionId();
+  const session = createSession('1', 'ADMIN', 'server-only-token', 'Admin', id);
+  const users = views.find((view) => view.viewId === 'users-es');
+  const dump = JSON.stringify({ agencias: [] });
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const target = new URL(url);
+    if (target.pathname.endsWith('/sessions/validate')) {
+      return Response.json({ principal: { userId: '1', roles: ['admin'], displayName: 'Admin' },
+        createdAt: Date.now() - 1000, expiresAt: Date.now() + 60_000, accessToken: 'server-only-token' });
+    }
+    assert.equal(target.pathname, '/aegis/v1/export');
+    assert.equal(target.search, '');
+    return new Response(dump, { headers: { 'Content-Type': 'application/json',
+      'Content-Disposition': 'attachment; filename="sidec-export-2026-12-14.json"' } });
+  });
+  const event = { event: 'admin.export', param: 0, stateVersion: '1', payload: {} };
+  assert.equal((await users.handleEvent(session, event)).navigate, 'admin-export-es');
+  assert.equal((await users.handleEvent(session, event)).code, 'VALIDATION');
+  const cookie = '__Host-luxel_session=' + id;
+  const get = async () => {
+    const sink = new ResponseSink();
+    await serveExport({ method: 'GET', headers: { cookie } }, sink, fetchExport);
+    return sink;
+  };
+  const download = await get();
+  assert.equal(download.status, 200);
+  assert.equal(download.headers['Content-Disposition'], 'attachment; filename="sidec-export-2026-12-14.json"');
+  assert.equal(Buffer.concat(download.chunks).toString(), dump);
+  assert.equal((await get()).status, 404);
+  assert.equal(exportRoute('/api/admin/export'), null);
+  assert.ok(exportRoute('/dom/admin-export-es'));
 });

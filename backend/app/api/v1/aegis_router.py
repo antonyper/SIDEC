@@ -1,4 +1,6 @@
+import json
 import secrets
+from datetime import date
 from typing import Any, Literal
 from urllib.parse import quote
 
@@ -9,12 +11,14 @@ from pydantic import BaseModel, Field
 from app.core.config import settings
 from app.core.security import create_access_token, decode_access_token
 from app.db.session import SessionLocal
+from app.enums.rol_usuario import RolUsuario
 from app.models.usuario import Usuario
 from app.repositories.aegis_repository import AegisRepository
 from app.repositories.usuario_repository import UsuarioRepository
 from app.schemas.usuario_schema import LoginRequest
 from app.services.aegis_flows_service import AegisFlowsService
 from app.services.aegis_service import AegisService
+from app.services.export_service import exportar_base_datos
 from app.services.usuario_service import UsuarioService
 
 router = APIRouter(prefix="/aegis/v1", tags=["Aegis pilot"], include_in_schema=False)
@@ -118,6 +122,24 @@ def get_pdf(kind: Literal["guides", "liquidations"], record_id: int,
             "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}",
             "Cache-Control": "private, no-store",
         })
+
+
+@router.get("/export")
+def export_database(authorization: str | None = Header(default=None)):
+    with SessionLocal() as db:
+        user = current_user(db, authorization)
+        if user.rol != RolUsuario.ADMIN:
+            raise HTTPException(status_code=403, detail="Unavailable")
+        body = json.dumps(exportar_base_datos(db), ensure_ascii=False, indent=2)
+        filename = f"sidec-export-{date.today().isoformat()}.json"
+        return Response(
+            content=body,
+            media_type="application/json",
+            headers={
+                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}",
+                "Cache-Control": "private, no-store",
+            },
+        )
 
 
 @router.post("/events/{event}")

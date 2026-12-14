@@ -363,7 +363,8 @@ export default defineContract({
       'users.next': allow(['admin'], { effect: 'read' }),
       'users.previous': allow(['admin'], { effect: 'read' }),
       'user.select': allow(['admin'], { effect: 'read', refs: { param: 'user' } }),
-      'user.new': allow(['admin']) },
+      'user.new': allow(['admin']),
+      'admin.export': allow(['admin'], { effect: 'read' }) },
   },
   'user-form': {
     load: allow(['admin']),

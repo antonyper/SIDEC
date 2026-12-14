@@ -127,6 +127,19 @@ export async function fetchRecordPdf(cookie, target, signal) {
   });
 }
 
+export async function fetchExport(cookie, signal) {
+  const resolved = await resolveSession(cookie);
+  const session = resolved?.userId ? storedSession(resolved.id) : null;
+  if (!session?.accessToken) return null;
+  const pending = session.exportRequest;
+  delete session.exportRequest;
+  if (!pending || pending.expires <= Date.now()) return new Response(null, { status: 404 });
+  return fetch(`${backendUrl}/aegis/v1/export`, {
+    headers: { Authorization: `Bearer ${session.accessToken}` },
+    redirect: 'error', signal,
+  });
+}
+
 export const startSession = frameworkSessions.startSession;
 
 async function api(path, body, accessToken) {
@@ -1109,6 +1122,13 @@ const users = {
       current.userAgencyPage = 1;
       return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
         replayed: false, ops: [], navigate: 'user-detail' };
+    }
+    if (event.event === 'admin.export') {
+      if (current.exportRequest?.expires > Date.now())
+        return error('VALIDATION', 'An export is already starting.');
+      current.exportRequest = { expires: Date.now() + 15_000 };
+      return { ok: true, fromVersion: event.stateVersion, stateVersion: event.stateVersion + 1,
+        replayed: false, ops: [], navigate: 'admin-export' };
     }
     if (event.event === 'users.search') {
       if (typeof event.payload.query !== 'string' || event.payload.query.length > 80)

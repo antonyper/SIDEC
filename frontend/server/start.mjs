@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, request } from 'node:http';
 import { startHost } from '@luxel-framework/gateway';
-import { fetchRecordPdf, sessionStore } from './bindings.mjs';
-import { pdfRoute, servePdf } from './downloads.mjs';
+import { fetchExport, fetchRecordPdf, sessionStore } from './bindings.mjs';
+import { exportRoute, pdfRoute, serveExport, servePdf } from './downloads.mjs';
 import { languageOf, localizedView } from './language.mjs';
 
 const publicPort = Number(process.env.PORT ?? 3000);
@@ -32,6 +32,11 @@ const proxy = createServer((incoming, outgoing) => {
   const download = pdfRoute(pathname);
   if (download) {
     void servePdf(incoming, outgoing, download, fetchRecordPdf, allowedHosts);
+    return;
+  }
+  const exportDownload = exportRoute(pathname);
+  if (exportDownload) {
+    void serveExport(incoming, outgoing, fetchExport, allowedHosts);
     return;
   }
   const match = /^\/dom\/([a-z][a-z-]*)$/.exec(pathname);
