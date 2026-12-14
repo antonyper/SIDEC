@@ -26,8 +26,8 @@ class GuiaService:
         return self.repository.actualizar_guias_pendientes_vencidas()
 
     def get_siguiente_numero(self) -> str:
-        ultimo = self.repository.get_last()
-        numero = int(ultimo.numero_guia[1:]) + 1 if ultimo else 1
+        maximo = self.repository.get_max_numero_guia()
+        numero = (maximo or 0) + 1
         return f"G{numero:06d}"
 
     def create(self, guia_data: GuiaCreate):

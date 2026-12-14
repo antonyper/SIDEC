@@ -1,6 +1,6 @@
 from datetime import date, timedelta
 
-from sqlalchemy import select, delete, func, update
+from sqlalchemy import select, delete, func, update, Integer
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -41,13 +41,10 @@ class GuiaRepository:
         stmt = select(Guia).options(selectinload(Guia.detalles)).where(Guia.id == guia_id)
         return self.db.scalar(stmt.with_for_update() if lock else stmt)
 
-    def get_last(self):
-        return self.db.scalars(
-            select(Guia)
-            .order_by(
-                Guia.id.desc()
-            )
-        ).first()
+    def get_max_numero_guia(self) -> int | None:
+        return self.db.scalar(
+            select(func.max(func.cast(func.substr(Guia.numero_guia, 2), Integer)))
+        )
 
     def get_by_numero_guia(self, numero_guia: str):
         return self.db.scalar(
